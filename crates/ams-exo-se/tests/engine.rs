@@ -53,17 +53,18 @@ fn exponentiates() {
 }
 
 #[test]
-#[should_panic(expected = "security engine error")]
-fn locked_rsa_slots_are_unusable() {
+fn the_secure_world_can_use_locked_rsa_slots() {
     let mut setup = Setup::erista();
     setup.driver.set_rsa_key(SLOT, &modulus(), &hex("00010001"));
     setup
         .driver
         .lock_rsa_key_slot(SLOT, KeySlotLock::KEY_USE | KeySlotLock::PER_KEY);
     assert_eq!(setup.model.registers().peek(regs::RSA_SECURITY_PERKEY), 1);
-    setup
-        .driver
-        .modular_exponentiate(SLOT, &mut [0; RSA_SIZE], &[1; RSA_SIZE]);
+    let mut one = [0; RSA_SIZE];
+    one[RSA_SIZE - 1] = 1;
+    let mut output = [0; RSA_SIZE];
+    setup.driver.modular_exponentiate(SLOT, &mut output, &one);
+    assert_eq!(output, one);
 }
 
 fn encode(message: &[u8], label_digest: &[u8; 32]) -> [u8; RSA_SIZE] {

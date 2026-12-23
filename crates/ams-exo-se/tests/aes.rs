@@ -193,13 +193,20 @@ fn locked_slots_keep_their_key() {
 }
 
 #[test]
-#[should_panic(expected = "security engine error")]
-fn locked_slots_are_unusable() {
+fn the_secure_world_can_use_locked_slots() {
     let mut setup = Setup::erista();
-    setup.driver.lock_aes_key_slot(SLOT, KeySlotLock::KEY_USE);
+    setup.driver.set_aes_key(SLOT, &[1; 16]);
+    let block = [2; 16];
+    let expected = setup
+        .driver
+        .encrypt_aes_block(SLOT, KeySize::Bits128, &block);
     setup
         .driver
-        .encrypt_aes_block(SLOT, KeySize::Bits128, &[0; 16]);
+        .lock_aes_key_slot(SLOT, KeySlotLock::KEY_USE | KeySlotLock::PER_KEY);
+    let encrypted = setup
+        .driver
+        .encrypt_aes_block(SLOT, KeySize::Bits128, &block);
+    assert_eq!(encrypted, expected);
 }
 
 #[test]

@@ -22,6 +22,7 @@ bitflags! {
         const ORIGINAL_IV_WRITE = 1 << 3;
         const UPDATED_IV_READ = 1 << 4;
         const UPDATED_IV_WRITE = 1 << 5;
+        /// Only the secure world can still use the key.
         const KEY_USE = 1 << 6;
         /// The key can only decrypt other keys into slots. Only for Mariko.
         const DST_KEY_TABLE_ONLY = 1 << 7;

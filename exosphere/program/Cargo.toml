@@ -1,0 +1,26 @@
+[package]
+name = "exosphere-program"
+description = "The secure monitor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-common.workspace = true
+ams-crypto.workspace = true
+ams-dd.workspace = true
+ams-exo-boot.workspace = true
+ams-exo-se.workspace = true
+ams-exo-soc.workspace = true
+ams-reg.workspace = true
+ams-tegra.workspace = true
+ams-util.workspace = true
+bytemuck = { workspace = true, features = ["min_const_generics"] }
+
+[target.'cfg(not(any(target_os = "horizon", target_os = "none")))'.dev-dependencies]
+ams-exo-mock.workspace = true
+ams-exo-se-model.workspace = true
+
+[lints]
+workspace = true

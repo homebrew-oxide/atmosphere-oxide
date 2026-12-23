@@ -343,9 +343,7 @@ impl SecurityEngineModel {
 
         let access = self.aes_access(slot);
         let is_restricted = access.contains(KeySlotLock::DST_KEY_TABLE_ONLY);
-        if !access.contains(KeySlotLock::KEY_USE)
-            || is_restricted && destination != Destination::KeyTable
-        {
+        if is_restricted && destination != Destination::KeyTable {
             return Err(Refused);
         }
 
@@ -463,9 +461,6 @@ impl SecurityEngineModel {
         let slot = self
             .registers
             .get(regs::RSA_CONFIG, regs::RSA_CONFIG_KEY_SLOT) as usize;
-        if self.registers.peek(regs::RSA_KEYTABLE_ACCESS.add(slot * 4)) & 4 == 0 {
-            return Err(Refused);
-        }
         let (exponent, modulus) = self.rsa_slot(slot);
         let exponent_size = self.registers.read(regs::RSA_EXP_SIZE) as usize;
         let modulus_size = (self.registers.read(regs::RSA_KEY_SIZE) as usize + 1) * 16;
