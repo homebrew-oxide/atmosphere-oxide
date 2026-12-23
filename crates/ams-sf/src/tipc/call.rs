@@ -10,7 +10,7 @@ use ams_svc_user::{OwnedHandle, descriptor_pointer};
 use super::FIRST_COMMAND;
 use crate::argument::{Arguments, Outputs, Results};
 use crate::buffer::RawBuffer;
-use crate::handle::{self, OutCopyHandle};
+use crate::handle::OutCopyHandle;
 use crate::interface::{Command, Tipc};
 use crate::layout::{Layout, MAX_HANDLES};
 use crate::message::Message;
@@ -46,11 +46,9 @@ impl<'a> Call<'a> {
         };
         let result = object.dispatch(&mut call);
         if call.has_handles {
-            for handle in message.received_handles() {
-                // SAFETY: The kernel put the handle into the message, and no command took it.
-                #[allow(unsafe_code)]
-                drop(unsafe { handle::received(handle) });
-            }
+            // SAFETY: The message still is the one from the kernel, and nothing took the handles.
+            #[allow(unsafe_code)]
+            unsafe { message.take_handles() }.for_each(drop);
         }
         result.map(|()| Closing(call.closing))
     }
@@ -119,14 +117,11 @@ impl<'a> Call<'a> {
         }
         arguments.process_id = message.process_id().unwrap_or(0);
         self.has_handles = false;
-        for (slot, handle) in arguments
-            .copy_handles
-            .iter()
-            .zip(message.received_handles())
-        {
-            // SAFETY: The kernel put the handle into the message, and only this code takes it out.
-            #[allow(unsafe_code)]
-            slot.set(unsafe { handle::received(handle) });
+        // SAFETY: The message still is the one from the kernel, and nothing took the handles.
+        #[allow(unsafe_code)]
+        let handles = unsafe { message.take_handles() };
+        for (slot, handle) in arguments.copy_handles.iter().zip(handles) {
+            slot.set(handle);
         }
         arguments.raw = message.read_raw(message.layout.raw_data(), layout.input_size);
         Ok(())

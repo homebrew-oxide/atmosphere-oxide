@@ -9,7 +9,6 @@ use ams_svc_user::{OwnedHandle, descriptor_address};
 use super::{CLOSE_SESSION, FIRST_COMMAND};
 use crate::argument::{ObjectId, Parameters, Response};
 use crate::client::{Connection, NewObject, transact};
-use crate::handle;
 use crate::layout::Layout;
 use crate::message::Message;
 
@@ -122,12 +121,14 @@ fn read_reply(
     layout: &Layout,
     response: &mut Response<impl Sized>,
 ) -> Result {
-    let message = Message::parse(buffer)?;
+    // SAFETY: The message is a reply from the kernel, and nothing else has its handles.
+    #[allow(unsafe_code)]
+    let message = unsafe { Message::from_kernel(buffer) }?;
     let copy_count = message.special.copy_handle_count();
-    for (index, handle) in message.received_handles().enumerate() {
-        // SAFETY: The kernel put the handle into the reply, and only this code takes it out.
-        #[allow(unsafe_code)]
-        let handle = unsafe { handle::received(handle) };
+    // SAFETY: As above.
+    #[allow(unsafe_code)]
+    let handles = unsafe { message.take_handles() };
+    for (index, handle) in handles.enumerate() {
         let slot = match index.checked_sub(copy_count) {
             None => response.copy_handles.get_mut(index),
             Some(index) => response.move_handles.get_mut(index),

@@ -60,7 +60,8 @@ pub struct Signaled(wait_set::Signaled<ServerSession>);
 
 /// A request that a command could not answer yet, for [`ServerManager::resume`].
 ///
-/// The client waits until the request is done. Use [`ServerManager::abandon`] to give up on it.
+/// The command has the handles in the request only once, so it must keep them itself. The client
+/// waits until the request is done. Use [`ServerManager::abandon`] to give up on it.
 #[must_use]
 pub struct DeferredRequest {
     index: usize,
@@ -414,17 +415,26 @@ fn answer(
     pointer_buffer: RawBuffer,
     message: &SavedMessage,
 ) -> Result {
-    let buffer = message.buffer();
-    let (is_control, has_context) = match buffer.header().tag() {
+    // SAFETY: The message is the one from the kernel, and nothing else has its handles.
+    #[allow(unsafe_code)]
+    let request = unsafe { Message::from_kernel(message.buffer()) }?;
+    let (is_control, has_context) = match request.header.tag() {
         command_type::REQUEST => (false, false),
         command_type::REQUEST_WITH_CONTEXT => (false, true),
         command_type::CONTROL => (true, false),
         command_type::CONTROL_WITH_CONTEXT => (true, true),
-        command_type::CLOSE => return Err(sf::hipc::SESSION_CLOSED),
-        _ => return Err(sf::hipc::UNKNOWN_COMMAND_TYPE),
+        tag => {
+            // SAFETY: As above.
+            #[allow(unsafe_code)]
+            unsafe { request.take_handles() }.for_each(drop);
+            return Err(match tag {
+                command_type::CLOSE => sf::hipc::SESSION_CLOSED,
+                _ => sf::hipc::UNKNOWN_COMMAND_TYPE,
+            });
+        }
     };
     let reception = Reception {
-        message: Message::parse(buffer)?,
+        message: request,
         pointer_buffer,
     };
 

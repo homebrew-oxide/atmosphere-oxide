@@ -42,14 +42,3 @@ impl From<OwnedHandle> for OutMoveHandle {
         Self(Some(handle))
     }
 }
-
-/// Takes ownership of a handle from a message that the kernel wrote.
-///
-/// # Safety
-///
-/// The current process must have received the handle, and nothing else may own it.
-#[allow(unsafe_code)]
-pub(crate) unsafe fn received(handle: Handle) -> Option<OwnedHandle> {
-    // SAFETY: The caller got the handle from the kernel, and nothing else owns it.
-    (handle != Handle::INVALID).then(|| unsafe { OwnedHandle::from_raw(handle) })
-}

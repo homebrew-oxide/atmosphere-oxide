@@ -15,7 +15,7 @@ use super::{
 };
 use crate::argument::{Argument, Arguments, Outputs, RawData, Results};
 use crate::buffer::RawBuffer;
-use crate::handle::{self, OutCopyHandle};
+use crate::handle::OutCopyHandle;
 use crate::interface::{Cmif, Command};
 use crate::layout::{BufferKind, Layout, MAX_BUFFERS, MAX_HANDLES, MAX_OBJECTS, Method};
 use crate::message::{MESSAGE_SIZE, Message};
@@ -172,10 +172,8 @@ impl<'a> Call<'a> {
     #[allow(unsafe_code)]
     fn close_handles(&mut self) {
         if core::mem::replace(&mut self.has_handles, false) {
-            for handle in self.reception.message.received_handles() {
-                // SAFETY: The kernel put the handle into the message, and this happens only once.
-                drop(unsafe { handle::received(handle) });
-            }
+            // SAFETY: The message still is the one from the kernel, and nothing took the handles.
+            unsafe { self.reception.message.take_handles() }.for_each(drop);
         }
     }
 
@@ -211,8 +209,8 @@ impl<'a> Call<'a> {
                 self.process_object(&object, data, data_size)
             }
             domain_request::CLOSE => {
-                // The object can send requests of its own when it goes away, so the reply comes
-                // afterwards and the handles must be out of the message. The client does not learn about an ID that is not there.
+                // The object can send requests of its own when it goes away, so the handles must be
+                // out of the message before. The client does not learn that an ID is not there.
                 self.close_handles();
                 drop(self.host.remove_object(domain, header.object_id));
                 self.reception.message.buffer.clear();
@@ -361,14 +359,11 @@ impl<'a> Call<'a> {
 
         arguments.process_id = message.process_id().unwrap_or(0);
         self.has_handles = false;
-        for (slot, handle) in arguments
-            .copy_handles
-            .iter()
-            .zip(message.received_handles())
-        {
-            // SAFETY: The kernel put the handle into the message, and only this code takes it out.
-            #[allow(unsafe_code)]
-            slot.set(unsafe { handle::received(handle) });
+        // SAFETY: The message still is the one from the kernel, and nothing took the handles.
+        #[allow(unsafe_code)]
+        let handles = unsafe { message.take_handles() };
+        for (slot, handle) in arguments.copy_handles.iter().zip(handles) {
+            slot.set(handle);
         }
         let values = self.start + self.headers_size();
         arguments.raw = message.read_raw(values / 4, layout.input_size);

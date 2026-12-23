@@ -110,7 +110,7 @@ pub struct Counter(pub Mutex<u32>);
 impl ICounter for Counter {
     fn add(&self, amount: u32) -> Result<u32> {
         let mut value = self.0.lock();
-        *value += amount;
+        *value = value.wrapping_add(amount);
         Ok(*value)
     }
 
@@ -121,7 +121,7 @@ impl ICounter for Counter {
 
 impl derived::IDerived for Counter {
     fn twice(&self) -> Result<u32> {
-        Ok(*self.0.lock() * 2)
+        Ok(self.0.lock().wrapping_mul(2))
     }
 }
 
@@ -152,8 +152,9 @@ impl IExample for Example {
         e: Range,
         f: u16,
     ) -> Result<(bool, Range, u16, u64)> {
-        let sum = u64::from(a) + b + u64::from(d) + e.offset + e.size;
-        Ok((!c, e, f + 1, sum))
+        let values = [a.into(), b, d.into(), e.offset, e.size];
+        let sum = values.into_iter().fold(0, u64::wrapping_add);
+        Ok((!c, e, f.wrapping_add(1), sum))
     }
 
     fn fail(&self) -> Result<u32> {
@@ -161,7 +162,7 @@ impl IExample for Example {
     }
 
     fn client(&self, client: ClientProcessId, value: u32) -> Result<(u64, u32)> {
-        Ok((client.0, value + 1))
+        Ok((client.0, value.wrapping_add(1)))
     }
 
     fn applet(&self, id: AppletResourceUserId) -> Result<u64> {
@@ -249,7 +250,7 @@ impl IExample for Example {
     }
 
     fn read_counter(&self, counter: Object<dyn ICounter>, value: u64) -> Result<u64> {
-        Ok(u64::from(counter.add(0)?) + value)
+        Ok(value.wrapping_add(counter.add(0)?.into()))
     }
 
     fn old(&self) -> Result<u32> {

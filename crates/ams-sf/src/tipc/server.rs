@@ -237,7 +237,7 @@ impl<const WORKERS: usize, const SESSIONS: usize, const DEFERRED: usize>
                 Err(error) if error == tipc::REQUEST_DEFERRED && DEFERRED > 0 => {
                     // There is no reply yet, so the message still is the request.
                     let mut words = [0; DEFERRED];
-                    let size = Message::parse(message.buffer()).map_or(0, |it| it.layout.words());
+                    let size = Message::read(message.buffer()).layout.words();
                     assert!(size <= DEFERRED, "the server cannot save the whole request");
                     message.buffer().read(0, &mut words);
                     session.deferred = Some(words);
@@ -256,8 +256,13 @@ fn process<const DEFERRED: usize>(
     session: &ServerSession<DEFERRED>,
     message: &SavedMessage,
 ) -> Result<(), Error> {
-    let request = Message::parse(message.buffer())?;
+    // SAFETY: The message is the one from the kernel, and nothing else has its handles.
+    #[allow(unsafe_code)]
+    let request = unsafe { Message::from_kernel(message.buffer()) }?;
     if request.header.tag() == CLOSE_SESSION {
+        // SAFETY: As above.
+        #[allow(unsafe_code)]
+        unsafe { request.take_handles() }.for_each(drop);
         return Err(tipc::SESSION_CLOSED);
     }
     let closing = Call::process(request, &session.object)?;

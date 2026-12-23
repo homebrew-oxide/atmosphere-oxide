@@ -9,6 +9,7 @@ use ams_svc::ipc::{
     Descriptor, MapAliasDescriptor, MessageBuffer, MessageCounts, MessageHeader, MessageLayout,
     PointerDescriptor, ReceiveListEntry, SpecialHeader,
 };
+use ams_svc_user::OwnedHandle;
 
 use crate::argument::RawData;
 use crate::layout::MESSAGE_WORDS;
@@ -26,23 +27,38 @@ pub struct Message<'a> {
 }
 
 impl<'a> Message<'a> {
-    /// Reads the headers and checks the size.
-    pub fn parse(buffer: MessageBuffer<'a>) -> Result<Self> {
+    /// Reads the headers. Only the handles are sure to be in the buffer.
+    pub fn read(buffer: MessageBuffer<'a>) -> Self {
         let header = buffer.header();
         let special = buffer.special_header(header);
-        let layout = MessageLayout::new(header, special);
+        Self {
+            buffer,
+            header,
+            special,
+            layout: MessageLayout::new(header, special),
+        }
+    }
+
+    /// Reads the headers of a message from the kernel and checks the size.
+    ///
+    /// The handles in a message of the wrong size close. Otherwise the caller has to take them.
+    ///
+    /// # Safety
+    ///
+    /// See [`Self::take_handles`].
+    #[allow(unsafe_code)]
+    pub unsafe fn from_kernel(buffer: MessageBuffer<'a>) -> Result<Self> {
+        let message = Self::read(buffer);
+        let Self { header, layout, .. } = message;
         // The receive list can be anywhere for the kernel. Upstream expects it after the raw data.
         let receive_list_words =
             header.receive_list_count().entries() * <ReceiveListEntry as Descriptor>::WORDS;
         if layout.raw_data() + header.raw_count() + receive_list_words > buffer.words().len() {
+            // SAFETY: The caller upholds the contract.
+            unsafe { message.take_handles() }.for_each(drop);
             return Err(sf::hipc::INVALID_REQUEST_SIZE);
         }
-        Ok(Self {
-            buffer,
-            header,
-            special,
-            layout,
-        })
+        Ok(message)
     }
 
     /// Returns the headers of a message.
@@ -120,10 +136,23 @@ impl<'a> Message<'a> {
         self.layout.map_alias_descriptors() + index * MapAliasDescriptor::WORDS
     }
 
-    /// Returns the copied handles, followed by the moved ones.
-    pub fn received_handles(self) -> impl Iterator<Item = Handle> {
+    /// Takes the handles out of the message, first the copied ones and then the moved ones.
+    ///
+    /// They are invalid in the message afterwards, because a deferred request is read again.
+    ///
+    /// # Safety
+    ///
+    /// The kernel must have put the handles into the message, and nothing else may own them.
+    #[allow(unsafe_code)]
+    pub unsafe fn take_handles(self) -> impl Iterator<Item = Option<OwnedHandle>> {
         let count = self.special.copy_handle_count() + self.special.move_handle_count();
-        (0..count).map(move |index| self.buffer.handle(self.handles() + index))
+        (0..count).map(move |index| {
+            let index = self.handles() + index;
+            let handle = self.buffer.handle(index);
+            self.buffer.set_handle(index, Handle::INVALID);
+            // SAFETY: This process received the handle, and it is not in the message any more.
+            (handle != Handle::INVALID).then(|| unsafe { OwnedHandle::from_raw(handle) })
+        })
     }
 
     /// Copies bytes out of the message. Bytes after the end of the message are zero.
