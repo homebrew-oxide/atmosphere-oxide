@@ -276,3 +276,46 @@ fn read_only_file_systems() {
         Err(fs::UNSUPPORTED_OPERATE_RANGE_FOR_READ_ONLY_FILE)
     );
 }
+
+#[test]
+fn files_can_be_storages() {
+    let file_system = OneFile::default();
+    file_system
+        .create_file(PATH, 8, CreateOption::empty())
+        .unwrap();
+    let storage = FileStorage::open(&file_system, PATH, OpenMode::ALL).unwrap();
+    let mut buffer = [0; 4];
+
+    storage.write(4, b"text").unwrap();
+    storage.read(4, &mut buffer).unwrap();
+    assert_eq!(&buffer, b"text");
+    storage.read(100, &mut []).unwrap();
+    // The file could get longer, but the storage does not let it.
+    assert_eq!(storage.write(5, &buffer), Err(fs::OUT_OF_RANGE));
+    assert_eq!(storage.read(5, &mut buffer), Err(fs::OUT_OF_RANGE));
+    assert_eq!(storage.read(-1, &mut buffer), Err(fs::INVALID_OFFSET));
+
+    storage.set_size(9).unwrap();
+    assert_eq!(storage.size(), Ok(9));
+    storage.read(5, &mut buffer).unwrap();
+    // The storage does not notice that someone else changes the file.
+    file_system.0.lock().unwrap().truncate(6);
+    assert_eq!(storage.size(), Ok(9));
+    assert_eq!(storage.read(4, &mut buffer), Err(fs::OUT_OF_RANGE));
+
+    storage.invalidate(0, 100).unwrap();
+    assert_eq!(storage.query_range(0, 0), Ok(QueryRangeInfo::default()));
+    assert_eq!(
+        storage.query_range(0, 1).unwrap().speed_emulation_types,
+        0x0101_0101
+    );
+    assert_eq!(storage.query_range(-1, 1), Err(fs::INVALID_OFFSET));
+    assert_eq!(
+        storage.operate_range(&mut buffer, OperationId::QUERY_RANGE, 0, 0, &[]),
+        Err(fs::INVALID_SIZE)
+    );
+    assert_eq!(
+        storage.operate_range(&mut buffer, OperationId::FILL_ZERO, 0, 1, &[]),
+        Err(fs::UNSUPPORTED_OPERATE_RANGE_FOR_FILE_STORAGE)
+    );
+}

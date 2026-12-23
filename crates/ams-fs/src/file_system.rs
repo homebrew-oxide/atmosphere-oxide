@@ -119,6 +119,49 @@ pub trait File: Send + Sync {
     ) -> Result;
 }
 
+macro_rules! forward_file {
+    ($($owner:ty),+) => {$(
+        impl<T: File + ?Sized> File for $owner {
+            fn object_id(&self) -> Option<ObjectId> {
+                (**self).object_id()
+            }
+
+            fn do_read(&self, offset: i64, buffer: &mut [u8], option: ReadOption) -> Result<usize> {
+                (**self).do_read(offset, buffer, option)
+            }
+
+            fn do_write(&self, offset: i64, buffer: &[u8], option: WriteOption) -> Result {
+                (**self).do_write(offset, buffer, option)
+            }
+
+            fn do_flush(&self) -> Result {
+                (**self).do_flush()
+            }
+
+            fn do_set_size(&self, size: i64) -> Result {
+                (**self).do_set_size(size)
+            }
+
+            fn do_size(&self) -> Result<i64> {
+                (**self).do_size()
+            }
+
+            fn do_operate_range(
+                &self,
+                output: &mut [u8],
+                operation: OperationId,
+                offset: i64,
+                size: i64,
+                input: &[u8],
+            ) -> Result {
+                (**self).do_operate_range(output, operation, offset, size, input)
+            }
+        }
+    )+};
+}
+
+forward_file!(&T, Box<T>, Arc<T>);
+
 /// Checks a read from a file that was opened with `mode`, and returns how much there is to read.
 #[doc(alias = "DryRead")]
 pub fn dry_read<F: File + ?Sized>(

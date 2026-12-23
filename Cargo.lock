@@ -181,6 +181,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-fs-client"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-fssrv-adapters",
+ "ams-fssrv-sf",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc",
+ "ams-svc-user",
+ "bytemuck",
+]
+
+[[package]]
+name = "ams-fssrv-adapters"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-fs-client",
+ "ams-fssrv-sf",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-svc-user",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-fssrv-sf"
 version = "0.1.0"
 dependencies = [
