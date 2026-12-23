@@ -12,9 +12,13 @@
 //! language.
 
 use core::fmt;
-use core::sync::atomic::{AtomicU16, AtomicU64};
+use core::ops::Range;
+use core::slice;
+use core::sync::atomic::{AtomicU16, AtomicU32, AtomicU64};
 
-use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress, VirtualAddress};
+use ams_kern_arch::user::{self, Access};
+use ams_kern_base::cache;
+use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress, ProcessAddress, VirtualAddress};
 use ams_svc::ThreadLocalRegion;
 
 /// Access to physical memory.
@@ -125,6 +129,15 @@ impl LinearMap {
         unsafe { AtomicU16::from_ptr(half_word) }
     }
 
+    /// Returns words of 32 bits, for example those of a message.
+    #[track_caller]
+    pub fn words(&self, address: PhysicalAddress, count: usize) -> &[AtomicU32] {
+        assert!(address.is_aligned(size_of::<u32>()));
+        let words = self.pointer(address, count * size_of::<u32>()).cast();
+        // SAFETY: The pointer is aligned and valid, and all accesses are atomic.
+        unsafe { slice::from_raw_parts(words, count) }
+    }
+
     /// Returns the region of a thread. All of its fields are atomic, so the page
     /// can even be used for something else while there still is a reference.
     pub fn thread_local_region(&self, address: PhysicalAddress) -> &ThreadLocalRegion {
@@ -145,7 +158,7 @@ impl LinearMap {
         self.fill(page, PAGE_SIZE, 0);
     }
 
-    /// Copies a range to another one. They must not overlap.
+    /// Copies a range to another one. If they overlap, the result has no meaning.
     pub fn copy(&self, to: PhysicalAddress, from: PhysicalAddress, size: usize) {
         let (to, from) = (self.pointer(to, size), self.pointer(from, size));
         // SAFETY: Both ranges are in this memory.
@@ -162,6 +175,50 @@ impl LinearMap {
         let to = self.pointer(to, buffer.len());
         // SAFETY: As above.
         unsafe { access::copy(to, buffer.as_ptr(), buffer.len()) };
+    }
+
+    /// Copies bytes to a part of words that others can use at the same time.
+    pub fn read_words(&self, from: PhysicalAddress, words: &[AtomicU32], part: Range<usize>) {
+        let size = part.len();
+        assert!(part.end <= size_of_val(words));
+        let from = self.pointer(from, size);
+        // SAFETY: The part is in the words.
+        let to = unsafe { words.as_ptr().cast::<u8>().add(part.start) };
+        // SAFETY: Both ranges are valid. The words can change behind a shared
+        // reference.
+        unsafe { access::copy(to.cast_mut(), from, size) };
+    }
+
+    /// Copies bytes from a part of words that others can use at the same time.
+    pub fn write_words(&self, to: PhysicalAddress, words: &[AtomicU32], part: Range<usize>) {
+        let size = part.len();
+        assert!(part.end <= size_of_val(words));
+        let to = self.pointer(to, size);
+        // SAFETY: The part is in the words.
+        let from = unsafe { words.as_ptr().cast::<u8>().add(part.start) };
+        // SAFETY: Both ranges are valid.
+        unsafe { access::copy(to, from, size) };
+    }
+
+    /// Copies memory of the current process to a range.
+    pub fn read_user(&self, to: PhysicalAddress, from: ProcessAddress, size: usize) -> Access<()> {
+        // SAFETY: The range is in this memory.
+        unsafe { user::read_raw(self.pointer(to, size), from, size) }
+    }
+
+    /// Copies a range to memory of the current process.
+    pub fn write_user(&self, to: ProcessAddress, from: PhysicalAddress, size: usize) -> Access<()> {
+        // SAFETY: The range is in this memory, where every byte has a value.
+        unsafe { user::write_raw(to, self.pointer(from, size), size) }
+    }
+
+    /// Forgets what the caches have for a range, so the next read is from memory.
+    /// Writes that are only in a cache get lost.
+    pub fn invalidate_cache(&self, address: PhysicalAddress, size: usize) {
+        assert!(self.contains(address, size));
+        // SAFETY: The range is in this memory. Lost writes are the same as other
+        // writes to it at the wrong time.
+        unsafe { cache::invalidate(self.virtual_address(address), size) };
     }
 }
 
@@ -230,7 +287,7 @@ mod access {
     /// # Safety
     ///
     /// Both ranges must be valid, and only contain atomic values, raw memory or a
-    /// buffer that belongs to the caller. They must not overlap.
+    /// buffer that belongs to the caller.
     pub unsafe fn copy(to: *mut u8, from: *const u8, size: usize) {
         // SAFETY: This only reads one range and writes the other one.
         unsafe {
@@ -272,10 +329,10 @@ mod access {
 
     /// # Safety
     ///
-    /// Both ranges must be valid and must not overlap.
+    /// Both ranges must be valid.
     pub unsafe fn copy(to: *mut u8, from: *const u8, size: usize) {
         // SAFETY: The caller guarantees this.
-        unsafe { to.copy_from_nonoverlapping(from, size) };
+        unsafe { to.copy_from(from, size) };
     }
 }
 

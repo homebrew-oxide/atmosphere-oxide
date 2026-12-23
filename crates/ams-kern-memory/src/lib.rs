@@ -35,3 +35,4 @@ pub mod secure;
 pub mod tables;
 #[cfg(test)]
 mod testing;
+pub mod unsafe_memory;

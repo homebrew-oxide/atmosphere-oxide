@@ -14,14 +14,21 @@
 //! tables takes the lock of the one with the lower address first.
 //!
 //! 1. The lock for physical memory, which keeps the size of the heap the same.
-//! 2. The lock of the state.
+//! 2. The lock for devices.
+//! 3. The lock of the state.
 //!
 //! The locks of the pools and of the allocators for tables come after them.
 
 #![forbid(unsafe_code)]
 
+mod alias;
+mod copy;
+mod devices;
+mod ipc;
 mod local;
+mod locks;
 mod mapping;
+mod physical;
 mod pieces;
 mod process;
 mod query;
@@ -31,6 +38,9 @@ mod stack;
 mod tests;
 mod update;
 mod walk;
+
+use core::cmp::Ordering;
+use core::ptr;
 
 use ams_kern_base::mutex::{LightMutex, LightMutexGuard};
 use ams_kern_base::resource_limit::ResourceLimit;
@@ -50,6 +60,7 @@ use space::Regions;
 use update::{Entries, Updater};
 use walk::Runs;
 
+pub use devices::MemoryRange;
 pub use local::ThreadLocalPages;
 pub use process::{ProcessPageTable, ProcessParameters};
 pub use space::{AddressSpace, Region, RegionKind, RegionSizes};
@@ -77,9 +88,14 @@ pub struct Table {
     placement: Placement,
     has_aslr: bool,
     fill: FillValues,
+    /// Whether device address spaces can merge the memory with what is before it.
+    merges_for_devices: bool,
     /// Held while the size of the heap or of mapped physical memory changes.
     #[doc(alias = "m_map_physical_memory_lock")]
     physical: LightMutex<()>,
+    /// Held while devices get or lose memory.
+    #[doc(alias = "m_device_map_lock")]
+    devices: LightMutex<()>,
     #[doc(alias = "m_general_lock")]
     state: LightMutex<TableState>,
 }
@@ -89,10 +105,14 @@ pub struct Table {
 #[doc(alias = "MemoryFillValue")]
 struct FillValues {
     heap: u8,
+    ipc: u8,
 }
 
 impl FillValues {
-    const DEBUG: Self = Self { heap: b'Z' };
+    const DEBUG: Self = Self {
+        heap: b'Z',
+        ipc: b'Y',
+    };
 }
 
 #[derive(Debug)]
@@ -101,6 +121,9 @@ struct TableState {
     heap_end: ProcessAddress,
     max_heap_size: usize,
     mapped_physical: usize,
+    #[doc(alias = "m_mapped_unsafe_physical_memory")]
+    mapped_unsafe: usize,
+    mapped_insecure: usize,
 }
 
 /// A table whose state can change.
@@ -108,6 +131,50 @@ struct TableState {
 struct LockedTable<'a> {
     table: &'a Table,
     state: LightMutexGuard<'a, TableState>,
+}
+
+/// Two tables whose state can change. They can also be the same one.
+#[derive(Debug)]
+struct LockedPair<'a> {
+    first: LockedTable<'a>,
+    /// `None` if the first one is also the second one.
+    second: Option<LockedTable<'a>>,
+}
+
+impl<'a> LockedPair<'a> {
+    #[doc(alias = "KScopedLightLockPair")]
+    fn new(first: &'a Table, second: &'a Table) -> Self {
+        match ptr::from_ref(first).cmp(&ptr::from_ref(second)) {
+            Ordering::Less => {
+                let first = first.lock();
+                let second = Some(second.lock());
+                Self { first, second }
+            }
+            Ordering::Equal => Self {
+                first: first.lock(),
+                second: None,
+            },
+            Ordering::Greater => {
+                let second = Some(second.lock());
+                let first = first.lock();
+                Self { first, second }
+            }
+        }
+    }
+
+    fn second(&self) -> &LockedTable<'a> {
+        self.second.as_ref().unwrap_or(&self.first)
+    }
+
+    fn second_mut(&mut self) -> &mut LockedTable<'a> {
+        self.second.as_mut().unwrap_or(&mut self.first)
+    }
+
+    /// Unlocks the first table if it is not also the second one.
+    #[doc(alias = "TryUnlockHalf")]
+    fn into_second(self) -> LockedTable<'a> {
+        self.second.unwrap_or(self.first)
+    }
 }
 
 /// What each block of a range must be like: some bits, and the value that they must
@@ -182,6 +249,17 @@ impl Expected {
         self.state(mask.union(counted), state.union(counted))
     }
 
+    const fn counted_if(self, value: bool) -> Self {
+        if value { self.counted() } else { self }
+    }
+
+    /// Also expects that the pages have no reference counts, unless it was already
+    /// expected that they have.
+    const fn not_counted(self) -> Self {
+        let (mask, state) = self.state;
+        self.state(mask.union(State::REFERENCE_COUNTED), state)
+    }
+
     fn check(&self, block: &MemoryBlock) -> Result<(), Error> {
         let is_expected = block.state & self.state.0 == self.state.1
             && block.permission & self.permission.0 == self.permission.1
@@ -225,12 +303,16 @@ impl Table {
             placement: Placement::from(Pool::System),
             has_aslr: true,
             fill: FillValues::default(),
+            merges_for_devices: false,
             physical: LightMutex::new(()),
+            devices: LightMutex::new(()),
             state: LightMutex::new(TableState {
                 blocks,
                 heap_end: ProcessAddress::NULL,
                 max_heap_size: 0,
                 mapped_physical: 0,
+                mapped_unsafe: 0,
+                mapped_insecure: 0,
             }),
             resource,
         }
@@ -321,6 +403,27 @@ impl<'a> LockedTable<'a> {
         let last = address + (size - 1);
         let blocks = self.state.blocks.blocks_from(address);
         blocks.take_while(move |block| block.address <= last)
+    }
+
+    /// Checks that each block is as expected, although they can be different.
+    /// Returns how many blocks a change of the range can need.
+    #[doc(alias = "CheckMemoryStateContiguous")]
+    fn check_each(
+        &self,
+        address: ProcessAddress,
+        size: usize,
+        expected: &Expected,
+    ) -> Result<usize, Error> {
+        let mut first = None;
+        let mut end = ProcessAddress::NULL;
+        for block in self.blocks_in(address, size) {
+            expected.check(&block)?;
+            first.get_or_insert(block.address);
+            end = block.end_address();
+        }
+        let is_split_at_start = first != Some(address.align_down(PAGE_SIZE));
+        let is_split_at_end = end != (address + size).align_up(PAGE_SIZE);
+        Ok(usize::from(is_split_at_start) + usize::from(is_split_at_end))
     }
 
     /// Checks that all blocks are as expected and have the same properties.

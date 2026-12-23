@@ -23,6 +23,12 @@ impl Run {
         }
     }
 
+    /// Removes a part from the start.
+    pub fn skip(&mut self, size: usize) {
+        self.start = self.start.map(|start| start + size);
+        self.size -= size;
+    }
+
     fn is_continued_by(&self, start: Option<PhysicalAddress>) -> bool {
         self.start.map(|own| own + self.size) == start
     }

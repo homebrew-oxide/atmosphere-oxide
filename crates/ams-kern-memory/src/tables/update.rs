@@ -32,7 +32,7 @@ use crate::resource::SystemResource;
 ///
 /// Blocks of 4 MiB do not help the processor, but the memory controller.
 #[doc(alias = "BlockSizes")]
-const BLOCK_SIZES: [usize; 6] = [
+pub(super) const BLOCK_SIZES: [usize; 6] = [
     Level::L3.block_size(),
     CONTIGUOUS_PAGE_SIZE,
     Level::L2.block_size(),
@@ -111,7 +111,7 @@ impl Properties {
     ///
     /// Panics if the entry would be a danger to the kernel.
     #[doc(alias = "GetEntryTemplate")]
-    fn attributes(&self, is_kernel: bool) -> Attributes {
+    pub fn attributes(&self, is_kernel: bool) -> Attributes {
         let permission = self.permission;
         assert!(!permission.contains(Permission::KERNEL_EXECUTE));
         let is_executable = permission.contains(Permission::USER_EXECUTE);

@@ -8,7 +8,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Once;
 
 use ams_kern_base::resource_limit::ResourceLimit;
-use ams_kern_base::slab::{KRef, Object};
+use ams_kern_base::slab::{self, KRef, Object};
 use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress, ProcessAddress};
 use ams_kern_core::resource::Resource;
 use ams_util::{KIB, MIB};
@@ -119,6 +119,8 @@ pub fn limit(size: usize) -> KRef<ResourceLimit> {
         ResourceLimit::slab().initialize(Box::leak(Box::new_uninit_slice(8)));
         SecureSystemResource::slab().initialize(Box::leak(Box::new_uninit_slice(8)));
     });
+    // Those of earlier tests are still there.
+    slab::destroy_closed();
     let limit = ResourceLimit::slab().allocate().unwrap().share();
     limit
         .set_limit(Resource::PhysicalMemory, size as i64)

@@ -16,8 +16,9 @@ use super::update::{Merging, Properties, Refresh, Updater};
 use super::{Expected, LockedTable, Region, Table};
 use crate::blocks::{self, FreeArea};
 use crate::pages::group::{OpenPages, PageGroup};
+use crate::pages::manager::Placement;
 
-const NO_MERGE_CHANGE: DisableMerge = DisableMerge::empty();
+pub(super) const NO_MERGE_CHANGE: DisableMerge = DisableMerge::empty();
 
 /// Which pages a new mapping gets.
 #[derive(Clone, Copy, Debug)]
@@ -29,7 +30,7 @@ enum Source {
 }
 
 /// Returns the properties of a mapping without attributes.
-const fn block(state: State, permission: Permission) -> blocks::Properties {
+pub(super) const fn block(state: State, permission: Permission) -> blocks::Properties {
     blocks::Properties {
         state,
         permission,
@@ -37,9 +38,16 @@ const fn block(state: State, permission: Permission) -> blocks::Properties {
     }
 }
 
+/// Keeps memory that [`Table::reserve_memory`] has reserved.
+pub(super) fn commit(reservation: Option<Reservation>) {
+    if let Some(reservation) = reservation {
+        reservation.commit();
+    }
+}
+
 impl LockedTable<'_> {
     /// Marks a range as free after its pages are gone.
-    fn mark_free(
+    pub(super) fn mark_free(
         &mut self,
         spare: &mut blocks::SpareBlocks<'_>,
         address: ProcessAddress,
@@ -131,10 +139,19 @@ impl Table {
         num_pages: usize,
         fill: u8,
     ) -> Result<OpenPages<PageGroup>, Error> {
+        self.allocate_pages_from(self.placement, num_pages, fill)
+    }
+
+    pub(super) fn allocate_pages_from(
+        &self,
+        placement: Placement,
+        num_pages: usize,
+        fill: u8,
+    ) -> Result<OpenPages<PageGroup>, Error> {
         let mut group = self.new_group();
         self.memory
             .manager()
-            .allocate(&mut group, num_pages, 1, self.placement)?;
+            .allocate(&mut group, num_pages, 1, placement)?;
         for block in group.blocks() {
             self.memory.linear().fill(block.start, block.size(), fill);
         }
@@ -522,9 +539,13 @@ impl Table {
         self.limit.as_ref().expect("a process has a resource limit")
     }
 
-    pub(super) fn reserve_memory(&self, size: usize) -> Result<Reservation, Error> {
-        Reservation::new(self.limit(), Resource::PhysicalMemory, size as i64)
-            .ok_or(svc::LIMIT_REACHED)
+    /// Reserves memory from the limit. That returns nothing if the size is zero.
+    pub(super) fn reserve_memory(&self, size: usize) -> Result<Option<Reservation>, Error> {
+        if size == 0 {
+            return Ok(None);
+        }
+        let reservation = Reservation::new(self.limit(), Resource::PhysicalMemory, size as i64);
+        reservation.map(Some).ok_or(svc::LIMIT_REACHED)
     }
 
     /// Changes the size of the heap, and returns its start.
@@ -571,7 +592,7 @@ impl Table {
         table
             .updater()
             .map_group(end, pages.group(), num_pages, &properties, false, false)?;
-        reservation.commit();
+        commit(reservation);
         table.state.blocks.update(
             &mut spare,
             end,

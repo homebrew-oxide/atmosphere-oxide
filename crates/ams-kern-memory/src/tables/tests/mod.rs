@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
+mod aliases;
+mod copies;
+mod lending;
+mod physical;
+
+use std::iter;
 use std::vec::Vec;
 
 use ams_kern_base::simulation::Simulation;
-use ams_kern_core::page_table::{BLOCKS_PER_TABLE, Entry, Level, TableMemory};
+use ams_kern_core::memory::Info;
+use ams_kern_core::page_table::{Attributes, BLOCKS_PER_TABLE, Entry, Level, TableMemory};
 use ams_svc::{CreateProcessParameterFlag as Flags, MemoryPermission};
 use ams_util::{GIB, MIB, TinyMt};
 
+use super::update::{Merging, Properties};
 use super::*;
 use crate::testing::{self, limit, used_memory};
 
@@ -50,16 +58,23 @@ impl Process {
         }
     }
 
-    /// Ends the process, and checks that nothing of it is left.
-    fn end(mut self) {
-        check_entries(&self.table);
-        self.table.finalize();
-        let resources = self.memory.resources();
+    /// Ends the only process, and checks that nothing of it is left.
+    fn end(self) {
+        Self::end_all([self]);
+    }
+
+    fn end_all<const N: usize>(mut processes: [Self; N]) {
+        for process in &mut processes {
+            check_entries(&process.table);
+            process.table.finalize();
+        }
+        let memory = processes[0].memory;
+        let resources = memory.resources();
         // The page table of the kernel has the only block.
         assert_eq!(resources.system_blocks.used(), 1);
         assert_eq!(resources.block_infos.used(), 0);
         assert_eq!(resources.tables.slab().used(), 0);
-        let manager = self.memory.manager();
+        let manager = memory.manager();
         assert_eq!(manager.free_size(), manager.size());
     }
 }
@@ -104,6 +119,165 @@ fn check_entries(table: &Table) -> usize {
     let entries = Entries::new(table.memory.linear(), table.process_space);
     let count = table.entries.num_l1_entries();
     check(&entries, table.entries.root(), count, Level::L1)
+}
+
+/// Checks that all pages in a range are mapped as their blocks say.
+fn check_permissions(table: &Table, region: &Region) {
+    let locked = table.lock();
+    let entries = Entries::new(table.memory.linear(), table.process_space);
+    for block in locked.blocks_in(region.start, region.size()) {
+        let start = block.address.max(region.start);
+        let end = block.end_address().min(region.end);
+        for offset in (0..end - start).step_by(PAGE_SIZE) {
+            let (cursor, page) = table.entries.find(&entries, start + offset).unwrap();
+            assert_eq!(page.address.is_some(), block.state != State::FREE);
+            if page.address.is_some() {
+                let is_uncached = block.attribute.contains(Attribute::UNCACHED);
+                let expected =
+                    Properties::new(block.permission, Merging::empty()).uncached(is_uncached);
+                let entry = entries.read(cursor.entry());
+                assert_eq!(entry.attributes(), expected.attributes(false), "{block:?}");
+            }
+        }
+    }
+}
+
+/// Memory for page tables that nobody else can use for a time.
+struct Shortage {
+    resource: SystemResource,
+    blocks: Vec<PhysicalAddress>,
+    block_infos: Vec<PhysicalAddress>,
+    tables: Vec<PhysicalAddress>,
+}
+
+impl Shortage {
+    fn none(memory: &'static KernelMemory) -> Self {
+        Self {
+            resource: SystemResource::System(memory),
+            blocks: Vec::new(),
+            block_infos: Vec::new(),
+            tables: Vec::new(),
+        }
+    }
+
+    /// Leaves only `count` blocks.
+    fn of_blocks(mut self, count: usize) -> Self {
+        self.blocks = iter::from_fn(|| self.resource.allocate_block()).collect();
+        for block in self.blocks.drain(..count) {
+            self.resource.free_block(block);
+        }
+        self
+    }
+
+    fn of_block_infos(mut self, count: usize) -> Self {
+        self.block_infos = iter::from_fn(|| self.resource.allocate_block_info()).collect();
+        for info in self.block_infos.drain(..count) {
+            self.resource.free_block_info(info);
+        }
+        self
+    }
+
+    fn of_tables(mut self, count: usize) -> Self {
+        self.tables = iter::from_fn(|| self.resource.allocate_table()).collect();
+        for table in self.tables.drain(..count) {
+            self.resource.free_table(table);
+        }
+        self
+    }
+
+    /// Leaves only a few objects of a random kind, but only sometimes.
+    fn random(memory: &'static KernelMemory, random: &mut TinyMt) -> Self {
+        let count = random.next_u32() as usize % 3;
+        let shortage = Self::none(memory);
+        match random.next_u32() % 12 {
+            0 => shortage.of_blocks(count),
+            1 => shortage.of_block_infos(count),
+            2 => shortage.of_tables(count),
+            _ => shortage,
+        }
+    }
+}
+
+impl Drop for Shortage {
+    fn drop(&mut self) {
+        for block in &self.blocks {
+            self.resource.free_block(*block);
+        }
+        for info in &self.block_infos {
+            self.resource.free_block_info(*info);
+        }
+        for table in &self.tables {
+            self.resource.free_table(*table);
+        }
+    }
+}
+
+/// Everything that an operation can change.
+#[derive(Debug, PartialEq)]
+struct Snapshot {
+    blocks: Vec<Info>,
+    pages: Vec<(ProcessAddress, PhysicalAddress, Attributes)>,
+    used_memory: usize,
+    free_memory: usize,
+}
+
+impl Snapshot {
+    fn new(process: &Process) -> Self {
+        let table = &process.table;
+        check_entries(table);
+        let locked = table.lock();
+        let entries = Entries::new(table.memory.linear(), table.process_space);
+        let blocks: Vec<_> = locked
+            .state
+            .blocks
+            .blocks_from(CODE - CODE.get() as usize)
+            .collect();
+        let used = blocks.iter().filter(|block| block.state != State::FREE);
+        let pages = used.flat_map(|block| {
+            (0..block.size).step_by(PAGE_SIZE).filter_map(|offset| {
+                let address = block.address + offset;
+                let (cursor, page) = table.entries.find(&entries, address).unwrap();
+                let attributes = entries.read(cursor.entry()).attributes();
+                Some((address, page.address?, attributes))
+            })
+        });
+        Self {
+            pages: pages.collect(),
+            blocks: blocks.iter().map(MemoryBlock::info).collect(),
+            used_memory: used_memory(&process.limit),
+            free_memory: process.memory.manager().free_size(),
+        }
+    }
+}
+
+/// Runs an operation with too little memory of each kind until it succeeds, and
+/// checks that nothing of the attempts stays. `undo` reverses the operation.
+fn check_shortages(
+    process: &Process,
+    mut run: impl FnMut() -> Result<(), Error>,
+    mut undo: impl FnMut(),
+) {
+    let mut num_failed = 0;
+    for shorten in [
+        Shortage::of_blocks,
+        Shortage::of_block_infos,
+        Shortage::of_tables,
+    ] {
+        let before = Snapshot::new(process);
+        for count in 0.. {
+            let shortage = shorten(Shortage::none(process.memory), count);
+            let result = run();
+            drop(shortage);
+            if result.is_ok() {
+                undo();
+                break;
+            }
+            assert_eq!(result, Err(svc::OUT_OF_RESOURCE));
+            assert_eq!(Snapshot::new(process), before);
+            num_failed += 1;
+        }
+    }
+    assert_ne!(num_failed, 0);
 }
 
 #[test]

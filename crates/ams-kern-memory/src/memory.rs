@@ -6,6 +6,8 @@
 #![forbid(unsafe_code)]
 
 use ams_kern_arch::SetOnce;
+use ams_kern_base::resource_limit::ResourceLimit;
+use ams_kern_base::slab::KRef;
 use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress};
 
 use crate::blocks::MemoryBlock;
@@ -16,6 +18,7 @@ use crate::pages::manager::MemoryManager;
 use crate::random::Random;
 use crate::secure::SecureMemory;
 use crate::tables::{Region, RegionSizes, Table, ThreadLocalPages};
+use crate::unsafe_memory::UnsafeMemory;
 
 /// Functions of the board that the management of memory needs.
 #[derive(Clone, Copy, Debug)]
@@ -97,6 +100,8 @@ pub struct KernelMemory {
     manager: MemoryManager,
     resources: SetOnce<Resources>,
     secure: SecureMemory,
+    unsafe_memory: UnsafeMemory,
+    insecure_limit: SetOnce<KRef<ResourceLimit>>,
     settings: SetOnce<Settings>,
     tables: SetOnce<Tables>,
 }
@@ -132,6 +137,8 @@ impl KernelMemory {
             manager: MemoryManager::new(),
             resources: SetOnce::new(),
             secure: SecureMemory::new(hooks.protect_memory),
+            unsafe_memory: UnsafeMemory::new(),
+            insecure_limit: SetOnce::new(),
             settings: SetOnce::new(),
             tables: SetOnce::new(),
         }
@@ -163,6 +170,25 @@ impl KernelMemory {
 
     pub(crate) fn secure(&self) -> &SecureMemory {
         &self.secure
+    }
+
+    #[doc(alias = "GetUnsafeMemory")]
+    pub fn unsafe_memory(&self) -> &UnsafeMemory {
+        &self.unsafe_memory
+    }
+
+    /// Sets the limit that pays for memory that devices can reach.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there already is one.
+    pub fn set_insecure_limit(&self, limit: KRef<ResourceLimit>) {
+        self.insecure_limit.set(limit);
+    }
+
+    #[doc(alias = "GetInsecureMemoryResourceLimit")]
+    pub(crate) fn insecure_limit(&self) -> &KRef<ResourceLimit> {
+        self.insecure_limit.get().expect("the limit is set")
     }
 
     pub(crate) fn resources(&self) -> &Resources {

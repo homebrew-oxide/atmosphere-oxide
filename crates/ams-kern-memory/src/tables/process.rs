@@ -8,6 +8,7 @@ use ams_kern_base::mutex::LightMutex;
 use ams_kern_base::resource_limit::ResourceLimit;
 use ams_kern_base::slab::KRef;
 use ams_kern_core::page_table::PageTable;
+use ams_kern_core::resource::Resource;
 use ams_results::Error;
 use ams_svc::CreateProcessParameterFlag;
 
@@ -78,12 +79,17 @@ impl ProcessPageTable {
             } else {
                 FillValues::default()
             },
+            merges_for_devices: !flags
+                .contains(CreateProcessParameterFlag::DISABLE_DEVICE_ADDRESS_SPACE_MERGE),
             physical: LightMutex::new(()),
+            devices: LightMutex::new(()),
             state: LightMutex::new(TableState {
                 blocks,
                 heap_end: regions.heap.start,
                 max_heap_size: 0,
                 mapped_physical: 0,
+                mapped_unsafe: 0,
+                mapped_insecure: 0,
             }),
             regions,
         });
@@ -101,7 +107,16 @@ impl ProcessPageTable {
             return;
         };
         table.updater().clear();
-        table.state.get_mut().blocks.clear(&table.resource);
+        let state = table.state.get_mut();
+        state.blocks.clear(&table.resource);
+        if state.mapped_unsafe != 0 {
+            table.memory.unsafe_memory().release(state.mapped_unsafe);
+        }
+        if state.mapped_insecure != 0 {
+            let size = state.mapped_insecure as i64;
+            let limit = table.memory.insecure_limit();
+            limit.release(Resource::PhysicalMemory, size);
+        }
         cache::invalidate_instructions();
     }
 

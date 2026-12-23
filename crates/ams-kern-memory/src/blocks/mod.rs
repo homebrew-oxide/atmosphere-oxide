@@ -159,6 +159,13 @@ impl MemoryBlock {
         }
     }
 
+    /// Keeps a range that a device uses separate from its neighbors.
+    #[doc(alias = "UpdateDeviceDisableMergeStateForShare")]
+    pub fn keep_device(&mut self, permission: Permission, is_first: bool, is_last: bool) {
+        self.keep_device_left(permission, is_first, is_last);
+        self.keep_device_right(permission, is_first, is_last);
+    }
+
     /// Makes the block usable by one more device.
     #[doc(alias = "ShareToDevice")]
     pub fn share_with_device(&mut self, permission: Permission, is_first: bool, is_last: bool) {
@@ -167,8 +174,7 @@ impl MemoryBlock {
         );
         increment(&mut self.0.device_use_count);
         self.0.attribute |= Attribute::DEVICE_SHARED;
-        self.keep_device_left(permission, is_first, is_last);
-        self.keep_device_right(permission, is_first, is_last);
+        self.keep_device(permission, is_first, is_last);
     }
 
     #[doc(alias = "UpdateDeviceDisableMergeStateForUnshareLeft")]
@@ -197,6 +203,13 @@ impl MemoryBlock {
         }
     }
 
+    /// Reverses [`MemoryBlock::keep_device`].
+    #[doc(alias = "UpdateDeviceDisableMergeStateForUnshare")]
+    pub fn release_device(&mut self, permission: Permission, is_first: bool, is_last: bool) {
+        self.release_device_left(permission, is_first, is_last);
+        self.release_device_right(permission, is_first, is_last);
+    }
+
     fn end_device_use(&mut self) {
         debug_assert!(self.attribute.contains(Attribute::DEVICE_SHARED));
         decrement(&mut self.0.device_use_count);
@@ -209,8 +222,7 @@ impl MemoryBlock {
     #[doc(alias = "UnshareToDevice")]
     pub fn unshare_with_device(&mut self, permission: Permission, is_first: bool, is_last: bool) {
         self.end_device_use();
-        self.release_device_left(permission, is_first, is_last);
-        self.release_device_right(permission, is_first, is_last);
+        self.release_device(permission, is_first, is_last);
     }
 
     /// Does the same without a change of what is before the block.

@@ -2,12 +2,15 @@
 // Copyright (c) Atmosphère-NX
 
 use core::borrow::Borrow;
+use core::mem;
 use core::sync::atomic::Ordering::Relaxed;
 
 use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress};
 use ams_results::{Error, svc};
 
 use crate::linear::LinearMap;
+use crate::memory::KernelMemory;
+use crate::pages::manager::Placement;
 use crate::resource::SystemResource;
 
 /// Pages that are next to each other.
@@ -28,6 +31,43 @@ impl PageRange {
 
     pub fn end(&self) -> PhysicalAddress {
         self.start + self.size()
+    }
+}
+
+/// Pages next to each other with a reference to each of them.
+#[derive(Debug)]
+#[must_use = "the references are removed when this is dropped"]
+pub struct OpenRange {
+    memory: &'static KernelMemory,
+    pages: PageRange,
+}
+
+impl OpenRange {
+    /// Adds a reference to each page. All of them must have one already.
+    pub fn open(memory: &'static KernelMemory, pages: PageRange) -> Self {
+        memory.manager().open(pages.start, pages.num_pages);
+        Self { memory, pages }
+    }
+
+    /// Takes a page from a pool.
+    pub fn allocate_page(memory: &'static KernelMemory, placement: Placement) -> Option<Self> {
+        let start = memory.manager().allocate_contiguous(1, 1, placement)?;
+        let pages = PageRange {
+            start,
+            num_pages: 1,
+        };
+        Some(Self { memory, pages })
+    }
+
+    pub fn pages(&self) -> PageRange {
+        self.pages
+    }
+}
+
+impl Drop for OpenRange {
+    fn drop(&mut self) {
+        let PageRange { start, num_pages } = self.pages;
+        self.memory.manager().close(start, num_pages);
     }
 }
 
@@ -231,6 +271,61 @@ impl PageGroup {
 impl Drop for PageGroup {
     fn drop(&mut self) {
         self.clear();
+    }
+}
+
+/// A group whose pages have no references yet. They are free again when this is
+/// dropped.
+#[derive(Debug)]
+#[must_use = "the pages are free again when this is dropped"]
+pub struct NewPages(PageGroup);
+
+impl NewPages {
+    /// Takes over pages from an allocation.
+    pub fn adopt(group: PageGroup) -> Self {
+        Self(group)
+    }
+
+    /// Leaves the pages to the caller.
+    pub fn into_group(mut self) -> PageGroup {
+        let empty = PageGroup::new(&self.0.resource);
+        mem::replace(&mut self.0, empty)
+    }
+
+    /// Moves pages to the end of another group. After an error, each page is in one
+    /// of the two.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there are not enough pages.
+    pub fn move_to(&mut self, other: &mut Self, num_pages: usize) -> Result<(), Error> {
+        let memory = self.0.memory();
+        let mut remaining = num_pages;
+        while remaining > 0 {
+            let first = self.0.first.expect("there are enough pages");
+            let range = first.range(memory);
+            let num_pages = range.num_pages - range.num_pages.min(remaining);
+            let rest = PageRange { num_pages, ..range };
+            let count = range.num_pages - num_pages;
+            other.0.add(rest.end(), count)?;
+            remaining -= count;
+            if num_pages > 0 {
+                first.set_range(memory, rest);
+                continue;
+            }
+            self.0.first = first.next(memory);
+            if self.0.first.is_none() {
+                self.0.last = None;
+            }
+            self.0.resource.free_block_info(first.0);
+        }
+        Ok(())
+    }
+}
+
+impl Drop for NewPages {
+    fn drop(&mut self) {
+        drop(self.0.open_first());
     }
 }
 
