@@ -21,6 +21,7 @@ ams-exo-se = { path = "crates/ams-exo-se" }
 ams-exo-se-model = { path = "crates/ams-exo-se-model" }
 ams-exo-soc = { path = "crates/ams-exo-soc" }
 ams-fat = { path = "crates/ams-fat" }
+ams-fusee-sdram = { path = "fusee/sdram" }
 ams-kern-arch = { path = "crates/ams-kern-arch" }
 ams-kern-base = { path = "crates/ams-kern-base" }
 ams-kern-core = { path = "crates/ams-kern-core" }

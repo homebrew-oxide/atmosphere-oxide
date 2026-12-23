@@ -125,6 +125,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-fusee-sdram"
+version = "0.1.0"
+dependencies = [
+ "ams-exo-boot",
+ "ams-exo-mock",
+ "ams-exo-soc",
+ "ams-reg",
+ "ams-tegra",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-kern-arch"
 version = "0.1.0"
 dependencies = [
