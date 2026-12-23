@@ -448,6 +448,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-lr"
+version = "0.1.0"
+dependencies = [
+ "ams-ncm",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+]
+
+[[package]]
 name = "ams-mem"
 version = "0.1.0"
 dependencies = [
@@ -469,10 +481,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-ncm"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-ncm-types"
 version = "0.1.0"
 dependencies = [
  "ams-sf",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
+name = "ams-nim"
+version = "0.1.0"
+dependencies = [
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
  "ams-util",
  "bytemuck",
 ]

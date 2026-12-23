@@ -1,0 +1,17 @@
+[package]
+name = "ams-nim"
+description = "Tasks of the service that installs contents from the network"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-util.workspace = true
+bytemuck.workspace = true
+
+[lints]
+workspace = true

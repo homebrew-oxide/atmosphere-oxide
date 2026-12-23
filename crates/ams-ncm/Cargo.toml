@@ -1,0 +1,20 @@
+[package]
+name = "ams-ncm"
+description = "Contents of programs: interfaces, clients and server of the content manager, and tasks that install"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-fs.workspace = true
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+bitflags = { workspace = true, features = ["bytemuck"] }
+bytemuck.workspace = true
+
+[lints]
+workspace = true
