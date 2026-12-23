@@ -56,6 +56,10 @@ impl Buffer {
         self.len
     }
 
+    pub fn data(&self) -> &[u8] {
+        &self.block[..self.len]
+    }
+
     pub fn update(&mut self, mut data: &[u8], mut compress: impl FnMut(&[[u8; 64]])) {
         if self.len > 0 {
             let count = data.len().min(64 - self.len);

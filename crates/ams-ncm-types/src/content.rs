@@ -22,6 +22,21 @@ macro_rules! uuids {
             pub const fn uuid(self) -> Uuid {
                 Uuid(self.0)
             }
+
+            /// Reads 32 digits, as in the names of files.
+            #[doc(alias = "GetContentIdFromString")]
+            pub fn parse(text: &[u8]) -> Option<Self> {
+                let (pairs, []) = text.as_chunks::<2>() else {
+                    return None;
+                };
+                let pairs: &[[u8; 2]; 16] = pairs.try_into().ok()?;
+                let digit = |byte| char::from(byte).to_digit(16);
+                let mut bytes = [0; 16];
+                for (byte, &[high, low]) in bytes.iter_mut().zip(pairs) {
+                    *byte = (digit(high)? << 4 | digit(low)?) as u8;
+                }
+                Some(Self(bytes))
+            }
         }
 
         impl From<Uuid> for $name {

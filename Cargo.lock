@@ -745,6 +745,8 @@ dependencies = [
 name = "ams-ncm"
 version = "0.1.0"
 dependencies = [
+ "ams-crypto",
+ "ams-crypto-arm64",
  "ams-fs",
  "ams-ncm-types",
  "ams-os",

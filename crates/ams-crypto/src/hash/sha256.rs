@@ -82,6 +82,12 @@ impl<E> Sha256<E> {
     pub const fn buffered(&self) -> usize {
         self.buffer.len()
     }
+
+    /// Returns the input that is not part of the context yet.
+    #[doc(alias = "GetBufferedData")]
+    pub fn buffered_data(&self) -> &[u8] {
+        self.buffer.data()
+    }
 }
 
 const fn compress_block(state: &mut [u32; 8], block: &[u8; 64]) {
