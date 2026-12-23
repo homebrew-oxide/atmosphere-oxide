@@ -1,0 +1,20 @@
+[package]
+name = "ams-pgl"
+description = "Types, interfaces and client of the program launcher"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-pm.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+bitflags = { workspace = true, features = ["bytemuck"] }
+bytemuck.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,21 @@
+[package]
+name = "ams-ro"
+description = "Types, interfaces and clients of the service for relocatable objects"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-ldr.workspace = true
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-svc-user.workspace = true
+bitflags = { workspace = true, features = ["bytemuck"] }
+bytemuck.workspace = true
+
+[lints]
+workspace = true

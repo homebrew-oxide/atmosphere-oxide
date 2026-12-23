@@ -334,6 +334,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-ldr"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-lmem"
 version = "0.1.0"
 dependencies = [
@@ -395,6 +410,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-pgl"
+version = "0.1.0"
+dependencies = [
+ "ams-ncm-types",
+ "ams-os",
+ "ams-pm",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-pinmux"
 version = "0.1.0"
 dependencies = [
@@ -403,6 +432,21 @@ dependencies = [
  "ams-reg",
  "ams-smc",
  "ams-tegra",
+]
+
+[[package]]
+name = "ams-pm"
+version = "0.1.0"
+dependencies = [
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc",
+ "ams-svc-user",
+ "bitflags",
+ "bytemuck",
 ]
 
 [[package]]
@@ -419,6 +463,21 @@ version = "0.1.0"
 [[package]]
 name = "ams-results"
 version = "0.1.0"
+
+[[package]]
+name = "ams-ro"
+version = "0.1.0"
+dependencies = [
+ "ams-ldr",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+ "bitflags",
+ "bytemuck",
+]
 
 [[package]]
 name = "ams-runtime"
