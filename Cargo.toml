@@ -52,6 +52,8 @@ ams-exo-se = { path = "crates/ams-exo-se" }
 ams-exo-se-model = { path = "crates/ams-exo-se-model" }
 ams-exo-soc = { path = "crates/ams-exo-soc" }
 ams-fat = { path = "crates/ams-fat" }
+ams-fs = { path = "crates/ams-fs" }
+ams-fssrv-sf = { path = "crates/ams-fssrv-sf" }
 ams-fusee-mtc = { path = "fusee/mtc" }
 ams-fusee-sdram = { path = "fusee/sdram" }
 ams-gpio = { path = "crates/ams-gpio" }
@@ -62,6 +64,7 @@ ams-kern-core = { path = "crates/ams-kern-core" }
 ams-kern-memory = { path = "crates/ams-kern-memory" }
 ams-lmem = { path = "crates/ams-lmem" }
 ams-mem = { path = "crates/ams-mem" }
+ams-ncm-types = { path = "crates/ams-ncm-types" }
 ams-os = { path = "crates/ams-os" }
 ams-pinmux = { path = "crates/ams-pinmux" }
 ams-reg = { path = "crates/ams-reg" }

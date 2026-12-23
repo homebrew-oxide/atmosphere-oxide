@@ -1,0 +1,18 @@
+[package]
+name = "ams-fssrv-sf"
+description = "Interfaces of the file system services"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-fs.workspace = true
+ams-ncm-types.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+bytemuck.workspace = true
+
+[lints]
+workspace = true

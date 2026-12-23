@@ -169,6 +169,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-fs"
+version = "0.1.0"
+dependencies = [
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
+name = "ams-fssrv-sf"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-ncm-types",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-fusee-mtc"
 version = "0.1.0"
 dependencies = [
@@ -299,6 +323,15 @@ dependencies = [
  "ams-os",
  "ams-svc-user",
  "ams-util",
+]
+
+[[package]]
+name = "ams-ncm-types"
+version = "0.1.0"
+dependencies = [
+ "ams-sf",
+ "ams-util",
+ "bytemuck",
 ]
 
 [[package]]
