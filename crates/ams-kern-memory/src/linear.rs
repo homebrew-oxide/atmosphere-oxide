@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (c) Atmosphère-NX
+
+//! The memory that the kernel reaches at a fixed distance from its physical
+//! address.
+//!
+//! Processes, devices and the MMU use this memory at the same time as the kernel.
+//! So nothing in it is ever a value of Rust. The kernel reads and writes it in
+//! whole words, atomically or with instructions of its own, and all of its data
+//! structures there are made of such words. That is why [`LinearMap`] is safe to
+//! use with any address: a wrong one can damage data, but not break a rule of the
+//! language.
+
+use core::fmt;
+use core::sync::atomic::{AtomicU16, AtomicU64};
+
+use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress, VirtualAddress};
+use ams_svc::ThreadLocalRegion;
+
+/// Access to physical memory.
+#[doc(alias = "GetLinearMappedVirtualAddress")]
+pub struct LinearMap {
+    start: PhysicalAddress,
+    size: usize,
+    memory: *mut u8,
+}
+
+// SAFETY: All accesses are atomic, or done by instructions that Rust does not see.
+unsafe impl Send for LinearMap {}
+// SAFETY: As above.
+unsafe impl Sync for LinearMap {}
+
+impl LinearMap {
+    /// Describes `size` bytes at the physical address `start`, which are mapped at
+    /// `memory`.
+    ///
+    /// # Safety
+    ///
+    /// The memory must stay mapped as normal memory that can be read and written.
+    /// No reference of Rust may ever point into it, except to atomic values. The
+    /// owner of a page can make an exception for its own page, as long as nobody
+    /// else gets the address.
+    ///
+    /// # Panics
+    ///
+    /// Panics if something is not aligned to pages.
+    pub const unsafe fn new(start: PhysicalAddress, memory: *mut u8, size: usize) -> Self {
+        assert!(start.is_aligned(PAGE_SIZE) && size.is_multiple_of(PAGE_SIZE));
+        Self {
+            start,
+            size,
+            memory,
+        }
+    }
+
+    /// Creates memory for tests, which is zero at first and never freed.
+    #[cfg(not(any(target_os = "none", target_os = "horizon")))]
+    pub fn simulated(start: PhysicalAddress, size: usize) -> Self {
+        let layout = std::alloc::Layout::from_size_align(size, PAGE_SIZE).expect("the size fits");
+        assert!(size != 0);
+        // SAFETY: The size is not zero.
+        let memory = unsafe { std::alloc::alloc_zeroed(layout) };
+        assert!(!memory.is_null(), "there is not enough memory");
+        // SAFETY: Nobody else has the address, and the memory is never freed.
+        unsafe { Self::new(start, memory, size) }
+    }
+
+    pub const fn start(&self) -> PhysicalAddress {
+        self.start
+    }
+
+    pub const fn size(&self) -> usize {
+        self.size
+    }
+
+    /// Returns whether a range is completely in this memory.
+    pub fn contains(&self, address: PhysicalAddress, size: usize) -> bool {
+        address >= self.start
+            && address - self.start <= self.size
+            && size <= self.size - (address - self.start)
+    }
+
+    #[track_caller]
+    fn pointer(&self, address: PhysicalAddress, size: usize) -> *mut u8 {
+        assert!(self.contains(address, size), "{address:?} is not mapped");
+        // SAFETY: The offset is not larger than the size of the memory.
+        unsafe { self.memory.add(address - self.start) }
+    }
+
+    /// Returns where the kernel sees an address.
+    #[doc(alias = "GetLinearVirtualAddress", alias = "GetHeapVirtualAddress")]
+    pub fn virtual_address(&self, address: PhysicalAddress) -> VirtualAddress {
+        VirtualAddress::new(self.pointer(address, 0).expose_provenance() as u64)
+    }
+
+    /// Reverses [`LinearMap::virtual_address`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if the address is not in this memory.
+    #[doc(alias = "GetLinearPhysicalAddress", alias = "GetHeapPhysicalAddress")]
+    pub fn physical_address(&self, address: VirtualAddress) -> PhysicalAddress {
+        let offset = address - VirtualAddress::new(self.memory.addr() as u64);
+        assert!(offset < self.size, "{address:?} is not in the linear map");
+        self.start + offset
+    }
+
+    /// # Panics
+    ///
+    /// Panics if the address is not aligned or not in this memory. The other
+    /// functions do the same.
+    #[track_caller]
+    pub fn word(&self, address: PhysicalAddress) -> &AtomicU64 {
+        assert!(address.is_aligned(size_of::<u64>()));
+        let word = self.pointer(address, size_of::<u64>()).cast();
+        // SAFETY: The pointer is aligned and valid, and all accesses are atomic.
+        unsafe { AtomicU64::from_ptr(word) }
+    }
+
+    #[track_caller]
+    pub fn half_word(&self, address: PhysicalAddress) -> &AtomicU16 {
+        assert!(address.is_aligned(size_of::<u16>()));
+        let half_word = self.pointer(address, size_of::<u16>()).cast();
+        // SAFETY: As above.
+        unsafe { AtomicU16::from_ptr(half_word) }
+    }
+
+    /// Returns the region of a thread. All of its fields are atomic, so the page
+    /// can even be used for something else while there still is a reference.
+    pub fn thread_local_region(&self, address: PhysicalAddress) -> &ThreadLocalRegion {
+        assert!(address.is_aligned(size_of::<ThreadLocalRegion>()));
+        let region = self.pointer(address, size_of::<ThreadLocalRegion>());
+        // SAFETY: The pointer is aligned and valid. Any bits are a valid value.
+        unsafe { &*region.cast::<ThreadLocalRegion>() }
+    }
+
+    /// Sets every byte of a range.
+    pub fn fill(&self, address: PhysicalAddress, size: usize, value: u8) {
+        // SAFETY: The range is in this memory.
+        unsafe { access::fill(self.pointer(address, size), size, value) };
+    }
+
+    #[doc(alias = "ClearPageToZero")]
+    pub fn clear_page(&self, page: PhysicalAddress) {
+        self.fill(page, PAGE_SIZE, 0);
+    }
+
+    /// Copies a range to another one. They must not overlap.
+    pub fn copy(&self, to: PhysicalAddress, from: PhysicalAddress, size: usize) {
+        let (to, from) = (self.pointer(to, size), self.pointer(from, size));
+        // SAFETY: Both ranges are in this memory.
+        unsafe { access::copy(to, from, size) };
+    }
+
+    pub fn read(&self, from: PhysicalAddress, buffer: &mut [u8]) {
+        let from = self.pointer(from, buffer.len());
+        // SAFETY: The range is in this memory, and the buffer is as long.
+        unsafe { access::copy(buffer.as_mut_ptr(), from, buffer.len()) };
+    }
+
+    pub fn write(&self, to: PhysicalAddress, buffer: &[u8]) {
+        let to = self.pointer(to, buffer.len());
+        // SAFETY: As above.
+        unsafe { access::copy(to, buffer.as_ptr(), buffer.len()) };
+    }
+}
+
+impl fmt::Debug for LinearMap {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LinearMap")
+            .field("start", &self.start)
+            .field("size", &self.size)
+            .field("memory", &self.memory)
+            .finish()
+    }
+}
+
+#[cfg(any(target_os = "none", target_os = "horizon"))]
+mod access {
+    use core::arch::asm;
+
+    const ZERO_BLOCK_SIZE: usize = 0x40;
+
+    /// # Safety
+    ///
+    /// Only atomic values or raw memory may be in the range, which must be valid.
+    pub unsafe fn fill(to: *mut u8, size: usize, value: u8) {
+        if size == 0 {
+            return;
+        }
+        let is_block = |number: usize| number.is_multiple_of(ZERO_BLOCK_SIZE);
+        if value == 0 && is_block(to.addr()) && is_block(size) {
+            // SAFETY: This only writes the range. The processor clears 64 bytes
+            // at a time.
+            unsafe {
+                asm!(
+                    "2: dc zva, {to}",
+                    "add {to}, {to}, #64",
+                    "subs {size}, {size}, #64",
+                    "b.ne 2b",
+                    to = inout(reg) to => _,
+                    size = inout(reg) size => _,
+                    options(nostack),
+                );
+            }
+            return;
+        }
+        // SAFETY: This only writes the range.
+        unsafe {
+            asm!(
+                "cmp {size}, #16",
+                "b.lo 3f",
+                "2: stp {value}, {value}, [{to}], #16",
+                "sub {size}, {size}, #16",
+                "cmp {size}, #16",
+                "b.hs 2b",
+                "3: cbz {size}, 5f",
+                "4: strb {value:w}, [{to}], #1",
+                "subs {size}, {size}, #1",
+                "b.ne 4b",
+                "5:",
+                to = inout(reg) to => _,
+                size = inout(reg) size => _,
+                value = in(reg) u64::from_ne_bytes([value; 8]),
+                options(nostack),
+            );
+        }
+    }
+
+    /// # Safety
+    ///
+    /// Both ranges must be valid, and only contain atomic values, raw memory or a
+    /// buffer that belongs to the caller. They must not overlap.
+    pub unsafe fn copy(to: *mut u8, from: *const u8, size: usize) {
+        // SAFETY: This only reads one range and writes the other one.
+        unsafe {
+            asm!(
+                "cmp {size}, #16",
+                "b.lo 3f",
+                "2: ldp {a}, {b}, [{from}], #16",
+                "stp {a}, {b}, [{to}], #16",
+                "sub {size}, {size}, #16",
+                "cmp {size}, #16",
+                "b.hs 2b",
+                "3: cbz {size}, 5f",
+                "4: ldrb {a:w}, [{from}], #1",
+                "strb {a:w}, [{to}], #1",
+                "subs {size}, {size}, #1",
+                "b.ne 4b",
+                "5:",
+                to = inout(reg) to => _,
+                from = inout(reg) from => _,
+                size = inout(reg) size => _,
+                a = out(reg) _,
+                b = out(reg) _,
+                options(nostack),
+            );
+        }
+    }
+}
+
+/// Only one thread of a simulation runs at a time, so plain accesses are enough.
+#[cfg(not(any(target_os = "none", target_os = "horizon")))]
+mod access {
+    /// # Safety
+    ///
+    /// The range must be valid.
+    pub unsafe fn fill(to: *mut u8, size: usize, value: u8) {
+        // SAFETY: The caller guarantees this.
+        unsafe { to.write_bytes(value, size) };
+    }
+
+    /// # Safety
+    ///
+    /// Both ranges must be valid and must not overlap.
+    pub unsafe fn copy(to: *mut u8, from: *const u8, size: usize) {
+        // SAFETY: The caller guarantees this.
+        unsafe { to.copy_from_nonoverlapping(from, size) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core::sync::atomic::Ordering::Relaxed;
+
+    use super::*;
+
+    #[test]
+    fn memory_is_reached_by_physical_address() {
+        let start = PhysicalAddress::new(0x8000_0000);
+        let map = LinearMap::simulated(start, 4 * PAGE_SIZE);
+        map.fill(start + PAGE_SIZE, PAGE_SIZE, 0x5A);
+        assert_eq!(map.word(start + PAGE_SIZE - 8).load(Relaxed), 0);
+        assert_eq!(map.half_word(start + PAGE_SIZE).load(Relaxed), 0x5A5A);
+        map.copy(start + 3, start + PAGE_SIZE, 2);
+        assert_eq!(map.word(start).load(Relaxed), 0x5A_5A00_0000);
+        map.write(start, b"text");
+        let mut buffer = [0; 5];
+        map.read(start, &mut buffer);
+        assert_eq!(&buffer, b"text\x5A");
+
+        let address = map.virtual_address(start + 0x123);
+        assert_eq!(map.physical_address(address), start + 0x123);
+        assert!(map.contains(start, 4 * PAGE_SIZE) && !map.contains(start, 4 * PAGE_SIZE + 1));
+        assert!(!map.contains(start - 1, 1) && !map.contains(start + 5 * PAGE_SIZE, 0));
+    }
+
+    #[test]
+    #[should_panic(expected = "is not mapped")]
+    fn other_addresses_are_rejected() {
+        let start = PhysicalAddress::new(0x8000_0000);
+        LinearMap::simulated(start, PAGE_SIZE).clear_page(start + PAGE_SIZE);
+    }
+}

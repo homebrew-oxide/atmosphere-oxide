@@ -171,6 +171,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-kern-memory"
+version = "0.1.0"
+dependencies = [
+ "ams-crypto",
+ "ams-kern-arch",
+ "ams-kern-base",
+ "ams-kern-core",
+ "ams-results",
+ "ams-svc",
+ "ams-util",
+ "bitflags",
+]
+
+[[package]]
 name = "ams-lmem"
 version = "0.1.0"
 dependencies = [

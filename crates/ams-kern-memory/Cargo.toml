@@ -1,0 +1,20 @@
+[package]
+name = "ams-kern-memory"
+description = "Page tables, page allocators and shared memory of the kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-crypto.workspace = true
+ams-kern-arch.workspace = true
+ams-kern-base.workspace = true
+ams-kern-core.workspace = true
+ams-results.workspace = true
+ams-svc.workspace = true
+ams-util.workspace = true
+bitflags.workspace = true
+
+[lints]
+workspace = true
