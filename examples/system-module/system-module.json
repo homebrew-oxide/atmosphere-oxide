@@ -47,8 +47,6 @@
                 "svcGetCurrentProcessorNumber": "0x10",
                 "svcSignalEvent": "0x11",
                 "svcClearEvent": "0x12",
-                "svcMapSharedMemory": "0x13",
-                "svcUnmapSharedMemory": "0x14",
                 "svcCreateTransferMemory": "0x15",
                 "svcCloseHandle": "0x16",
                 "svcResetSignal": "0x17",
@@ -71,7 +69,6 @@
                 "svcCreateSession": "0x40",
                 "svcReplyAndReceive": "0x43",
                 "svcCreateEvent": "0x45",
-                "svcCreateSharedMemory": "0x50",
                 "svcMapTransferMemory": "0x51",
                 "svcUnmapTransferMemory": "0x52"
             }
