@@ -125,7 +125,7 @@ impl Manager {
         if open.driver.is_some() {
             return Err(DRIVER_OPENED);
         }
-        driver.open()?;
+        driver.open(device)?;
         self.update(|state, _| {
             state.control.seed(system_tick().0 as u64);
             state.control.set_device(*device);
@@ -153,7 +153,7 @@ impl Manager {
         if let (Some(driver), Some(listener)) = (open.driver, open.listener.take()) {
             self.cancel.signal();
             self.end.signal();
-            driver.cancel_send_receive();
+            driver.cancel();
             listener.join();
         }
     }
@@ -204,7 +204,8 @@ impl Manager {
         if let Some(driver) = open.driver
             && open.listener.is_none()
         {
-            driver.resume();
+            let device = self.lock().control.device();
+            driver.resume(&device);
             open.listener = Some(self.start_listener(driver));
         }
         drop(open);

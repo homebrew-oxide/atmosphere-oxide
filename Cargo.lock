@@ -378,9 +378,15 @@ dependencies = [
 name = "ams-htclow"
 version = "0.1.0"
 dependencies = [
+ "ams-common",
+ "ams-mem",
  "ams-os",
  "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-socket",
  "ams-svc-user",
+ "ams-usb",
  "ams-util",
  "bytemuck",
 ]

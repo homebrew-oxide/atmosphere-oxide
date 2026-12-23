@@ -20,7 +20,7 @@ extern crate std;
 
 mod channel;
 mod control;
-pub mod driver;
+mod driver;
 mod manager;
 mod mux;
 mod packet;
@@ -32,7 +32,7 @@ mod types;
 
 pub use channel::{Buffers, Channel, OpenError};
 pub use control::DeviceInfo;
-pub use driver::Driver;
+pub use driver::{Driver, SOCKET_CONFIG, SOCKET_MEMORY_SIZE, SocketDriver, UsbDriver, UsbMemory};
 pub use manager::{Manager, ManagerMemory};
 pub use types::{
     ChannelConfig, ChannelKey, ChannelState, DriverType, ModuleId, PROTOCOL_VERSION, ReceiveOption,

@@ -3,6 +3,8 @@
 
 //! A driver in memory and the computer at its other end.
 
+#![allow(dead_code, unused_imports, unused_macros)]
+
 use std::collections::VecDeque;
 
 use ams_htclow::{ChannelKey, DeviceInfo, Driver, DriverType, Manager, ModuleId};
@@ -259,7 +261,7 @@ impl Driver for Host {
         self.driver_type
     }
 
-    fn open(&self) -> Result {
+    fn open(&'static self, _: &DeviceInfo) -> Result {
         self.call("open");
         Ok(())
     }
@@ -325,7 +327,7 @@ impl Driver for Host {
         Ok(())
     }
 
-    fn cancel_send_receive(&self) {
+    fn cancel(&self) {
         self.update(|wire| wire.is_cancelled = true);
     }
 
@@ -333,7 +335,7 @@ impl Driver for Host {
         self.call("suspend");
     }
 
-    fn resume(&self) {
+    fn resume(&'static self, _: &DeviceInfo) {
         self.call("resume");
     }
 }

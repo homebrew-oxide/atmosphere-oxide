@@ -64,7 +64,7 @@ impl Manager {
 
     fn end_connection(&self, driver: &dyn Driver) {
         self.end.signal();
-        driver.cancel_send_receive();
+        driver.cancel();
     }
 
     #[doc(alias = "ProcessReceive")]

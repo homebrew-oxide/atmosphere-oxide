@@ -7,12 +7,18 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ams-mem.workspace = true
 ams-os.workspace = true
 ams-results.workspace = true
+ams-sm.workspace = true
+ams-socket.workspace = true
+ams-usb.workspace = true
 ams-util.workspace = true
 bytemuck.workspace = true
 
 [dev-dependencies]
+ams-common.workspace = true
+ams-sf.workspace = true
 ams-svc-user.workspace = true
 
 [lints]

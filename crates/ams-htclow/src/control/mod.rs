@@ -8,6 +8,7 @@ mod service_list;
 mod state;
 
 use core::fmt::{self, Write as _};
+use core::ops::Deref;
 
 use ams_results::Result;
 use ams_results::htclow::{HTCCTRL_RECEIVE_UNEXPECTED_PACKET, OUT_OF_MEMORY, PROTOCOL_ERROR};
@@ -24,7 +25,7 @@ use service_list::{ServiceList, write_service_list};
 
 /// Text of at most 63 bytes.
 #[derive(Clone, Copy)]
-struct Name {
+pub(crate) struct Name {
     bytes: [u8; Self::MAX_LEN],
     len: usize,
 }
@@ -45,15 +46,23 @@ impl Name {
     }
 }
 
+impl Deref for Name {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        str::from_utf8(&self.bytes[..self.len]).unwrap_or_default()
+    }
+}
+
 impl fmt::Display for Name {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(str::from_utf8(&self.bytes[..self.len]).unwrap_or_default())
+        f.write_str(self)
     }
 }
 
 impl fmt::Debug for Name {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "\"{self}\"")
+        fmt::Debug::fmt(&**self, f)
     }
 }
 
@@ -61,10 +70,10 @@ impl fmt::Debug for Name {
 #[doc(alias = "SettingsHolder")]
 #[derive(Clone, Copy, Debug)]
 pub struct DeviceInfo {
-    hardware_type: Name,
-    target_name: Name,
-    serial_number: Name,
-    firmware_version: Name,
+    pub(crate) hardware_type: Name,
+    pub(crate) target_name: Name,
+    pub(crate) serial_number: Name,
+    pub(crate) firmware_version: Name,
 }
 
 impl DeviceInfo {
@@ -172,6 +181,10 @@ impl Control {
     pub fn seed(&mut self, tick: u64) {
         let seeds = [tick as u32, (tick >> 32) as u32];
         self.next_sequence_id = TinyMt::from_seeds(&seeds).next_u32();
+    }
+
+    pub const fn device(&self) -> DeviceInfo {
+        self.device
     }
 
     pub const fn set_device(&mut self, device: DeviceInfo) {
