@@ -3,6 +3,14 @@
 version = 4
 
 [[package]]
+name = "ams-cal"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-results",
+]
+
+[[package]]
 name = "ams-cfg"
 version = "0.1.0"
 dependencies = [
@@ -640,6 +648,20 @@ dependencies = [
  "ams-svc-user",
  "bitflags",
  "bytemuck",
+]
+
+[[package]]
+name = "ams-powctl"
+version = "0.1.0"
+dependencies = [
+ "ams-dd",
+ "ams-gpio",
+ "ams-i2c",
+ "ams-os",
+ "ams-results",
+ "ams-smc",
+ "ams-svc-user",
+ "ams-util",
 ]
 
 [[package]]
