@@ -101,22 +101,26 @@ impl KernelEvent {
         }
     }
 
+    #[doc(alias = "GetReadableHandleOfSystemEvent")]
     pub fn readable(&self) -> Option<Handle> {
         self.readable.as_ref().map(OwnedHandle::raw)
     }
 
+    #[doc(alias = "GetWritableHandleOfSystemEvent")]
     pub fn writable(&self) -> Option<Handle> {
         self.writable.as_ref().map(OwnedHandle::raw)
     }
 
     /// Gives away the end that waits.
     #[doc(alias = "DetachReadableHandleOfInterProcessEvent")]
+    #[doc(alias = "DetachReadableHandleOfSystemEvent")]
     pub fn take_readable(&mut self) -> Option<OwnedHandle> {
         self.readable.take()
     }
 
     /// Gives away the end that signals.
     #[doc(alias = "DetachWritableHandleOfInterProcessEvent")]
+    #[doc(alias = "DetachWritableHandleOfSystemEvent")]
     pub fn take_writable(&mut self) -> Option<OwnedHandle> {
         self.writable.take()
     }

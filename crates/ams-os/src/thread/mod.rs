@@ -24,6 +24,7 @@
 mod local;
 mod record;
 mod storage;
+pub mod system;
 
 pub use local::ThreadLocalSlot;
 #[cfg(target_os = "horizon")]
@@ -92,7 +93,8 @@ impl IdealCore {
 ///
 /// # Panics
 ///
-/// Panics on the main thread before the startup code has registered it.
+/// Panics on the main thread before the startup code has registered it, and on threads that this
+/// crate did not create.
 #[doc(alias = "GetCurrentThread")]
 pub fn current() -> &'static Thread {
     record::current()
