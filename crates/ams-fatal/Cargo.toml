@@ -1,0 +1,15 @@
+[package]
+name = "ams-fatal"
+description = "Types and interfaces of the service that shows crashes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-ncm-types.workspace = true
+ams-sf.workspace = true
+bytemuck.workspace = true
+
+[lints]
+workspace = true

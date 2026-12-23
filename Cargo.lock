@@ -206,6 +206,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-fatal"
+version = "0.1.0"
+dependencies = [
+ "ams-ncm-types",
+ "ams-sf",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-fs"
 version = "0.1.0"
 dependencies = [
