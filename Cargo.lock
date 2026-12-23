@@ -193,6 +193,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-fusee-core"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-crypto",
+ "ams-dd",
+ "ams-emummc",
+ "ams-exo-boot",
+ "ams-exo-mock",
+ "ams-exo-se",
+ "ams-exo-se-model",
+ "ams-exo-soc",
+ "ams-pack",
+ "ams-reg",
+ "ams-tegra",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-fusee-mtc"
 version = "0.1.0"
 dependencies = [
