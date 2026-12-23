@@ -93,6 +93,14 @@ interface! {
         [16, V9_0_0..] fn new(&self, value: u64) -> Result<u64>;
         [17] fn context(&self) -> Result<u32>;
         [18] fn defer(&self, count: u32) -> Result<u32>;
+        /// The IDs of the objects follow the byte without any padding.
+        [19] fn add_counters(
+            &self,
+            flag: u8,
+            first: Object<dyn ICounter>,
+            second: Object<dyn ICounter>,
+            output: OutPointerBuffer<'_>,
+        ) -> Result<u32>;
     }
 }
 
@@ -253,6 +261,17 @@ impl IExample for Example {
 
     fn read_counter(&self, counter: Object<dyn ICounter>, value: u64) -> Result<u64> {
         Ok(value.wrapping_add(counter.add(0)?.into()))
+    }
+
+    fn add_counters(
+        &self,
+        flag: u8,
+        first: Object<dyn ICounter>,
+        second: Object<dyn ICounter>,
+        mut output: OutPointerBuffer<'_>,
+    ) -> Result<u32> {
+        output.as_mut_slice().fill(flag);
+        Ok(first.add(0)?.wrapping_add(second.add(0)?))
     }
 
     fn old(&self) -> Result<u32> {

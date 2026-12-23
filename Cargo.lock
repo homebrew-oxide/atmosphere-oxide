@@ -952,6 +952,7 @@ dependencies = [
  "ams-svc-user",
  "ams-util",
  "bytemuck",
+ "nx-sf",
 ]
 
 [[package]]

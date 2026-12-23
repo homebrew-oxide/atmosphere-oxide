@@ -104,7 +104,7 @@ fn write_headers(
         let header = DomainInHeader {
             kind: domain_request::SEND_MESSAGE,
             object_count: layout.request.objects as u8,
-            data_size: (HEADER_SIZE + layout.input_size) as u16,
+            data_size: (HEADER_SIZE + layout.exact_input_size) as u16,
             object_id: id.0,
             reserved: 0,
             token: context,
@@ -136,13 +136,14 @@ fn write_request(
     let counts = &layout.request;
     let mut raw = RawData::ZERO;
     let headers = write_headers(&mut raw, route, command_id, layout, context);
-    let mut data_size = headers + layout.input_size;
-    raw.0[headers..data_size].copy_from_slice(&request.raw.0[..layout.input_size]);
+    let mut data_size = headers + layout.exact_input_size;
+    raw.0[headers..data_size].copy_from_slice(&request.raw.0[..layout.exact_input_size]);
     if route.object_id.is_some() {
         let ids: &[u8] = bytemuck::cast_slice(&request.objects[..counts.objects]);
         raw.0[data_size..][..ids.len()].copy_from_slice(ids);
         data_size += ids.len();
     }
+    data_size = data_size.next_multiple_of(size_of::<u16>());
     let raw_size = ALIGNMENT + data_size + counts.sized_out_pointers * size_of::<u16>();
 
     let tag = match (route.is_control, context) {

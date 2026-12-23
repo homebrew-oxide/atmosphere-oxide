@@ -16,6 +16,7 @@ bytemuck.workspace = true
 
 [dev-dependencies]
 ams-util.workspace = true
+nx-sf.workspace = true
 
 [lints]
 workspace = true

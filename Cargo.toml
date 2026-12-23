@@ -124,6 +124,7 @@ ams-wec = { path = "crates/ams-wec" }
 bitflags = "2"
 bytemuck = { version = "1", default-features = false, features = ["derive", "min_const_generics"] }
 libm = "0.2"
+nx-sf = { path = "../libnx-oxide/crates/nx-sf" }
 nx-sys = { path = "../libnx-oxide/crates/nx-sys" }
 
 [workspace.lints.rust]

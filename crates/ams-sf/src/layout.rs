@@ -97,6 +97,8 @@ pub struct Layout {
     buffers: [BufferKind; MAX_BUFFERS],
     buffer_count: usize,
     pub(crate) takes_process_id: bool,
+    /// The size of the values in the request in bytes, without the padding after the last one.
+    pub(crate) exact_input_size: usize,
     /// The size of the values in the request in bytes.
     pub(crate) input_size: usize,
     /// The size of the values in the reply in bytes, which is a multiple of a word.
@@ -214,6 +216,7 @@ impl Layout {
             }; MAX_BUFFERS],
             buffer_count: 0,
             takes_process_id: false,
+            exact_input_size: 0,
             input_size: 0,
             output_size: 0,
             request: RequestCounts {
@@ -264,8 +267,8 @@ impl Layout {
             }
             index += 1;
         }
-        let input_size = place_values(&values, is_cmif, &mut layout.arguments);
-        layout.input_size = usize::next_multiple_of(input_size, input_align);
+        layout.exact_input_size = place_values(&values, is_cmif, &mut layout.arguments);
+        layout.input_size = usize::next_multiple_of(layout.exact_input_size, input_align);
 
         let mut values = [None; MAX_OUTPUTS];
         let mut index = 0;
