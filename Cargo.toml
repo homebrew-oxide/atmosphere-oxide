@@ -13,6 +13,7 @@ ams-common = { path = "crates/ams-common" }
 ams-crypto = { path = "crates/ams-crypto" }
 ams-crypto-arm64 = { path = "crates/ams-crypto-arm64" }
 ams-dd = { path = "crates/ams-dd" }
+ams-exo-boot = { path = "crates/ams-exo-boot" }
 ams-exo-mock = { path = "crates/ams-exo-mock" }
 ams-exo-se = { path = "crates/ams-exo-se" }
 ams-exo-se-model = { path = "crates/ams-exo-se-model" }

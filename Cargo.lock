@@ -32,6 +32,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-exo-boot"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-exo-se",
+ "ams-exo-soc",
+ "ams-util",
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-exo-mock"
 version = "0.1.0"
 dependencies = [
