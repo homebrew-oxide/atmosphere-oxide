@@ -41,9 +41,6 @@ pub trait SleepMemory {
     /// Copies the work memory to DRAM.
     fn store_work_memory(&mut self);
 
-    /// Copies the debug code of the monitor to DRAM.
-    fn store_debug_code(&mut self);
-
     /// Loads the firmware that the boot processor runs last. Returns what is
     /// in its memory after that.
     fn load_sleep_firmware(&mut self, firmware: &[u8]) -> &[u8];
@@ -204,7 +201,6 @@ impl<P: Platform> Monitor<P> {
         } else {
             self.save_state_erista(memory);
         }
-        memory.store_debug_code();
         if self.target_firmware() >= TargetFirmware::V2_0_0 {
             self.start_sleep_firmware(memory);
         }
@@ -355,7 +351,6 @@ mod tests {
         secure: Vec<u8>,
         work: Vec<u8>,
         stored: Vec<u8>,
-        has_debug_code: bool,
         firmware: Vec<u8>,
         is_damaged: bool,
     }
@@ -367,7 +362,6 @@ mod tests {
                 secure: (0..0x100).map(|index| index as u8).collect(),
                 work: vec![0; 0x100],
                 stored: Vec::new(),
-                has_debug_code: false,
                 firmware: Vec::new(),
                 is_damaged: false,
             }
@@ -385,10 +379,6 @@ mod tests {
 
         fn store_work_memory(&mut self) {
             self.stored = self.work.clone();
-        }
-
-        fn store_debug_code(&mut self) {
-            self.has_debug_code = true;
         }
 
         fn load_sleep_firmware(&mut self, firmware: &[u8]) -> &[u8] {
@@ -512,7 +502,7 @@ mod tests {
         engine.configure_automatic_context_save();
         saved_events(&setup.bus);
         setup.monitor.enter_sleep(&mut memory);
-        assert!(memory.has_debug_code && memory.stored.is_empty());
+        assert!(memory.stored.is_empty());
         assert_eq!(memory.firmware, b"sleep firmware");
         assert_eq!(setup.pmc.peek(pmc::SCRATCH31), 0);
         let writes = saved_events(&setup.bus);
@@ -541,7 +531,7 @@ mod tests {
         let mut setup = Setup::new(HardwareType::Icosa, TargetFirmware::V1_0_0);
         let mut memory = TestMemory::new();
         setup.monitor.enter_sleep(&mut memory);
-        assert!(memory.firmware.is_empty() && memory.has_debug_code);
+        assert!(memory.firmware.is_empty());
     }
 
     #[test]

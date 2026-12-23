@@ -39,7 +39,7 @@ pub enum LockState {
 /// One word for each `SEC_DISABLE` register.
 type LockMasks = [u32; 8];
 
-const SEC_DISABLE: [Register<Pmc>; 8] = [
+static SEC_DISABLE: [Register<Pmc>; 8] = [
     regs::SEC_DISABLE,
     regs::SEC_DISABLE2,
     regs::SEC_DISABLE3,
@@ -75,7 +75,7 @@ const fn lock_masks(ranges: &[(usize, usize)], lock: u32) -> LockMasks {
 }
 
 /// The groups in the order in which they are locked.
-const GROUPS: [(SecureRegister, LockMasks); 9] = {
+static GROUPS: [(SecureRegister, LockMasks); 9] = {
     const CMAC: &[(usize, usize)] = &[(112, 115)];
     const KEY_SOURCE: &[(usize, usize)] = &[(24, 27)];
     let mut groups = [
@@ -250,10 +250,10 @@ fn selected(
     groups: SecureRegister,
 ) -> impl Iterator<Item = impl Iterator<Item = (Register<Pmc>, u32)>> {
     let groups = GROUPS
-        .into_iter()
+        .iter()
         .filter(move |(group, _)| groups.contains(*group));
     groups.map(|(_, masks)| {
-        let masks = SEC_DISABLE.into_iter().zip(masks);
+        let masks = SEC_DISABLE.iter().copied().zip(masks.iter().copied());
         masks.filter(|(_, mask)| *mask != 0)
     })
 }

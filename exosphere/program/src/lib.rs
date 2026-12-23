@@ -18,6 +18,7 @@ mod error;
 pub mod interrupt;
 mod key_storage;
 pub mod mapping;
+pub mod page_tables;
 pub mod platform;
 mod setup;
 pub mod smc;
@@ -25,9 +26,9 @@ pub mod smc;
 mod testing;
 
 use ams_common::TargetFirmware;
-use ams_exo_boot::{BctParameters, ConfigurationContext, ErrorInfo, VolatileData};
+use ams_exo_boot::layout::{VIRTUAL_TZRAM_BOOT_CODE, VIRTUAL_TZRAM_PROGRAM};
+use ams_exo_boot::{BctParameters, ConfigurationContext, ErrorInfo};
 use ams_exo_se::{AesBlock, Sha256Hash};
-use bytemuck::Zeroable;
 
 use crate::carveout::{KERNEL_CARVEOUT_COUNT, KernelCarveout};
 use crate::cpu::{CORE_COUNT, CoreContext};
@@ -38,6 +39,20 @@ use crate::smc::{CallKeys, Operation};
 
 pub use bus_security::setup_dma_controllers;
 pub use error::reboot_after_error;
+pub use setup::is_exit_from_sleep;
+
+/// Where the monitor continues after the start with address translation. The
+/// memory before it is the stack for the boot.
+pub const BOOT_ENTRY: u64 = VIRTUAL_TZRAM_BOOT_CODE.start() + VIRTUAL_TZRAM_BOOT_CODE.size() / 4;
+/// Where a core continues after a reset with address translation. The code for
+/// the time before that is right behind the exception vectors.
+#[doc(alias = "StartWarmbootVirtual")]
+pub const WAKE_ENTRY: u64 = VIRTUAL_TZRAM_PROGRAM.start() + 0x1000;
+
+/// Where the lock for the stack of the warm start is in that program. Each core
+/// has a byte in a cache line of its own.
+#[doc(alias = "CommonWarmbootStackLock")]
+pub const WARM_START_LOCK_OFFSET: u64 = 0x40;
 
 /// What a core must do after it has given the monitor back to the other cores.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,11 +117,10 @@ pub struct Monitor<P: Platform> {
 impl<P: Platform> Monitor<P> {
     /// The boot code calls [`setup_first`](Self::setup_first) before it uses
     /// anything else.
-    pub fn new(
+    pub const fn new(
         platform: P,
         devices: Devices<P>,
         context: &'static mut ConfigurationContext,
-        volatile_data: &'static mut VolatileData,
         keys: &'static CallKeys,
         programs: BootProcessorPrograms,
     ) -> Self {
@@ -114,17 +128,17 @@ impl<P: Platform> Monitor<P> {
             platform,
             devices,
             context,
-            random: RandomCache::new(&mut volatile_data.random_cache),
+            random: RandomCache::new(),
             user_page: None,
             rsa_moduli: [RsaModulus::EMPTY; ImportRsaKey::COUNT],
             kernel_carveouts: KernelCarveout::DEFAULT,
-            cores: [CoreContext::default(); CORE_COUNT],
+            cores: [CoreContext::EMPTY; CORE_COUNT],
             is_cold_boot: true,
             key_slot_test_vector: [0; 16],
             is_engine_locked: false,
             is_charger_high_impedance_enabled: false,
             fatal_core_mask: 0,
-            bct: Zeroable::zeroed(),
+            bct: BctParameters::EMPTY,
             package2_hash: [0; 32],
             deprecated_boot_reason: 0,
             keys,

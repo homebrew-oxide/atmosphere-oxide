@@ -74,7 +74,7 @@ impl<P: Platform> Monitor<P> {
     pub(super) fn start_operation(
         &mut self,
         arguments: &mut Arguments,
-        start: impl FnOnce(&mut Self, &Arguments) -> Result<(), CallError>,
+        start: fn(&mut Self, &Arguments) -> Result<(), CallError>,
     ) -> Result<(), CallError> {
         self.lock_engine()?;
         let result = self.start_with_key(arguments, start);
@@ -87,7 +87,7 @@ impl<P: Platform> Monitor<P> {
     fn start_with_key(
         &mut self,
         arguments: &mut Arguments,
-        start: impl FnOnce(&mut Self, &Arguments) -> Result<(), CallError>,
+        start: fn(&mut Self, &Arguments) -> Result<(), CallError>,
     ) -> Result<(), CallError> {
         ensure(self.operation.key == 0, CallError::Busy)?;
         let mut key = [0; 8];
@@ -133,21 +133,28 @@ impl<P: Platform> Monitor<P> {
             .set_pending(SECURITY_ENGINE_USER_INTERRUPT);
     }
 
+    #[inline(never)]
     pub(super) fn get_result(&mut self, arguments: &mut Arguments) -> Result<(), CallError> {
         self.check_operation_key(arguments.0[1])?;
-        arguments.0[1] = result_code(self.finish_operation(&mut []));
+        let result = self.finish_operation(&mut [0; RSA_SIZE], 0);
+        arguments.0[1] = result_code(result.map(|_| ()));
         Ok(())
     }
 
+    /// If the operation has no data, the memory of the normal world does not
+    /// change.
+    #[inline(never)]
     pub(super) fn get_result_data(&mut self, arguments: &mut Arguments) -> Result<(), CallError> {
         let [_, key, address, size, ..] = arguments.0;
         self.check_operation_key(key)?;
         ensure(size <= MAX_RESULT_SIZE as u64, CallError::InvalidArgument)?;
 
-        let mut buffer = [0; MAX_RESULT_SIZE];
-        let output = &mut buffer[..size as usize];
-        arguments.0[1] = result_code(self.finish_operation(output));
-        self.write_user(address, output)
+        let mut buffer = [0; RSA_SIZE];
+        let result = self.finish_operation(&mut buffer, size as usize);
+        arguments.0[1] = result_code(result.map(|_| ()));
+        let page = self.user_page(address)?;
+        ensure(page.contains(address, size), CallError::InvalidArgument)?;
+        self.write_user(address, &buffer[..result.unwrap_or(0)])
     }
 
     fn check_operation_key(&self, key: u64) -> Result<(), CallError> {
@@ -155,37 +162,44 @@ impl<P: Platform> Monitor<P> {
         ensure(self.operation.key == key, CallError::InvalidAsyncOperation)
     }
 
-    /// Stores the result of the operation, whose key is not valid after that.
+    /// Stores the result of the operation, whose key is not valid after that,
+    /// at the start of the buffer. Returns how much data it has.
     ///
     /// If the operation still runs or has failed, the engine stays locked
     /// until the next sleep.
     #[doc(alias = "GetComputeAesResult")]
     #[doc(alias = "GetModularExponentiateResult")]
     #[doc(alias = "GetPrepareEsDeviceUniqueKeyResult")]
-    fn finish_operation(&mut self, output: &mut [u8]) -> Result<(), CallError> {
+    fn finish_operation(
+        &mut self,
+        buffer: &mut [u8; RSA_SIZE],
+        expected_size: usize,
+    ) -> Result<usize, CallError> {
         self.operation.key = 0;
         self.operation.result?;
         let size = match self.operation.output {
-            Output::None => output.len(),
+            Output::None => 0,
             Output::Number => RSA_SIZE,
             Output::EsKey { .. } => 16,
         };
-        ensure(output.len() == size, CallError::InvalidArgument)?;
+        let is_valid = size == 0 || size == expected_size;
+        ensure(is_valid, CallError::InvalidArgument)?;
 
         self.is_engine_locked = false;
         match self.operation.output {
             Output::None => {}
-            Output::Number => self.devices.engine.rsa_result(output),
+            Output::Number => self.devices.engine.rsa_result(buffer),
             Output::EsKey {
                 generation,
                 key_type,
                 label_digest,
             } => {
-                let key = self.unwrap_es_key(generation, key_type, &label_digest)?;
-                output.copy_from_slice(&key);
+                let key = self.unwrap_es_key(buffer, generation, key_type, &label_digest);
+                ams_crypto::clear(buffer);
+                buffer[..size].copy_from_slice(&key?);
             }
         }
-        Ok(())
+        Ok(size)
     }
 }
 

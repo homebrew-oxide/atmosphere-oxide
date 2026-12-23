@@ -56,6 +56,15 @@ pub struct BctParameters {
     pub bootloader_attributes: BootloaderAttributes,
 }
 
+impl BctParameters {
+    pub const EMPTY: Self = Self {
+        bootloader_version: 0,
+        bootloader_start_block: 0,
+        bootloader_start_page: 0,
+        bootloader_attributes: BootloaderAttributes::empty(),
+    };
+}
+
 /// The mailbox between the boot loader and the secure monitor, at the start of
 /// IRAM.
 #[repr(C)]

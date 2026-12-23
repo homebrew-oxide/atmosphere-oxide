@@ -60,6 +60,10 @@ impl Page {
         (offset < PAGE_SIZE && end <= PAGE_SIZE).then_some(offset as usize)
     }
 
+    pub fn contains(self, address: u64, size: u64) -> bool {
+        self.offset(address, size).is_some()
+    }
+
     /// Returns false if the range leaves the page.
     #[doc(alias = "CopyFromUser")]
     #[doc(alias = "CopyFromMapping")]

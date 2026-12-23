@@ -28,16 +28,20 @@ impl<P: Platform> Monitor<P> {
             .start_modular_exponentiate(key_slots::RSA_TEMPORARY, message);
     }
 
-    /// Reads two numbers from one page of the normal world.
-    fn read_numbers(&mut self, addresses: [u64; 2]) -> Result<[[u8; RSA_SIZE]; 2], CallError> {
+    /// Reads numbers from one page of the normal world.
+    fn read_numbers<const N: usize>(
+        &mut self,
+        numbers: &mut [[u8; RSA_SIZE]; N],
+        addresses: [u64; N],
+    ) -> Result<(), CallError> {
         let page = self.user_page(addresses[0])?;
-        let mut numbers = [[0; RSA_SIZE]; 2];
-        for (address, number) in addresses.into_iter().zip(&mut numbers) {
+        for (address, number) in addresses.into_iter().zip(numbers) {
             self.read_user(page, address, number)?;
         }
-        Ok(numbers)
+        Ok(())
     }
 
+    #[inline(never)]
     pub(super) fn modular_exponentiate(&mut self, arguments: &Arguments) -> Result<(), CallError> {
         let [
             _,
@@ -49,21 +53,24 @@ impl<P: Platform> Monitor<P> {
         ] = arguments.0;
         let is_valid = is_aligned_u64(exponent_size, 4) && exponent_size <= RSA_SIZE as u64;
         ensure(is_valid, CallError::InvalidArgument)?;
-        let [message, modulus] = self.read_numbers([message_address, modulus_address])?;
+        let mut numbers = [[0; RSA_SIZE]; 2];
+        self.read_numbers(&mut numbers, [message_address, modulus_address])?;
+        let [message, modulus] = &numbers;
         let mut exponent = [0; RSA_SIZE];
         let exponent = &mut exponent[..exponent_size as usize];
         let page = self.user_page(message_address)?;
         self.read_user(page, exponent_address, exponent)?;
 
         let engine = &mut self.devices.engine;
-        engine.set_rsa_key(key_slots::RSA_TEMPORARY, &modulus, exponent);
+        engine.set_rsa_key(key_slots::RSA_TEMPORARY, modulus, exponent);
         self.operation.output = Output::Number;
-        self.start_exponentiation(&message, Step::Exponentiation);
+        self.start_exponentiation(message, Step::Exponentiation);
         Ok(())
     }
 
     /// Uses a private key that an earlier call has imported. The first call
     /// after an import also tests if the modulus belongs to the key.
+    #[inline(never)]
     pub(super) fn modular_exponentiate_by_storage_key(
         &mut self,
         arguments: &Arguments,
@@ -82,14 +89,16 @@ impl<P: Platform> Monitor<P> {
             2 => ImportRsaKey::EsClientCert,
             _ => return Err(CallError::InvalidArgument),
         };
-        let [message, modulus] = self.read_numbers([message, modulus])?;
+        let mut numbers = [[0; RSA_SIZE]; 2];
+        self.read_numbers(&mut numbers, [message, modulus])?;
+        let [message, modulus] = &numbers;
 
         self.operation.output = Output::Number;
         if self.load_rsa_key(key_slots::RSA_TEMPORARY, key) {
-            self.start_exponentiation(&message, Step::Exponentiation);
+            self.start_exponentiation(message, Step::Exponentiation);
         } else {
-            self.operation.message = message;
-            self.import_rsa_modulus(key, &modulus);
+            self.operation.message = *message;
+            self.import_rsa_modulus(key, modulus);
             self.load_provisional_rsa_public_key(key_slots::RSA_TEMPORARY, key);
             self.start_exponentiation(&TEST_MESSAGE, Step::TestPublicKey(key));
         }
@@ -103,6 +112,7 @@ impl<P: Platform> Monitor<P> {
     }
 
     #[doc(alias = "TestRsaPrivateKey")]
+    #[inline(never)]
     pub(super) fn test_private_key(&mut self, key: ImportRsaKey) {
         let encrypted = self.rsa_result();
         self.load_provisional_rsa_key(key_slots::RSA_TEMPORARY, key);
@@ -111,6 +121,7 @@ impl<P: Platform> Monitor<P> {
 
     /// Runs the operation that has waited for the test of its key.
     #[doc(alias = "VerifyTestRsaKeyResult")]
+    #[inline(never)]
     pub(super) fn start_exponentiation_after_test(
         &mut self,
         key: ImportRsaKey,
@@ -126,6 +137,7 @@ impl<P: Platform> Monitor<P> {
     }
 
     /// Starts to decrypt a title key that is encrypted for this console.
+    #[inline(never)]
     pub(super) fn prepare_es_device_unique_key(
         &mut self,
         arguments: &Arguments,
@@ -142,8 +154,13 @@ impl<P: Platform> Monitor<P> {
         let key_type =
             EsKeyType::from_bits(option >> 6 & 0b11).ok_or(CallError::InvalidArgument)?;
 
-        // Only the checks of the address need the modulus.
-        let [message, _] = self.read_numbers([message, modulus])?;
+        let mut numbers = [[0; RSA_SIZE]];
+        self.read_numbers(&mut numbers, [message])?;
+        let page = self.user_page(message)?;
+        ensure(
+            page.contains(modulus, RSA_SIZE as u64),
+            CallError::InvalidArgument,
+        )?;
         let is_loaded = self.load_rsa_key(key_slots::RSA_TEMPORARY, ImportRsaKey::EsDrmCert);
         ensure(is_loaded, CallError::NotInitialized)?;
         self.operation.output = Output::EsKey {
@@ -151,21 +168,22 @@ impl<P: Platform> Monitor<P> {
             key_type,
             label_digest,
         };
-        self.start_exponentiation(&message, Step::Exponentiation);
+        self.start_exponentiation(&numbers[0], Step::Exponentiation);
         Ok(())
     }
 
     /// Returns an access key for the title key in the result of the engine.
     pub(super) fn unwrap_es_key(
         &mut self,
+        buffer: &mut [u8; RSA_SIZE],
         generation: usize,
         key_type: EsKeyType,
         label_digest: &Sha256Hash,
     ) -> Result<AesBlock, CallError> {
-        let mut encoded = self.rsa_result();
         let mut key_source = [0; 16];
         let engine = &mut self.devices.engine;
-        let size = engine.decode_rsa_oaep_sha256(&mut key_source, &mut encoded, label_digest);
+        engine.rsa_result(buffer);
+        let size = engine.decode_rsa_oaep_sha256(&mut key_source, buffer, label_digest);
         ensure(size == key_source.len(), CallError::InvalidArgument)?;
         Ok(self.prepare_es_key(&key_source, key_type, generation))
     }

@@ -14,12 +14,14 @@ use super::{Arguments, CallError};
 use crate::Monitor;
 use crate::platform::Platform;
 
+#[doc(alias = "RandomBytesCacheSize")]
+const RANDOM_CACHE_SIZE: usize = 0x400;
 /// The most bytes that a call can return in its registers.
 pub(crate) const MAX_RANDOM_BYTES: usize = 7 * 8;
 
 /// Random bytes for calls that come while another call uses the engine.
 pub(crate) struct RandomCache {
-    bytes: &'static mut [u8; 0x400],
+    bytes: &'static mut [u8],
     /// All bytes in front of this were given out.
     next: usize,
     /// The normal world has all bytes up to the last possible start.
@@ -35,9 +37,11 @@ impl fmt::Debug for RandomCache {
 }
 
 impl RandomCache {
-    pub fn new(bytes: &'static mut [u8; 0x400]) -> Self {
+    /// A cache without memory. The boot has another use for the memory, so it
+    /// comes later.
+    pub const fn new() -> Self {
         Self {
-            bytes,
+            bytes: &mut [],
             next: 0,
             is_empty: true,
         }
@@ -113,10 +117,11 @@ impl<P: Platform> Monitor<P> {
         result
     }
 
-    /// Fills the cache for the first time. It shares its memory with the boot
-    /// code, so that must be gone.
+    /// Gives memory to the cache and fills it. The normal world must not run
+    /// before that.
     #[doc(alias = "FillRandomCache")]
-    pub fn fill_random_cache(&mut self) {
+    pub fn set_random_cache(&mut self, memory: &'static mut [u8; RANDOM_CACHE_SIZE]) {
+        self.random.bytes = memory;
         self.random.fill(&mut self.devices.engine);
     }
 }
@@ -153,7 +158,8 @@ mod tests {
     fn fills_registers() {
         let mut setup = Setup::erista();
         setup.monitor.platform.core = 3;
-        setup.monitor.fill_random_cache();
+        let memory = Box::leak(Box::new([0; RANDOM_CACHE_SIZE]));
+        setup.monitor.set_random_cache(memory);
         for id in [BLOCKING, NON_BLOCKING] {
             let (result, output) = call(&mut setup, id, 56);
             assert_eq!(result, 0);
@@ -169,7 +175,8 @@ mod tests {
     fn does_not_wait_for_the_engine() {
         let mut setup = Setup::erista();
         setup.monitor.platform.core = 3;
-        setup.monitor.fill_random_cache();
+        let memory = Box::leak(Box::new([0; RANDOM_CACHE_SIZE]));
+        setup.monitor.set_random_cache(memory);
         setup.monitor.is_engine_locked = true;
         assert_eq!(call(&mut setup, BLOCKING, 8).0, 3);
         let mut known = HashSet::new();

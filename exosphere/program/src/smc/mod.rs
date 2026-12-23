@@ -20,6 +20,7 @@ mod sleep;
 
 use ams_common::TargetFirmware;
 use ams_exo_boot::{ErrorColor, ErrorInfo};
+use ams_smc::Function;
 
 use crate::cpu::CORE_COUNT;
 use crate::platform::Platform;
@@ -153,37 +154,41 @@ enum Call {
 
 type Entry = (u64, Restriction, Call);
 
+const fn id(function: Function) -> u64 {
+    function.0 as u64
+}
+
 /// Calls of Nintendo's system modules.
 #[rustfmt::skip]
 #[doc(alias = "g_user_handlers")]
 const USER_CALLS: [Entry; 16] = [
-    (0xC300_0401, Restriction::SafeModeNotAllowed, Call::SetConfig),
-    (0xC300_0002, Restriction::Normal, Call::GetConfigUser),
-    (0xC300_0003, Restriction::Normal, Call::GetResult),
-    (0xC300_0404, Restriction::Normal, Call::GetResultData),
-    (0xC300_0E05, Restriction::SafeModeNotAllowed, Call::ModularExponentiate),
-    (0xC300_0006, Restriction::Normal, Call::GenerateRandomBytes),
-    (0xC300_0007, Restriction::Normal, Call::GenerateAesKek),
-    (0xC300_0008, Restriction::Normal, Call::LoadAesKey),
-    (0xC300_0009, Restriction::Normal, Call::ComputeAes),
-    (0xC300_000A, Restriction::Normal, Call::GenerateSpecificAesKey),
-    (0xC300_040B, Restriction::Normal, Call::ComputeCmac),
-    (0xC300_100D, Restriction::DeviceUniqueDataNotAllowed, Call::DecryptDeviceUniqueData),
-    (0xC300_060F, Restriction::DeviceUniqueDataNotAllowed, Call::ModularExponentiateByStorageKey),
-    (0xC300_0610, Restriction::SafeModeNotAllowed, Call::PrepareEsDeviceUniqueKey),
-    (0xC300_0011, Restriction::SafeModeNotAllowed, Call::LoadPreparedAesKey),
-    (0xC300_0012, Restriction::SafeModeNotAllowed, Call::PrepareEsCommonTitleKey),
+    (id(Function::SET_CONFIG), Restriction::SafeModeNotAllowed, Call::SetConfig),
+    (id(Function::GET_CONFIG), Restriction::Normal, Call::GetConfigUser),
+    (id(Function::GET_RESULT), Restriction::Normal, Call::GetResult),
+    (id(Function::GET_RESULT_DATA), Restriction::Normal, Call::GetResultData),
+    (id(Function::MODULAR_EXPONENTIATE), Restriction::SafeModeNotAllowed, Call::ModularExponentiate),
+    (id(Function::GENERATE_RANDOM_BYTES), Restriction::Normal, Call::GenerateRandomBytes),
+    (id(Function::GENERATE_AES_KEK), Restriction::Normal, Call::GenerateAesKek),
+    (id(Function::LOAD_AES_KEY), Restriction::Normal, Call::LoadAesKey),
+    (id(Function::COMPUTE_AES), Restriction::Normal, Call::ComputeAes),
+    (id(Function::GENERATE_SPECIFIC_AES_KEY), Restriction::Normal, Call::GenerateSpecificAesKey),
+    (id(Function::COMPUTE_CMAC), Restriction::Normal, Call::ComputeCmac),
+    (id(Function::DECRYPT_DEVICE_UNIQUE_DATA), Restriction::DeviceUniqueDataNotAllowed, Call::DecryptDeviceUniqueData),
+    (id(Function::MODULAR_EXPONENTIATE_WITH_STORAGE_KEY), Restriction::DeviceUniqueDataNotAllowed, Call::ModularExponentiateByStorageKey),
+    (id(Function::PREPARE_ES_DEVICE_UNIQUE_KEY), Restriction::SafeModeNotAllowed, Call::PrepareEsDeviceUniqueKey),
+    (id(Function::LOAD_PREPARED_AES_KEY), Restriction::SafeModeNotAllowed, Call::LoadPreparedAesKey),
+    (id(Function::PREPARE_COMMON_ES_TITLE_KEY), Restriction::SafeModeNotAllowed, Call::PrepareEsCommonTitleKey),
 ];
 
 /// Systems from 5.0.0 on have this one, and older ones the two others.
 #[rustfmt::skip]
 const REENCRYPT_CALLS: [Entry; 1] = [
-    (0xC300_D60C, Restriction::Normal, Call::ReencryptDeviceUniqueData),
+    (id(Function::REENCRYPT_DEVICE_UNIQUE_DATA), Restriction::Normal, Call::ReencryptDeviceUniqueData),
 ];
 #[rustfmt::skip]
 const LEGACY_IMPORT_CALLS: [Entry; 2] = [
-    (0xC300_100C, Restriction::Normal, Call::DecryptAndImportEsDeviceKey),
-    (0xC300_100E, Restriction::SafeModeNotAllowed, Call::DecryptAndImportLotusKey),
+    (id(Function::LOAD_ES_DEVICE_KEY), Restriction::Normal, Call::DecryptAndImportEsDeviceKey),
+    (id(Function::DECRYPT_AND_STORE_GC_KEY), Restriction::SafeModeNotAllowed, Call::DecryptAndImportLotusKey),
 ];
 
 #[rustfmt::skip]
@@ -205,10 +210,10 @@ const KERNEL_CALLS: [Entry; 9] = [
 #[rustfmt::skip]
 #[doc(alias = "g_ams_handlers")]
 const ATMOSPHERE_CALLS: [Entry; 4] = [
-    (0xF000_0201, Restriction::None, Call::IramCopy),
-    (0xF000_0002, Restriction::None, Call::ReadWriteRegister),
+    (id(Function::ATMOSPHERE_IRAM_COPY), Restriction::None, Call::IramCopy),
+    (id(Function::ATMOSPHERE_READ_WRITE_REGISTER), Restriction::None, Call::ReadWriteRegister),
     (0xF000_0003, Restriction::None, Call::WriteAddress),
-    (0xF000_0404, Restriction::None, Call::GetEmummcConfig),
+    (id(Function::ATMOSPHERE_GET_EMUMMC_CONFIG), Restriction::None, Call::GetEmummcConfig),
 ];
 
 /// The oldest systems use this id for all types of calls.
@@ -275,6 +280,9 @@ impl<P: Platform> Monitor<P> {
         self.target_firmware() >= TargetFirmware::V8_0_0 && mask & restriction as u32 != 0
     }
 
+    /// The cores 0 to 2 have only 0x6C0 bytes for their stack. The handlers with
+    /// large buffers run on core 3. They are `inline(never)`, so that the other
+    /// cores do not need memory for them.
     #[doc(alias = "InvokeSmcHandler")]
     fn run_call(
         &mut self,
@@ -349,11 +357,11 @@ impl<P: Platform> Monitor<P> {
 
     /// Runs a call that needs the security engine only until it returns.
     #[doc(alias = "LockSecurityEngineAndInvoke")]
-    fn with_engine<T>(
+    fn with_engine(
         &mut self,
         arguments: &mut Arguments,
-        call: impl FnOnce(&mut Self, &mut Arguments) -> Result<T, CallError>,
-    ) -> Result<T, CallError> {
+        call: fn(&mut Self, &mut Arguments) -> Result<(), CallError>,
+    ) -> Result<(), CallError> {
         self.lock_engine()?;
         let result = call(self, arguments);
         self.is_engine_locked = false;

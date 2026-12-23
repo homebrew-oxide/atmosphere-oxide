@@ -93,6 +93,40 @@ const fn index(address: u64, shift: u32) -> usize {
     (address >> shift) as usize % ENTRY_COUNT
 }
 
+#[doc(alias = "GetL1EntryIndex")]
+pub const fn l1_index(address: u64) -> usize {
+    index(address, L1_ENTRY_SHIFT)
+}
+
+#[doc(alias = "GetL2EntryIndex")]
+pub const fn l2_index(address: u64) -> usize {
+    index(address, L2_ENTRY_SHIFT)
+}
+
+#[doc(alias = "GetL3EntryIndex")]
+pub const fn l3_index(address: u64) -> usize {
+    index(address, L3_ENTRY_SHIFT)
+}
+
+/// Returns an entry that points to the next table.
+pub const fn table_entry(table: u64) -> u64 {
+    table & ADDRESS_MASK | TABLE_OR_PAGE | VALID
+}
+
+/// Returns an entry of an L1 table for a block of 1 GiB.
+pub const fn l1_block_entry(physical: u64, attributes: Attributes) -> u64 {
+    physical & !(L1_ENTRY_SIZE - 1) | attributes.bits() | Attributes::ACCESSED.bits() | VALID
+}
+
+/// Returns an entry of an L3 table.
+pub const fn page_entry(physical: u64, attributes: Attributes) -> u64 {
+    physical & ADDRESS_MASK
+        | attributes.bits()
+        | Attributes::ACCESSED.bits()
+        | TABLE_OR_PAGE
+        | VALID
+}
+
 /// # Panics
 ///
 /// Panics if the entry is in use, which means that two regions collide.
@@ -104,15 +138,13 @@ const fn set_entry(table: &mut [u64], index: usize, value: u64) {
 /// Lets an L1 entry point to the next table.
 #[doc(alias = "SetL1TableEntry")]
 pub const fn set_l1_table(l1: &mut L1Table, address: u64, table: u64) {
-    let value = table & ADDRESS_MASK | TABLE_OR_PAGE | VALID;
-    set_entry(l1, index(address, L1_ENTRY_SHIFT), value);
+    set_entry(l1, l1_index(address), table_entry(table));
 }
 
 /// Lets an L2 entry point to the next table.
 #[doc(alias = "SetL2TableEntry")]
 pub const fn set_l2_table(l2: &mut L2L3Table, address: u64, table: u64) {
-    let value = table & ADDRESS_MASK | TABLE_OR_PAGE | VALID;
-    set_entry(l2, index(address, L2_ENTRY_SHIFT), value);
+    set_entry(l2, l2_index(address), table_entry(table));
 }
 
 /// Maps a region with blocks of 1 GiB.
@@ -125,9 +157,8 @@ pub const fn map_l1_blocks(
 ) {
     let mut offset = 0;
     while offset < physical.size() {
-        let flags = attributes.bits() | Attributes::ACCESSED.bits() | VALID;
-        let value = (physical.start() + offset) & !(L1_ENTRY_SIZE - 1) | flags;
-        set_entry(l1, index(address + offset, L1_ENTRY_SHIFT), value);
+        let value = l1_block_entry(physical.start() + offset, attributes);
+        set_entry(l1, l1_index(address + offset), value);
         offset += L1_ENTRY_SIZE;
     }
 }
@@ -142,40 +173,9 @@ pub const fn map_pages(
 ) {
     let mut offset = 0;
     while offset < physical.size() {
-        let flags = attributes.bits() | Attributes::ACCESSED.bits() | TABLE_OR_PAGE | VALID;
-        let value = (physical.start() + offset) & ADDRESS_MASK | flags;
-        set_entry(l3, index(address + offset, L3_ENTRY_SHIFT), value);
+        let value = page_entry(physical.start() + offset, attributes);
+        set_entry(l3, l3_index(address + offset), value);
         offset += PAGE_SIZE;
-    }
-}
-
-/// Removes the L1 entries of a region.
-#[doc(alias = "InvalidateL1Entries")]
-pub const fn unmap_l1_blocks(l1: &mut L1Table, region: &MemoryRegion) {
-    let mut address = region.start();
-    while address < region.end() {
-        l1[index(address, L1_ENTRY_SHIFT)] = 0;
-        address += L1_ENTRY_SIZE;
-    }
-}
-
-/// Removes the L2 entries of a region.
-#[doc(alias = "InvalidateL2Entries")]
-pub const fn unmap_l2_blocks(l2: &mut L2L3Table, region: &MemoryRegion) {
-    let mut address = region.start();
-    while address < region.end() {
-        l2[index(address, L2_ENTRY_SHIFT)] = 0;
-        address += L2_ENTRY_SIZE;
-    }
-}
-
-/// Removes the pages of a region.
-#[doc(alias = "InvalidateL3Entries")]
-pub const fn unmap_pages(l3: &mut L2L3Table, region: &MemoryRegion) {
-    let mut address = region.start();
-    while address < region.end() {
-        l3[index(address, L3_ENTRY_SHIFT)] = 0;
-        address += PAGE_SIZE;
     }
 }
 
@@ -402,19 +402,6 @@ mod tests {
         ] {
             assert_eq!(look_up(address), None, "{address:#x}");
         }
-    }
-
-    #[test]
-    fn removes_mappings() {
-        let (mut l1, mut l2_l3) = monitor_tables();
-        unmap_l1_blocks(&mut l1, &DRAM);
-        unmap_pages(&mut l2_l3, &PHYSICAL_TZRAM);
-        assert_eq!(translate(&l1, &l2_l3, DRAM.start()), None);
-        assert_eq!(translate(&l1, &l2_l3, PHYSICAL_TZRAM.start()), None);
-        let program = translate(&l1, &l2_l3, VIRTUAL_TZRAM_PROGRAM.start());
-        assert_eq!(program.unwrap().0, PHYSICAL_TZRAM_PROGRAM.start());
-        unmap_l2_blocks(&mut l2_l3, &VIRTUAL_L2);
-        assert_eq!(translate(&l1, &l2_l3, VIRTUAL_TZRAM_PROGRAM.start()), None);
     }
 
     #[test]

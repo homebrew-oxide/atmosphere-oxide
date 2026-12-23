@@ -9,6 +9,7 @@ use ams_exo_boot::{
     ConfigurationFlags, EmummcPath, EmummcStorage, MemoryArrange, MemoryMode, MemorySize,
 };
 use ams_exo_soc::fuse::{DramId, SocType, expected_fuse_version};
+use ams_smc::ConfigItem;
 
 use super::{Arguments, CallError, ensure};
 use crate::interrupt::SECURITY_ENGINE_USER_INTERRUPT;
@@ -26,44 +27,6 @@ const fn parse_hash(text: &str) -> u64 {
         Ok(hash) => hash,
         Err(_) => panic!("ATMOSPHERE_GIT_HASH must have up to 16 hexadecimal digits"),
     }
-}
-
-/// What a question is about.
-#[doc(alias = "ConfigItem")]
-mod item {
-    pub const DISABLE_PROGRAM_VERIFICATION: u32 = 1;
-    pub const DRAM_ID: u32 = 2;
-    pub const SECURITY_ENGINE_INTERRUPT_NUMBER: u32 = 3;
-    pub const FUSE_VERSION: u32 = 4;
-    pub const HARDWARE_TYPE: u32 = 5;
-    pub const HARDWARE_STATE: u32 = 6;
-    pub const IS_RECOVERY_BOOT: u32 = 7;
-    pub const DEVICE_ID: u32 = 8;
-    pub const BOOT_REASON: u32 = 9;
-    pub const MEMORY_MODE: u32 = 10;
-    pub const IS_DEVELOPMENT_FUNCTION_ENABLED: u32 = 11;
-    pub const KERNEL_CONFIGURATION: u32 = 12;
-    pub const IS_CHARGER_HIZ_MODE_ENABLED: u32 = 13;
-    pub const RETAIL_INTERACTIVE_DISPLAY_STATE: u32 = 14;
-    pub const REGULATOR_TYPE: u32 = 15;
-    pub const DEVICE_UNIQUE_KEY_GENERATION: u32 = 16;
-    pub const PACKAGE2_HASH: u32 = 17;
-    pub const UNKNOWN_18: u32 = 18;
-
-    // Only Atmosphère has the rest.
-    pub const EXOSPHERE_API_VERSION: u32 = 65000;
-    pub const EXOSPHERE_NEEDS_REBOOT: u32 = 65001;
-    pub const EXOSPHERE_NEEDS_SHUTDOWN: u32 = 65002;
-    pub const EXOSPHERE_GIT_COMMIT_HASH: u32 = 65003;
-    pub const EXOSPHERE_HAS_RCM_BUG_PATCH: u32 = 65004;
-    pub const EXOSPHERE_BLANK_PROD_INFO: u32 = 65005;
-    pub const EXOSPHERE_ALLOW_CAL_WRITES: u32 = 65006;
-    pub const EXOSPHERE_EMUMMC_TYPE: u32 = 65007;
-    pub const EXOSPHERE_PAYLOAD_ADDRESS: u32 = 65008;
-    pub const EXOSPHERE_LOG_CONFIGURATION: u32 = 65009;
-    pub const EXOSPHERE_FORCE_ENABLE_USB_30: u32 = 65010;
-    pub const EXOSPHERE_SUPPORTED_HOS_VERSION: u32 = 65011;
-    pub const EXOSPHERE_APPROXIMATE_API_VERSION: u32 = 65012;
 }
 
 /// How the system wants the console to restart.
@@ -181,8 +144,8 @@ impl<P: Platform> Monitor<P> {
         arguments: &mut Arguments,
         is_kernel: bool,
     ) -> Result<(), CallError> {
-        let item = arguments.0[1] as u32;
-        if item == item::PACKAGE2_HASH {
+        let item = ConfigItem(arguments.0[1] as u32);
+        if item == ConfigItem::PACKAGE2_HASH {
             ensure(self.is_recovery_boot(), CallError::InvalidArgument)?;
             arguments.set_output(&self.package2_hash);
             return Ok(());
@@ -193,68 +156,74 @@ impl<P: Platform> Monitor<P> {
         let secmon = &self.context.secmon;
         let has_flag = |flag| u64::from(secmon.flags.contains(flag));
         arguments.0[1] = match item {
-            item::DISABLE_PROGRAM_VERIFICATION => {
+            ConfigItem::DISABLE_PROGRAM_VERIFICATION => {
                 let is_disabled = boot_config.signed_data.is_program_verification_disabled();
                 is_disabled.into()
             }
-            item::DRAM_ID => self.dram_id().0.into(),
-            item::SECURITY_ENGINE_INTERRUPT_NUMBER => SECURITY_ENGINE_USER_INTERRUPT as u64,
-            item::FUSE_VERSION => expected_fuse_version(self.target_firmware()).into(),
-            item::HARDWARE_TYPE => fuses.hardware_type() as u64,
-            item::HARDWARE_STATE => fuses.hardware_state() as u64,
-            item::IS_RECOVERY_BOOT => self.is_recovery_boot().into(),
-            item::DEVICE_ID => fuses.device_id(),
-            item::BOOT_REASON => {
+            ConfigItem::DRAM_ID => self.dram_id().0.into(),
+            ConfigItem::SECURITY_ENGINE_INTERRUPT_NUMBER => SECURITY_ENGINE_USER_INTERRUPT as u64,
+            ConfigItem::FUSE_VERSION => expected_fuse_version(self.target_firmware()).into(),
+            ConfigItem::HARDWARE_TYPE => fuses.hardware_type() as u64,
+            ConfigItem::HARDWARE_STATE => fuses.hardware_state() as u64,
+            ConfigItem::IS_RECOVERY_BOOT => self.is_recovery_boot().into(),
+            ConfigItem::DEVICE_ID => fuses.device_id(),
+            ConfigItem::BOOT_REASON => {
                 let is_available = self.target_firmware() < TargetFirmware::V4_0_0;
                 ensure(is_available, CallError::InvalidArgument)?;
                 self.deprecated_boot_reason.into()
             }
-            item::MEMORY_MODE => self.memory_mode().0.into(),
-            item::IS_DEVELOPMENT_FUNCTION_ENABLED => {
+            ConfigItem::MEMORY_MODE => self.memory_mode().0.into(),
+            ConfigItem::IS_DEVELOPMENT_FUNCTION_ENABLED => {
                 let flag = match is_kernel {
                     true => ConfigurationFlags::DEVELOPMENT_FUNCTION_ENABLED_FOR_KERNEL,
                     false => ConfigurationFlags::DEVELOPMENT_FUNCTION_ENABLED_FOR_USER,
                 };
                 has_flag(flag) | u64::from(boot_config.data.is_development_function_enabled())
             }
-            item::KERNEL_CONFIGURATION => self.kernel_configuration().into(),
-            item::IS_CHARGER_HIZ_MODE_ENABLED => self.is_charger_high_impedance_enabled.into(),
-            item::RETAIL_INTERACTIVE_DISPLAY_STATE => fuses.is_retail_interactive_display().into(),
-            item::REGULATOR_TYPE => fuses.regulator() as u64,
-            item::DEVICE_UNIQUE_KEY_GENERATION => fuses.device_unique_key_generation().into(),
-            item::UNKNOWN_18 => boot_config.data.unknown_70,
+            ConfigItem::KERNEL_CONFIGURATION => self.kernel_configuration().into(),
+            ConfigItem::IS_CHARGER_HIZ_MODE_ENABLED => {
+                self.is_charger_high_impedance_enabled.into()
+            }
+            ConfigItem::RETAIL_INTERACTIVE_DISPLAY_STATE => {
+                fuses.is_retail_interactive_display().into()
+            }
+            ConfigItem::REGULATOR_TYPE => fuses.regulator() as u64,
+            ConfigItem::DEVICE_UNIQUE_KEY_GENERATION => fuses.device_unique_key_generation().into(),
+            ConfigItem::UNKNOWN_18 => boot_config.data.unknown_70,
 
-            item::EXOSPHERE_API_VERSION => {
+            ConfigItem::EXOSPHERE_API_VERSION => {
                 let is_known = is_kernel || self.is_target_firmware_final;
                 ensure(is_known, CallError::NotInitialized)?;
                 self.api_version()
             }
-            item::EXOSPHERE_APPROXIMATE_API_VERSION => {
+            ConfigItem::EXOSPHERE_APPROXIMATE_API_VERSION => {
                 ensure(!self.is_target_firmware_final, CallError::Busy)?;
                 self.api_version()
             }
             // The answer is always that nothing is on its way.
-            item::EXOSPHERE_NEEDS_REBOOT | item::EXOSPHERE_NEEDS_SHUTDOWN => 0,
-            item::EXOSPHERE_GIT_COMMIT_HASH => GIT_HASH,
-            item::EXOSPHERE_HAS_RCM_BUG_PATCH => fuses
+            ConfigItem::EXOSPHERE_NEEDS_REBOOT | ConfigItem::EXOSPHERE_NEEDS_SHUTDOWN => 0,
+            ConfigItem::EXOSPHERE_GIT_COMMIT_HASH => GIT_HASH,
+            ConfigItem::EXOSPHERE_HAS_RCM_BUG_PATCH => fuses
                 .has_rcm_vulnerability_patch(&self.devices.timer)
                 .into(),
-            item::EXOSPHERE_BLANK_PROD_INFO => {
+            ConfigItem::EXOSPHERE_BLANK_PROD_INFO => {
                 has_flag(ConfigurationFlags::SHOULD_USE_BLANK_CALIBRATION_BINARY)
             }
-            item::EXOSPHERE_ALLOW_CAL_WRITES => {
+            ConfigItem::EXOSPHERE_ALLOW_CAL_WRITES => {
                 has_flag(ConfigurationFlags::ALLOW_WRITING_TO_CALIBRATION_BINARY_SYSMMC)
                     | u64::from(self.context.emummc.is_active())
             }
-            item::EXOSPHERE_EMUMMC_TYPE => self.context.emummc.is_active().into(),
-            item::EXOSPHERE_PAYLOAD_ADDRESS => {
+            ConfigItem::EXOSPHERE_EMUMMC_TYPE => self.context.emummc.is_active().into(),
+            ConfigItem::EXOSPHERE_PAYLOAD_ADDRESS => {
                 self.payload_address.ok_or(CallError::NotInitialized)?
             }
-            item::EXOSPHERE_LOG_CONFIGURATION => {
+            ConfigItem::EXOSPHERE_LOG_CONFIGURATION => {
                 u64::from(secmon.log_port_number()) << 32 | u64::from(secmon.log_baud_rate)
             }
-            item::EXOSPHERE_FORCE_ENABLE_USB_30 => has_flag(ConfigurationFlags::FORCE_ENABLE_USB30),
-            item::EXOSPHERE_SUPPORTED_HOS_VERSION => {
+            ConfigItem::EXOSPHERE_FORCE_ENABLE_USB30 => {
+                has_flag(ConfigurationFlags::FORCE_ENABLE_USB30)
+            }
+            ConfigItem::EXOSPHERE_SUPPORTED_HOS_VERSION => {
                 let version = SUPPORTED_HOS_VERSION;
                 u64::from(version.major) << 24
                     | u64::from(version.minor) << 16
@@ -268,17 +237,17 @@ impl<P: Platform> Monitor<P> {
     #[doc(alias = "SetConfig")]
     pub(super) fn set_config(&mut self, arguments: &Arguments) -> Result<Option<Exit>, CallError> {
         let [_, item, address, value, ..] = arguments.0;
-        match item as u32 {
-            item::IS_CHARGER_HIZ_MODE_ENABLED => {
+        match ConfigItem(item as u32) {
+            ConfigItem::IS_CHARGER_HIZ_MODE_ENABLED => {
                 self.is_charger_high_impedance_enabled = value != 0;
             }
-            item::EXOSPHERE_API_VERSION => {
+            ConfigItem::EXOSPHERE_API_VERSION => {
                 ensure(!self.is_target_firmware_final, CallError::Busy)?;
                 let target = TargetFirmware::from_raw(value as u32);
                 self.context.secmon.set_target_firmware(target);
                 self.is_target_firmware_final = true;
             }
-            item::EXOSPHERE_NEEDS_REBOOT => {
+            ConfigItem::EXOSPHERE_NEEDS_REBOOT => {
                 let is_erista = self.context.secmon.soc_type() == SocType::Erista;
                 return match value as u32 {
                     reboot_type::NONE if is_erista => Ok(None),
@@ -289,9 +258,11 @@ impl<P: Platform> Monitor<P> {
                     _ => Err(CallError::InvalidArgument),
                 };
             }
-            item::EXOSPHERE_NEEDS_SHUTDOWN if value != 0 => return Ok(Some(self.shut_down())),
-            item::EXOSPHERE_NEEDS_SHUTDOWN => {}
-            item::EXOSPHERE_PAYLOAD_ADDRESS => {
+            ConfigItem::EXOSPHERE_NEEDS_SHUTDOWN if value != 0 => {
+                return Ok(Some(self.shut_down()));
+            }
+            ConfigItem::EXOSPHERE_NEEDS_SHUTDOWN => {}
+            ConfigItem::EXOSPHERE_PAYLOAD_ADDRESS => {
                 ensure(self.payload_address.is_none(), CallError::Busy)?;
                 let is_valid = self.is_physical_memory(address);
                 ensure(is_valid, CallError::InvalidArgument)?;
@@ -305,6 +276,7 @@ impl<P: Platform> Monitor<P> {
     /// Returns where the system finds its redirected eMMC. The paths go to the
     /// memory of the caller.
     #[doc(alias = "SmcGetEmummcConfig")]
+    #[inline(never)]
     pub(super) fn get_emummc_config(&mut self, arguments: &mut Arguments) -> Result<(), CallError> {
         const PATH_SIZE: u64 = size_of::<EmummcPath>() as u64;
         let [_, storage, address, ..] = arguments.0;
@@ -350,19 +322,19 @@ mod tests {
         output
     }
 
-    fn get(setup: &mut Setup, item: u32) -> (u64, u64) {
+    fn get(setup: &mut Setup, item: ConfigItem) -> (u64, u64) {
         setup.monitor.platform.core = 3;
-        let output = call(setup, 0, [0xC300_0002, item.into(), 0, 0]);
+        let output = call(setup, 0, [0xC300_0002, item.0.into(), 0, 0]);
         (output.0[0], output.0[1])
     }
 
-    fn get_for_kernel(setup: &mut Setup, item: u32) -> (u64, u64) {
-        let output = call(setup, 1, [0xC300_0004, item.into(), 0, 0]);
+    fn get_for_kernel(setup: &mut Setup, item: ConfigItem) -> (u64, u64) {
+        let output = call(setup, 1, [0xC300_0004, item.0.into(), 0, 0]);
         (output.0[0], output.0[1])
     }
 
-    fn set(setup: &mut Setup, item: u32, address: u64, value: u64) -> u64 {
-        let output = call(setup, 1, [0xC300_0409, item.into(), address, value]);
+    fn set(setup: &mut Setup, item: ConfigItem, address: u64, value: u64) -> u64 {
+        let output = call(setup, 1, [0xC300_0409, item.0.into(), address, value]);
         output.0[0]
     }
 
@@ -375,41 +347,41 @@ mod tests {
         setup.monitor.deprecated_boot_reason = 0x1234;
         setup.monitor.context.boot_config.data.unknown_70 = 0x77;
         for (item, value) in [
-            (item::DISABLE_PROGRAM_VERIFICATION, 0),
-            (item::SECURITY_ENGINE_INTERRUPT_NUMBER, 44),
-            (item::FUSE_VERSION, 3),
-            (item::HARDWARE_TYPE, HardwareType::Iowa as u64),
-            (item::HARDWARE_STATE, 1),
-            (item::IS_RECOVERY_BOOT, 0),
-            (item::BOOT_REASON, 0x1234),
-            (item::MEMORY_MODE, 1),
-            (item::IS_DEVELOPMENT_FUNCTION_ENABLED, 0),
-            (item::REGULATOR_TYPE, 1),
-            (item::UNKNOWN_18, 0x77),
-            (item::EXOSPHERE_NEEDS_REBOOT, 0),
-            (item::EXOSPHERE_HAS_RCM_BUG_PATCH, 1),
-            (item::EXOSPHERE_BLANK_PROD_INFO, 0),
-            (item::EXOSPHERE_ALLOW_CAL_WRITES, 0),
-            (item::EXOSPHERE_LOG_CONFIGURATION, 115_200),
-            (item::EXOSPHERE_FORCE_ENABLE_USB_30, 1),
-            (item::EXOSPHERE_SUPPORTED_HOS_VERSION, 0x1706_0000),
+            (ConfigItem::DISABLE_PROGRAM_VERIFICATION, 0),
+            (ConfigItem::SECURITY_ENGINE_INTERRUPT_NUMBER, 44),
+            (ConfigItem::FUSE_VERSION, 3),
+            (ConfigItem::HARDWARE_TYPE, HardwareType::Iowa as u64),
+            (ConfigItem::HARDWARE_STATE, 1),
+            (ConfigItem::IS_RECOVERY_BOOT, 0),
+            (ConfigItem::BOOT_REASON, 0x1234),
+            (ConfigItem::MEMORY_MODE, 1),
+            (ConfigItem::IS_DEVELOPMENT_FUNCTION_ENABLED, 0),
+            (ConfigItem::REGULATOR_TYPE, 1),
+            (ConfigItem::UNKNOWN_18, 0x77),
+            (ConfigItem::EXOSPHERE_NEEDS_REBOOT, 0),
+            (ConfigItem::EXOSPHERE_HAS_RCM_BUG_PATCH, 1),
+            (ConfigItem::EXOSPHERE_BLANK_PROD_INFO, 0),
+            (ConfigItem::EXOSPHERE_ALLOW_CAL_WRITES, 0),
+            (ConfigItem::EXOSPHERE_LOG_CONFIGURATION, 115_200),
+            (ConfigItem::EXOSPHERE_FORCE_ENABLE_USB30, 1),
+            (ConfigItem::EXOSPHERE_SUPPORTED_HOS_VERSION, 0x1706_0000),
         ] {
-            assert_eq!(get(&mut setup, item), (0, value), "item {item}");
+            assert_eq!(get(&mut setup, item), (0, value), "{item:?}");
         }
-        let development = item::IS_DEVELOPMENT_FUNCTION_ENABLED;
+        let development = ConfigItem::IS_DEVELOPMENT_FUNCTION_ENABLED;
         assert_eq!(get_for_kernel(&mut setup, development), (0, 1));
         for item in [0, 19, 64_999, 65_013] {
-            assert_eq!(get(&mut setup, item).0, 2);
+            assert_eq!(get(&mut setup, ConfigItem(item)).0, 2);
         }
         let mut setup = Setup::erista();
-        assert_eq!(get(&mut setup, item::BOOT_REASON).0, 2);
+        assert_eq!(get(&mut setup, ConfigItem::BOOT_REASON).0, 2);
     }
 
     #[test]
     fn only_recovery_gets_the_hash_of_the_package() {
         let mut setup = Setup::erista();
         setup.monitor.package2_hash = [0x21; 32];
-        let question = [0xC300_0004, item::PACKAGE2_HASH.into(), 0, 0];
+        let question = [0xC300_0004, ConfigItem::PACKAGE2_HASH.0.into(), 0, 0];
         assert_eq!(call(&mut setup, 1, question).0[0], 2);
         setup.monitor.bct.bootloader_attributes = BootloaderAttributes::RECOVERY_BOOT;
         let output = call(&mut setup, 1, question);
@@ -421,8 +393,8 @@ mod tests {
     fn the_system_sets_its_version_once() {
         let mut setup = Setup::erista();
         let (version, approximate) = (
-            item::EXOSPHERE_API_VERSION,
-            item::EXOSPHERE_APPROXIMATE_API_VERSION,
+            ConfigItem::EXOSPHERE_API_VERSION,
+            ConfigItem::EXOSPHERE_APPROXIMATE_API_VERSION,
         );
         setup.monitor.context.secmon.key_generation = 7;
         assert_eq!(get(&mut setup, version).0, 7);
@@ -451,7 +423,7 @@ mod tests {
     #[test]
     fn configures_the_kernel() {
         let mut setup = Setup::erista();
-        let kernel = item::KERNEL_CONFIGURATION;
+        let kernel = ConfigItem::KERNEL_CONFIGURATION;
         setup.monitor.context.secmon.flags = ConfigurationFlags::empty();
         assert_eq!(get_for_kernel(&mut setup, kernel), (0, 2));
         setup.monitor.context.secmon.flags =
@@ -470,20 +442,20 @@ mod tests {
     #[test]
     fn knows_consoles_with_other_memory_chips() {
         let mut setup = Setup::erista();
-        assert_eq!(get(&mut setup, item::DRAM_ID), (0, 0));
+        assert_eq!(get(&mut setup, ConfigItem::DRAM_ID), (0, 0));
         setup.memory_controller.preset(mc::EMEM_CFG, 0x2000);
         let icosa = DramId::ICOSA_SAMSUNG_6GB.0.into();
-        assert_eq!(get(&mut setup, item::DRAM_ID), (0, icosa));
+        assert_eq!(get(&mut setup, ConfigItem::DRAM_ID), (0, icosa));
         let mut setup = Setup::new(HardwareType::Iowa, TargetFirmware::CURRENT);
         setup.memory_controller.preset(mc::EMEM_CFG, 0x2000);
         let iowa = DramId::IOWA_SAMSUNG_1Y_8GB_X.0.into();
-        assert_eq!(get(&mut setup, item::DRAM_ID), (0, iowa));
+        assert_eq!(get(&mut setup, ConfigItem::DRAM_ID), (0, iowa));
     }
 
     #[test]
     fn stores_the_address_of_a_payload_once() {
         let mut setup = Setup::erista();
-        let payload = item::EXOSPHERE_PAYLOAD_ADDRESS;
+        let payload = ConfigItem::EXOSPHERE_PAYLOAD_ADDRESS;
         assert_eq!(get(&mut setup, payload).0, 7);
         assert_eq!(set(&mut setup, payload, 0x4000_0000, 0), 2);
         assert_eq!(set(&mut setup, payload, 0x8010_0000, 0), 0);
@@ -494,7 +466,7 @@ mod tests {
     #[test]
     fn turns_the_charger_mode_on_and_off() {
         let mut setup = Setup::erista();
-        let charger = item::IS_CHARGER_HIZ_MODE_ENABLED;
+        let charger = ConfigItem::IS_CHARGER_HIZ_MODE_ENABLED;
         assert_eq!(set(&mut setup, charger, 0, 5), 0);
         assert_eq!(get(&mut setup, charger), (0, 1));
         assert_eq!(set(&mut setup, charger, 0, 0), 0);

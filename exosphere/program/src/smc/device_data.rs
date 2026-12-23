@@ -7,16 +7,11 @@
 //! padding and the id of the console. The oldest format has no MAC, and nobody
 //! checks its id.
 
-use core::cell::RefCell;
-
 use ams_common::TargetFirmware;
-use ams_crypto::{BlockCipher, Gcm, constant_time_eq};
+use ams_crypto::constant_time_eq;
 use ams_exo_boot::key_slots;
-use ams_exo_se::registers::SecurityEngineBlock;
-use ams_exo_se::{AesBlock, KeySize, Output, RSA_SIZE, SecurityEngine};
-use ams_exo_soc::DmaMemory;
+use ams_exo_se::{AesBlock, KeySize, Output, RSA_SIZE};
 use ams_exo_soc::fuse::PatchVersion;
-use ams_reg::Registers;
 
 use super::aes::SealKey;
 use super::{Arguments, CallError, ensure};
@@ -87,6 +82,11 @@ struct KeyPair {
 }
 
 impl KeyPair {
+    const EMPTY: Self = Self {
+        access_key: [0; 16],
+        key_source: [0; 16],
+    };
+
     fn from_arguments(arguments: &Arguments) -> Self {
         Self {
             access_key: arguments.bytes(1),
@@ -104,19 +104,23 @@ impl Drop for WorkBuffer {
     }
 }
 
-/// The key in the slot for calls.
-struct SmcKey<'a, R, M>(RefCell<&'a mut SecurityEngine<R, M>>);
-
-impl<R: Registers<SecurityEngineBlock>, M: DmaMemory> BlockCipher for SmcKey<'_, R, M> {
-    fn encrypt_block(&self, block: &mut AesBlock) {
-        let mut engine = self.0.borrow_mut();
-        *block = engine.encrypt_aes_block(key_slots::SMC, KeySize::Bits128, block);
-    }
-
-    fn decrypt_block(&self, block: &mut AesBlock) {
-        let mut engine = self.0.borrow_mut();
-        *block = engine.decrypt_aes128_block(key_slots::SMC, block);
-    }
+/// Hashes blocks with the GHASH function of the Galois counter mode.
+///
+/// `ams-crypto` has a faster one, but its table is too large for the stacks
+/// here.
+fn ghash(hash_key: u128, blocks: impl Iterator<Item = u128>) -> u128 {
+    const POLYNOMIAL: u128 = 0xE1 << 120;
+    let mask = |bit: u128| 0u128.wrapping_sub(bit & 1);
+    blocks.fold(0, |hash, block| {
+        let factor = hash ^ block;
+        let mut power = hash_key;
+        let mut product = 0;
+        for bit in (0..u128::BITS).rev() {
+            product ^= power & mask(factor >> bit);
+            power = power >> 1 ^ POLYNOMIAL & mask(power);
+        }
+        product
+    })
 }
 
 /// Splits the low bits of an option from the rest, which must be zero.
@@ -157,10 +161,25 @@ impl<P: Platform> Monitor<P> {
     /// Returns the MAC of the content, for the key in the slot for calls.
     #[doc(alias = "ComputeGmac")]
     fn device_data_mac(&mut self, content: &[u8], iv: &AesBlock) -> AesBlock {
-        let gcm = Gcm::new(SmcKey(RefCell::new(&mut self.devices.engine)));
-        let mut mac = gcm.encrypt(iv);
-        mac.update_aad(content);
-        mac.finish()
+        let mut encrypt = |block: u128| {
+            let engine = &mut self.devices.engine;
+            let block = block.to_be_bytes();
+            u128::from_be_bytes(engine.encrypt_aes_block(key_slots::SMC, KeySize::Bits128, &block))
+        };
+        let hash_key = encrypt(0);
+        let counter = ghash(
+            hash_key,
+            [u128::from_be_bytes(*iv), 8 * IV_SIZE as u128].into_iter(),
+        );
+        // The content only gets a MAC here, so it counts as additional data.
+        let blocks = content.chunks(16).map(|chunk| {
+            let mut block = [0; 16];
+            block[..chunk.len()].copy_from_slice(chunk);
+            u128::from_be_bytes(block)
+        });
+        let size = (8 * content.len() as u128) << 64;
+        let hash = ghash(hash_key, blocks.chain([size]));
+        (hash ^ encrypt(counter)).to_be_bytes()
     }
 
     /// Decrypts data and moves its content to the start of the buffer. Returns
@@ -233,6 +252,7 @@ impl<P: Platform> Monitor<P> {
     /// Decrypts data and then gives it to the normal world or stores the key
     /// that is in it.
     #[doc(alias = "DecryptDeviceUniqueDataImpl")]
+    #[inline(never)]
     fn use_device_data(
         &mut self,
         arguments: &Arguments,
@@ -311,6 +331,7 @@ impl<P: Platform> Monitor<P> {
     }
 
     /// Changes the key of data, so that another call can use it.
+    #[inline(never)]
     pub(super) fn reencrypt_device_unique_data(
         &mut self,
         arguments: &mut Arguments,
@@ -332,20 +353,16 @@ impl<P: Platform> Monitor<P> {
         let data = &mut buffer.0[..size];
         let page = self.user_page(address)?;
         self.read_user(page, address, data)?;
-        let read_key = |address| {
-            let mut key = [0; 16];
-            self.read_user(page, address, &mut key).map(|()| key)
-        };
-        let [old_access_key, new_access_key] =
-            [read_key(old_access_key)?, read_key(new_access_key)?];
-        let old_keys = KeyPair {
-            access_key: old_access_key,
-            key_source: read_key(old_key_source)?,
-        };
-        let new_keys = KeyPair {
-            access_key: new_access_key,
-            key_source: read_key(new_key_source)?,
-        };
+        let mut old_keys = KeyPair::EMPTY;
+        let mut new_keys = KeyPair::EMPTY;
+        for (address, key) in [
+            (old_access_key, &mut old_keys.access_key),
+            (new_access_key, &mut new_keys.access_key),
+            (old_key_source, &mut old_keys.key_source),
+            (new_key_source, &mut new_keys.key_source),
+        ] {
+            self.read_user(page, address, key)?;
+        }
 
         let device_id_high =
             self.open_device_data(SealKey::ReencryptDeviceUniqueData, &old_keys, data, true)?;
@@ -356,6 +373,7 @@ impl<P: Platform> Monitor<P> {
 
 #[cfg(test)]
 mod tests {
+    use ams_crypto::{Aes128, Gcm};
     use ams_exo_boot::key_slots;
     use ams_exo_soc::fuse::HardwareType;
 
@@ -379,6 +397,22 @@ mod tests {
         let slot = key_slots::RANDOM_FOR_USER_WRAP.index();
         setup.engine.set_aes_key(slot, &[0x20; 16]);
         setup
+    }
+
+    #[test]
+    fn macs_are_those_of_gcm() {
+        let mut setup = setup(TargetFirmware::V5_0_0);
+        let key = [0x5E; 16];
+        setup.engine.set_aes_key(key_slots::SMC.index(), &key);
+        let iv = core::array::from_fn(|index| index as u8 * 9);
+        for size in [0, 1, 16, 0x61, 0x130, 0x220] {
+            let content = content(size);
+            let gcm = Gcm::new(Aes128::new(&key));
+            let mut mac = gcm.encrypt(&iv);
+            mac.update_aad(&content);
+            let actual = setup.monitor.device_data_mac(&content, &iv);
+            assert_eq!(actual, mac.finish(), "{size:#x}");
+        }
     }
 
     fn content(size: usize) -> Vec<u8> {

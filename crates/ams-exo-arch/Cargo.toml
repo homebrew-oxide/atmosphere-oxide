@@ -1,0 +1,10 @@
+[package]
+name = "ams-exo-arch"
+description = "Caches, address translation and start of the main processor, for programs at EL3"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

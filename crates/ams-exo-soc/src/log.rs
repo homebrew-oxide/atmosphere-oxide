@@ -31,6 +31,14 @@ impl<R: Registers<Uart>, T: Timer> Log<R, T> {
         Self { ports, port: None }
     }
 
+    /// Uses a port that somebody has set up already.
+    pub const fn with_open_port(ports: SerialPorts<R, T>, port: Port) -> Self {
+        Self {
+            ports,
+            port: Some(port),
+        }
+    }
+
     /// Sets up the port and starts to send text to it.
     #[doc(alias = "Initialize")]
     pub fn initialize(

@@ -221,7 +221,6 @@ impl Setup {
             platform,
             devices,
             Box::leak(Box::new(Zeroable::zeroed())),
-            Box::leak(Box::new(Zeroable::zeroed())),
             Box::leak(Box::new(CallKeys::for_tests())),
             BootProcessorPrograms {
                 sleep: b"sleep firmware",

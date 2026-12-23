@@ -134,6 +134,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-exo-arch"
+version = "0.1.0"
+
+[[package]]
 name = "ams-exo-boot"
 version = "0.1.0"
 dependencies = [
@@ -890,12 +894,15 @@ dependencies = [
  "ams-common",
  "ams-crypto",
  "ams-dd",
+ "ams-exo-arch",
  "ams-exo-boot",
  "ams-exo-mock",
  "ams-exo-se",
  "ams-exo-se-model",
  "ams-exo-soc",
+ "ams-key-input",
  "ams-reg",
+ "ams-smc",
  "ams-tegra",
  "ams-util",
  "bytemuck",

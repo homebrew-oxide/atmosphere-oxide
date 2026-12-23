@@ -92,12 +92,24 @@ pub struct EntryContext {
     pub address: u64,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct CoreContext {
     pub entry: EntryContext,
     pub is_on: bool,
     pub is_reset_expected: bool,
     pub debug_registers: Option<DebugRegisters>,
+}
+
+impl CoreContext {
+    pub const EMPTY: Self = Self {
+        entry: EntryContext {
+            argument: 0,
+            address: 0,
+        },
+        is_on: false,
+        is_reset_expected: false,
+        debug_registers: None,
+    };
 }
 
 impl<P: Platform> Monitor<P> {

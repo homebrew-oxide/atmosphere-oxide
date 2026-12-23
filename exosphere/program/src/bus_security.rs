@@ -228,7 +228,7 @@ impl<P: Platform> Monitor<P> {
     #[doc(alias = "SetupSmmu")]
     pub(crate) fn setup_smmu(&self) {
         let registers = &self.devices.memory_controller;
-        for enable in [
+        for &enable in &[
             mc::SMMU_TRANSLATION_ENABLE_0,
             mc::SMMU_TRANSLATION_ENABLE_1,
             mc::SMMU_TRANSLATION_ENABLE_2,
@@ -250,7 +250,7 @@ impl<P: Platform> Monitor<P> {
         } else {
             registers.write(mc::SMMU_ASID_SECURITY, 0);
         }
-        for security in [
+        for &security in &[
             mc::SMMU_ASID_SECURITY_1,
             mc::SMMU_ASID_SECURITY_2,
             mc::SMMU_ASID_SECURITY_3,

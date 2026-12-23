@@ -70,6 +70,12 @@ fn expected_sticky_bits(soc_type: SocType) -> StickyBits {
     bits
 }
 
+/// Returns true if this is the first core that runs after a sleep.
+#[doc(alias = "IsExitLp0")]
+pub fn is_exit_from_sleep(memory_controller: &impl Registers<mc::Mc>) -> bool {
+    memory_controller.read(mc::SECURITY_CFG3) == 0
+}
+
 impl<P: Platform> Monitor<P> {
     /// Takes over the configuration from the boot loader and gets the devices
     /// ready that the boot code needs.
@@ -118,7 +124,7 @@ impl<P: Platform> Monitor<P> {
     /// Runs zeros through all keys that must survive a sleep.
     #[doc(alias = "GenerateSecurityEngineAesKeySlotTestVector")]
     fn key_slot_test_vector(&mut self) -> AesBlock {
-        const KEYS: [AesKeySlot; 5] = [
+        const KEYS: &[AesKeySlot] = &[
             key_slots::RANDOM_FOR_USER_WRAP,
             key_slots::RANDOM_FOR_KEY_STORAGE_WRAP,
             key_slots::MASTER,
@@ -127,8 +133,8 @@ impl<P: Platform> Monitor<P> {
         ];
         let engine = &mut self.devices.engine;
         let mut block = [0; 16];
-        for key in KEYS.into_iter().chain(KEYS) {
-            engine.set_encrypted_aes_key(key_slots::TEMPORARY, key, KeySize::Bits256, &[0; 16]);
+        for key in KEYS.iter().chain(KEYS) {
+            engine.set_encrypted_aes_key(key_slots::TEMPORARY, *key, KeySize::Bits256, &[0; 16]);
             block = engine.decrypt_aes128_block(key_slots::TEMPORARY, &block);
         }
         engine.clear_aes_key_slot(key_slots::TEMPORARY);
@@ -228,7 +234,7 @@ impl<P: Platform> Monitor<P> {
 
     fn setup_interrupts(&self) {
         let interrupts = &self.devices.interrupts;
-        for (interrupt, core_mask) in [
+        for &(interrupt, core_mask) in &[
             (SECURITY_ENGINE_INTERRUPT, MONITOR_CORE_MASK),
             (ACTIVITY_MONITOR_INTERRUPT, MONITOR_CORE_MASK),
             // This one gets its target when there is an error.
@@ -240,12 +246,6 @@ impl<P: Platform> Monitor<P> {
             interrupts.set_target_cores(interrupt, core_mask);
             interrupts.set_mode(interrupt, InterruptMode::Level);
         }
-    }
-
-    /// Returns true if this is the first core that runs after a sleep.
-    #[doc(alias = "IsExitLp0")]
-    pub fn is_exit_from_sleep(memory_controller: &impl Registers<mc::Mc>) -> bool {
-        memory_controller.read(mc::SECURITY_CFG3) == 0
     }
 
     /// Finishes the start of a core that was off.
@@ -261,7 +261,7 @@ impl<P: Platform> Monitor<P> {
             self.fail(ErrorInfo::UNEXPECTED_RESET, "unexpected reset");
         }
 
-        if Self::is_exit_from_sleep(&self.devices.memory_controller) {
+        if is_exit_from_sleep(&self.devices.memory_controller) {
             self.setup_log(b"OHAYO\n");
             self.setup_engine_and_interrupts();
             self.devices.engine.generate_srk();

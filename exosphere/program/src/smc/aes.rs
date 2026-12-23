@@ -354,6 +354,7 @@ impl<P: Platform> Monitor<P> {
         Ok(())
     }
 
+    #[inline(never)]
     pub(super) fn compute_cmac(&mut self, arguments: &mut Arguments) -> Result<(), CallError> {
         let [_, slot, address, size, ..] = arguments.0;
         let slot = user_slot(slot)?;

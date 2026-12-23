@@ -46,8 +46,8 @@ pub trait BootMemory {
     #[doc(alias = "ClearIramBootCode")]
     fn clear_boot_code(&mut self);
 
-    /// Returns the boot configuration, which the boot loader has loaded.
-    fn boot_config(&self) -> BootConfig;
+    /// Reads the boot configuration, which the boot loader has loaded.
+    fn read_boot_config(&self, config: &mut BootConfig);
 
     /// Moves the warm boot firmware to where only the monitor has access.
     fn store_warmboot_firmware(&mut self);
@@ -89,7 +89,7 @@ impl<P: Platform> Monitor<P> {
     /// not valid.
     #[doc(alias = "Main")]
     pub fn boot(&mut self, memory: &mut impl BootMemory) {
-        self.save_boot_info(&memory.parameters());
+        self.save_boot_info(memory);
         self.initialize_cold_boot(memory.keys());
         self.setup_soc_security();
         self.setup_core();
@@ -130,8 +130,11 @@ impl<P: Platform> Monitor<P> {
         }
     }
 
+    // Like `load_package2`, this needs too much of the stack to be inline.
     #[doc(alias = "SaveBootInfo")]
-    fn save_boot_info(&mut self, parameters: &SecureMonitorParameters) {
+    #[inline(never)]
+    fn save_boot_info(&mut self, memory: &impl BootMemory) {
+        let parameters = memory.parameters();
         self.bct = parameters.bct_params;
         self.deprecated_boot_reason = u32::from(parameters.deprecated_boot_reason_state) << 24
             | parameters.deprecated_boot_reason_value & 0xFF_FFFF;
@@ -209,8 +212,8 @@ impl<P: Platform> Monitor<P> {
             self.context.boot_config = Zeroable::zeroed();
             return;
         }
-        self.context.boot_config = memory.boot_config();
         let config = &mut self.context.boot_config;
+        memory.read_boot_config(config);
         let ecid = self.devices.fuses.ecid();
         let is_valid =
             verify_signature(
@@ -251,9 +254,13 @@ impl<P: Platform> Monitor<P> {
 
     /// Checks package 2 and puts its parts into place. Returns the offset of
     /// the kernel's entry point.
+    ///
+    /// The stack for the boot has only 0x800 bytes, so this must not add to the
+    /// needs of the other steps.
+    #[inline(never)]
     fn load_package2(&mut self, memory: &mut impl BootMemory) -> u32 {
         const HEADER_SIZE: usize = size_of::<Package2Header>();
-        let header: Package2Header = bytemuck::pod_read_unaligned(memory.package2(HEADER_SIZE));
+        let mut header: Package2Header = bytemuck::pod_read_unaligned(memory.package2(HEADER_SIZE));
 
         // Packages of custom firmware have no signature and no encryption.
         let config = &mut self.context.boot_config.signed_data;
@@ -279,10 +286,10 @@ impl<P: Platform> Monitor<P> {
             );
         }
 
-        let meta = match is_encrypted {
-            true => self.decrypt_package2_meta(memory.keys(), &header.meta),
-            false => header.meta,
-        };
+        let meta = &mut header.meta;
+        if is_encrypted {
+            self.decrypt_package2_meta(memory.keys(), meta);
+        }
         self.check(
             meta.is_valid(),
             ErrorInfo::INVALID_PACKAGE2_META,
@@ -334,14 +341,13 @@ impl<P: Platform> Monitor<P> {
     /// The first block is the counter. It also has the size and the generation
     /// of the key.
     #[doc(alias = "DecryptPackage2Header")]
-    fn decrypt_package2_meta(&mut self, keys: &VolatileKeys, meta: &Package2Meta) -> Package2Meta {
+    fn decrypt_package2_meta(&mut self, keys: &VolatileKeys, meta: &mut Package2Meta) {
         let iv = meta.header_iv();
-        let mut decrypted = *meta;
-        let bytes = bytemuck::bytes_of_mut(&mut decrypted);
+        let generation = meta.key_generation();
+        let bytes = bytemuck::bytes_of_mut(meta);
         let data = Output::InPlace(bytes);
-        self.decrypt_package2(&keys.package2_aes_key, meta.key_generation(), data, &iv);
-        bytemuck::bytes_of_mut(&mut decrypted)[..iv.len()].copy_from_slice(&iv);
-        decrypted
+        self.decrypt_package2(&keys.package2_aes_key, generation, data, &iv);
+        bytes[..iv.len()].copy_from_slice(&iv);
     }
 
     #[doc(alias = "DecryptPackage2")]
@@ -452,8 +458,8 @@ mod tests {
             self.steps.push("clear code");
         }
 
-        fn boot_config(&self) -> BootConfig {
-            self.config
+        fn read_boot_config(&self, config: &mut BootConfig) {
+            *config = self.config;
         }
 
         fn store_warmboot_firmware(&mut self) {

@@ -7,6 +7,26 @@ build-bpmp = "build --target thumbv4t-none-eabi -Zbuild-std=core,alloc -Zbuild-s
 # For the kernel, which must not use the registers for floating-point numbers.
 # Add each crate that is part of the kernel to the list.
 build-kernel = "build --target aarch64-unknown-none-softfloat -Zbuild-std=core,alloc -Zbuild-std-features=compiler-builtins-mem -p ams-kern -p ams-kern-* -p ams-reg -p ams-results -p ams-svc -p ams-util"
+# For the programs of the secure monitor, which must not use these registers
+# either. The memory for the monitor is so small that it needs all options for
+# the size. A panic is a `brk` instruction, which the monitor reports. Add each
+# program that runs at EL3 to the list.
+build-exosphere = [
+    "build",
+    "--target",
+    "aarch64-unknown-none-softfloat",
+    "-Zbuild-std=core,alloc",
+    "-Zbuild-std-features=compiler-builtins-mem",
+    "-Zpanic-immediate-abort",
+    "--config=profile.release.panic='immediate-abort'",
+    "--config=profile.release.opt-level='s'",
+    "--config=profile.release.lto='fat'",
+    "--config=profile.release.codegen-units=1",
+    "--config=target.aarch64-unknown-none-softfloat.rustflags=['-Cllvm-args=--enable-machine-outliner=always','-Cllvm-args=--inline-threshold=5']",
+    "--features=exosphere-program/programs",
+    "-pams-exo-arch",
+    "-pexosphere-program",
+]
 
 # Crash reports follow the frame pointers to find the callers.
 [target.aarch64-nintendo-switch-freestanding]
