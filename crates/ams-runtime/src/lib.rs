@@ -25,7 +25,11 @@
 //!
 //! A panic or an exception ends in [`SystemModule::handle_fatal_error`]. By default it hands the
 //! report to `bpc`, which reboots the console and shows it. The report has the format that the rest
-//! of the system expects. For a panic because of an error result, register `x0` holds the error.
+//! of the system expects. For a panic because of an error result, register `x0` holds the error. If
+//! the build has logs, a panic also prints its message and the return addresses on the stack.
+//!
+//! Return addresses are only found in programs with frame pointers, which need the compiler option
+//! `-Cforce-frame-pointers=yes`.
 
 #![no_std]
 #![deny(unsafe_code)]
@@ -119,7 +123,7 @@ macro_rules! system_module {
             #[unsafe(no_mangle)]
             unsafe extern "C" fn __nx_start(_context: usize, main_thread: u32) -> ! {
                 // SAFETY: the entry point calls this once, on the main thread.
-                unsafe { $crate::start::<$module>(main_thread) }
+                unsafe { $crate::start::<$module>(main_thread, $name) }
             }
         };
 

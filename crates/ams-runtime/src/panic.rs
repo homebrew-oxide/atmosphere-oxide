@@ -6,9 +6,12 @@ use core::panic::PanicInfo;
 use core::sync::atomic::Ordering::SeqCst;
 
 use ams_common::FatalErrorContext;
-use ams_os::{Mutex, abort_result};
+use ams_diag::log;
+use ams_os::{Mutex, abort_result, current_process_id, thread};
 use ams_results::Error;
 use ams_svc_user::{synchronize_preemption_state, with_thread_local_region};
+
+use crate::{crash::return_addresses, memory::OwnMemory};
 
 /// Crashes in the way that the crash handler recognizes. The value ends up in `x0` of the report.
 #[doc(alias("AbortImpl", "AbortWithValue"))]
@@ -39,9 +42,33 @@ fn allow_preemption() {
     }
 }
 
+#[doc(alias("DefaultAbortObserver", "TentativeDumpStackTrace"))]
+fn print(info: &PanicInfo<'_>) {
+    let thread = thread::current();
+    log!(
+        "Abort: process={:#04x}, thread={} ({})",
+        current_process_id(),
+        thread.id(),
+        thread.name(),
+    );
+    if let Some(location) = info.location() {
+        log!("{location}");
+    }
+    log!("{}", info.message());
+
+    let frame: u64;
+    // SAFETY: this only reads a register.
+    unsafe { asm!("mov {}, x29", out(reg) frame, options(nomem, nostack, preserves_flags)) };
+    log!("----------------Stack Trace----------------");
+    for address in return_addresses(&OwnMemory, frame).take(FatalErrorContext::MAX_STACK_TRACE) {
+        log!("{address:#018x}");
+    }
+    log!("-------------------------------------------");
+}
+
 #[doc(alias = "VAbortImpl")]
 #[panic_handler]
-fn panic(_info: &PanicInfo<'_>) -> ! {
+fn panic(info: &PanicInfo<'_>) -> ! {
     static ABORTING: Mutex<()> = Mutex::new(());
 
     allow_preemption();
@@ -50,5 +77,8 @@ fn panic(_info: &PanicInfo<'_>) -> ! {
         abort_with_value(value);
     }
     let _guard = ABORTING.lock();
+    if ams_diag::ENABLED {
+        print(info);
+    }
     abort_with_value(value)
 }

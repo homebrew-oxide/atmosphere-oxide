@@ -22,21 +22,25 @@ fn describe(report: &mut FatalErrorContext, dump: &ThreadExceptionDump, memory: 
     report.far = dump.far.x();
     report.error_desc = refine_error(report, dump.error_desc, memory);
 
-    let mut trace_size = 0;
-    let mut frame = report.fp;
-    for entry in &mut report.stack_trace {
-        if frame == 0 || !frame.is_multiple_of(16) {
-            break;
-        }
-        let Some([next, return_address]) = memory.read_u64s(frame) else {
-            break;
-        };
-        *entry = return_address;
-        trace_size += 1;
-        frame = next;
+    let trace = return_addresses(memory, report.fp);
+    for (entry, address) in report.stack_trace.iter_mut().zip(trace) {
+        *entry = address;
+        report.stack_trace_size += 1;
     }
-    report.stack_trace_size = trace_size;
     report.stack_dump_size = memory.read(report.sp, &mut report.stack_dump) as u64;
+}
+
+/// Follows the chain of frames on a stack. A damaged one can be endless.
+#[doc(alias = "GetBacktrace")]
+pub fn return_addresses(memory: &impl Memory, mut frame: u64) -> impl Iterator<Item = u64> {
+    core::iter::from_fn(move || {
+        if frame == 0 || !frame.is_multiple_of(16) {
+            return None;
+        }
+        let [next, return_address] = memory.read_u64s(frame)?;
+        frame = next;
+        Some(return_address)
+    })
 }
 
 /// Tells aborts and stack overflows from other accesses to bad addresses.

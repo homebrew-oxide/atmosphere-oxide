@@ -32,7 +32,7 @@ static EXCEPTION_STACK: ExceptionStack = ExceptionStack(UnsafeCell::new([0; EXCE
 ///
 /// Only the entry point may call it, once, with the handle of the main thread.
 #[doc(alias("InitializeForStratosphere", "__appInit"))]
-pub unsafe fn start<M: SystemModule>(main_thread: u32) -> ! {
+pub unsafe fn start<M: SystemModule>(main_thread: u32, name: &'static str) -> ! {
     let on_stack = 0u8;
     let (stack, _) = expect_success(query_memory((&raw const on_stack).addr()));
     // SAFETY: the caller promises that this is the main thread and its handle.
@@ -47,6 +47,7 @@ pub unsafe fn start<M: SystemModule>(main_thread: u32) -> ! {
     let exception_stack: &'static mut [u8] = unsafe { &mut *EXCEPTION_STACK.0.get() };
     set_exception_handler(crash::handle_exception::<M>, exception_stack, false);
 
+    ams_diag::set_process_name(name);
     set_target_firmware(M::target_firmware());
     let kernel_version = info(
         InfoType::MESOSPHERE_META,

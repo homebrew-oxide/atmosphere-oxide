@@ -16,5 +16,8 @@ ams-util.workspace = true
 bytemuck.workspace = true
 nx-sys.workspace = true
 
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-diag.workspace = true
+
 [lints]
 workspace = true

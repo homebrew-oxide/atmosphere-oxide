@@ -67,6 +67,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-diag"
+version = "0.1.0"
+dependencies = [
+ "ams-os",
+ "ams-svc-user",
+ "ams-util",
+]
+
+[[package]]
 name = "ams-display"
 version = "0.1.0"
 dependencies = [
@@ -347,6 +356,7 @@ name = "ams-runtime"
 version = "0.1.0"
 dependencies = [
  "ams-common",
+ "ams-diag",
  "ams-os",
  "ams-results",
  "ams-svc",
