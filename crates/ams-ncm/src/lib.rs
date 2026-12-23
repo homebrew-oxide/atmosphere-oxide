@@ -12,20 +12,29 @@
 
 extern crate alloc;
 
+mod files;
 mod hash;
 mod info;
+mod integrated_list;
 pub mod interface;
 mod memory_report;
 pub mod meta;
 mod path;
+mod platform;
 mod remote;
+mod rights_id_cache;
+mod root;
 mod size;
+pub mod storage;
 mod traits;
 
 pub use info::{ContentInfo, ContentMetaAttributes, ContentMetaInfo, RightsId};
 pub use memory_report::{MemoryReport, MemoryResourceState};
 pub use path::Path;
+pub use platform::Platform;
 pub use remote::{RemoteContentManager, RemoteContentMetaDatabase, RemoteContentStorage};
+pub use rights_id_cache::RightsIdCache;
+pub use root::ContentRoot;
 pub use size::{
     MAX_CLUSTER_SIZE, calculate_required_size, calculate_required_size_for_extension,
     estimate_required_size,

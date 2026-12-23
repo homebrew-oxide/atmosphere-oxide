@@ -3,9 +3,12 @@
 
 #![allow(dead_code)]
 
+pub mod files;
+pub mod platform;
+
 use ams_ncm::meta::{Digest, PackagedContentInfo, PackagedContentMetaHeader};
 use ams_ncm::{ContentInfo, ContentMetaInfo};
-use ams_ncm_types::{ContentId, ContentMetaKey, ContentType};
+use ams_ncm_types::{ContentId, ContentMetaKey, ContentType, PlaceHolderId};
 use bytemuck::{Pod, bytes_of, cast_slice};
 
 /// Writes the content meta of a package.
@@ -55,6 +58,10 @@ impl PackagedMeta {
 
 pub fn content_id(number: u8) -> ContentId {
     ContentId([number; 16])
+}
+
+pub fn place_holder_id(number: u8) -> PlaceHolderId {
+    PlaceHolderId([number; 16])
 }
 
 pub fn content_info(
