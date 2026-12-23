@@ -441,6 +441,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-spl-server"
+version = "0.1.0"
+dependencies = [
+ "ams-crypto",
+ "ams-dd-user",
+ "ams-os",
+ "ams-results",
+ "ams-runtime",
+ "ams-sf",
+ "ams-smc",
+ "ams-spl",
+ "ams-svc",
+ "ams-svc-user",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-svc"
 version = "0.1.0"
 dependencies = [

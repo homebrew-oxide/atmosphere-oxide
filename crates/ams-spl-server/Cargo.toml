@@ -1,0 +1,28 @@
+[package]
+name = "ams-spl-server"
+description = "Server side of the secure platform services: key slots, the security engine and the service objects"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-crypto.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-smc.workspace = true
+ams-spl.workspace = true
+ams-svc.workspace = true
+ams-util.workspace = true
+bytemuck.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-dd-user.workspace = true
+ams-runtime.workspace = true
+
+[dev-dependencies]
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true
