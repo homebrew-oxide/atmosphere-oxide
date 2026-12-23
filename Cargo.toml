@@ -53,6 +53,7 @@ ams-exo-soc = { path = "crates/ams-exo-soc" }
 ams-fat = { path = "crates/ams-fat" }
 ams-fusee-mtc = { path = "fusee/mtc" }
 ams-fusee-sdram = { path = "fusee/sdram" }
+ams-gpio = { path = "crates/ams-gpio" }
 ams-kern = { path = "crates/ams-kern" }
 ams-kern-arch = { path = "crates/ams-kern-arch" }
 ams-kern-base = { path = "crates/ams-kern-base" }

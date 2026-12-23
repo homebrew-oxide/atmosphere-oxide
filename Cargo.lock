@@ -41,6 +41,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-dd-user"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-dd",
+ "ams-os",
+ "ams-reg",
+ "ams-results",
+ "ams-svc",
+ "ams-svc-user",
+]
+
+[[package]]
 name = "ams-ddsf"
 version = "0.1.0"
 dependencies = [
@@ -168,6 +181,21 @@ dependencies = [
  "ams-tegra",
  "ams-util",
  "bytemuck",
+]
+
+[[package]]
+name = "ams-gpio"
+version = "0.1.0"
+dependencies = [
+ "ams-dd",
+ "ams-dd-user",
+ "ams-ddsf",
+ "ams-exo-mock",
+ "ams-exo-soc",
+ "ams-reg",
+ "ams-results",
+ "ams-tegra",
+ "ams-wec",
 ]
 
 [[package]]
@@ -397,6 +425,17 @@ dependencies = [
 [[package]]
 name = "ams-util"
 version = "0.1.0"
+
+[[package]]
+name = "ams-wec"
+version = "0.1.0"
+dependencies = [
+ "ams-dd",
+ "ams-dd-user",
+ "ams-exo-mock",
+ "ams-reg",
+ "ams-tegra",
+]
 
 [[package]]
 name = "bitflags"
