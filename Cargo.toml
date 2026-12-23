@@ -25,7 +25,6 @@ exclude = [
     "stratosphere/pgl",
     "stratosphere/pm",
     "stratosphere/ro",
-    "stratosphere/sm",
     "stratosphere/spl",
 ]
 

@@ -62,7 +62,7 @@ pub use arguments::arguments;
 #[cfg(target_os = "horizon")]
 pub use bpc::{reboot_to_fatal_error, set_reboot_payload};
 #[cfg(target_os = "horizon")]
-pub use firmware::update_target_firmware;
+pub use firmware::{update_approximate_target_firmware, update_target_firmware};
 #[doc(hidden)]
 pub use nx_sys::module_name as __module_name;
 #[cfg(target_os = "horizon")]

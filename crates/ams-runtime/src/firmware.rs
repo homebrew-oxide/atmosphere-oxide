@@ -23,7 +23,7 @@ fn refines(version: TargetFirmware, approximation: TargetFirmware) -> bool {
 }
 
 #[cfg(target_os = "horizon")]
-pub use horizon::{detect, update_target_firmware};
+pub use horizon::{detect, update_approximate_target_firmware, update_target_firmware};
 
 #[cfg(target_os = "horizon")]
 mod horizon {
@@ -76,7 +76,16 @@ mod horizon {
     /// [`exosphere::set_target_firmware`]: crate::exosphere::set_target_firmware
     #[doc(alias = "SetNonApproximateVersionInternal")]
     pub fn update_target_firmware() {
-        let version = wait_for_api_info(false).target_firmware();
+        update(wait_for_api_info(false));
+    }
+
+    /// Asks for the version again, where another approximation is enough.
+    pub fn update_approximate_target_firmware() {
+        update(wait_for_api_info(true));
+    }
+
+    fn update(info: ApiInfo) {
+        let version = info.target_firmware();
         assert!(is_supported(version), "unknown system version {version:?}");
         assert!(refines(version, target_firmware()));
         set_target_firmware(version);
