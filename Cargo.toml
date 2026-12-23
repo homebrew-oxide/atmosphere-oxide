@@ -89,6 +89,7 @@ ams-pcv = { path = "crates/ams-pcv" }
 ams-pgl = { path = "crates/ams-pgl" }
 ams-pinmux = { path = "crates/ams-pinmux" }
 ams-pm = { path = "crates/ams-pm" }
+ams-psc = { path = "crates/ams-psc" }
 ams-reg = { path = "crates/ams-reg" }
 ams-results = { path = "crates/ams-results" }
 ams-ro = { path = "crates/ams-ro" }

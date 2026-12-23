@@ -643,6 +643,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-psc"
+version = "0.1.0"
+dependencies = [
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-reboot-to-payload"
 version = "0.1.0"
 dependencies = [
