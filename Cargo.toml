@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "exosphere/*", "mesosphere/*", "fusee/*", "stratosphere/*"]
+members = ["crates/*", "emummc/*", "exosphere/*", "mesosphere/*", "fusee/*", "stratosphere/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,6 +13,7 @@ ams-common = { path = "crates/ams-common" }
 ams-crypto = { path = "crates/ams-crypto" }
 ams-crypto-arm64 = { path = "crates/ams-crypto-arm64" }
 ams-dd = { path = "crates/ams-dd" }
+ams-emummc = { path = "emummc/core" }
 ams-exo-boot = { path = "crates/ams-exo-boot" }
 ams-exo-mock = { path = "crates/ams-exo-mock" }
 ams-exo-se = { path = "crates/ams-exo-se" }

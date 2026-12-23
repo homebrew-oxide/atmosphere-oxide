@@ -32,6 +32,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-emummc"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-fat",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-exo-boot"
 version = "0.1.0"
 dependencies = [
