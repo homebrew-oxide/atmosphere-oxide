@@ -1,0 +1,7 @@
+atmosphere-oxide is a Rust rewrite of Atmosphere.
+
+Upstream: https://github.com/Atmosphere-NX/Atmosphere
+Based on commit: 5a18bc2f00f87a53d229c65d8060e29eeff40b17
+
+This is an altered version and not the original software. The upstream
+license and copyright notices apply and are kept in LICENSE.
