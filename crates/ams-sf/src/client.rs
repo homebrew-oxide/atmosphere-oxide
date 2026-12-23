@@ -155,6 +155,15 @@ impl Domain {
         }
     }
 
+    /// Creates another session with the same objects. All IDs are valid in both.
+    #[doc(alias = "serviceClone")]
+    pub fn try_clone(&self) -> Result<Self> {
+        Ok(Self {
+            session: self.session.try_clone()?,
+            root: self.root,
+        })
+    }
+
     /// Tells the server to drop an object.
     ///
     /// A [`DomainObject`] does this by itself. This is for programs that only keep the ID, because
