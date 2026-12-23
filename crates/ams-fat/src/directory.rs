@@ -222,7 +222,6 @@ impl Record {
 pub(crate) struct Item {
     pub location: Location,
     pub record: Record,
-    name: Name,
 }
 
 /// What a directory says about a file or directory.
@@ -519,9 +518,11 @@ impl<D: BlockDevice> Volume<'_, D> {
     /// The entries for the directory itself and for its parent are left out.
     #[doc(alias = "f_readdir")]
     pub fn read_dir(&mut self, dir: &mut Dir) -> Result<Option<DirEntry>, D::Error> {
-        Ok(self.next_item(dir)?.map(|item| DirEntry {
+        let mut name = Name::EMPTY;
+        let item = self.next_item(dir, &mut name)?;
+        Ok(item.map(|item| DirEntry {
             metadata: item.metadata(),
-            name: item.name,
+            name,
         }))
     }
 
@@ -571,15 +572,19 @@ impl<D: BlockDevice> Volume<'_, D> {
         Ok(())
     }
 
-    fn next_item(&mut self, dir: &mut Dir) -> Result<Option<Item>, D::Error> {
+    /// Returns the next entry and stores its name.
+    ///
+    /// The name is not part of the result, because copies of it would take a lot
+    /// of the stack.
+    fn next_item(&mut self, dir: &mut Dir, name: &mut Name) -> Result<Option<Item>, D::Error> {
         if self.layout.format == Format::ExFat {
-            self.next_set(dir)
+            self.next_set(dir, name)
         } else {
-            self.next_short(dir)
+            self.next_short(dir, name)
         }
     }
 
-    fn next_short(&mut self, dir: &mut Dir) -> Result<Option<Item>, D::Error> {
+    fn next_short(&mut self, dir: &mut Dir, name: &mut Name) -> Result<Option<Item>, D::Error> {
         let mut long = LongName::new();
         while let Some(slot) = self.next_slot(dir)? {
             let entry = self.read_slot(slot)?;
@@ -601,10 +606,9 @@ impl<D: BlockDevice> Volume<'_, D> {
                             entries: [entry, [0; 32]],
                             is_exfat: false,
                         },
-                        name: Name::EMPTY,
                     };
                     let short = item.short_name();
-                    item.name = long.finish(short).unwrap_or_else(|| {
+                    *name = long.finish(short).unwrap_or_else(|| {
                         item.location = Location::EMPTY;
                         short.to_name()
                     });
@@ -616,7 +620,7 @@ impl<D: BlockDevice> Volume<'_, D> {
         Ok(None)
     }
 
-    fn next_set(&mut self, dir: &mut Dir) -> Result<Option<Item>, D::Error> {
+    fn next_set(&mut self, dir: &mut Dir, name: &mut Name) -> Result<Option<Item>, D::Error> {
         while let Some(slot) = self.next_slot(dir)? {
             let entry = self.read_slot(slot)?;
             match entry[0] {
@@ -642,7 +646,9 @@ impl<D: BlockDevice> Volume<'_, D> {
                 set.push(&self.read_slot(slot)?);
                 location.push(slot);
             }
-            return parse_set(&set, location).map(Some).ok_or(Error::Corrupted);
+            return parse_set(&set, location, name)
+                .map(Some)
+                .ok_or(Error::Corrupted);
         }
         Ok(None)
     }
@@ -654,33 +660,39 @@ impl<D: BlockDevice> Volume<'_, D> {
         Ok(Target { folded, hash })
     }
 
-    fn is_match(&mut self, item: &Item, target: &Target) -> Result<bool, D::Error> {
+    /// Compares an entry with the target. This changes `name`.
+    fn is_match(
+        &mut self,
+        item: &Item,
+        name: &mut Name,
+        target: &Target,
+    ) -> Result<bool, D::Error> {
         let is_exfat = item.record.is_exfat;
-        let has_same_len = item.name.units().len() == target.folded.units().len();
+        let has_same_len = name.units().len() == target.folded.units().len();
         if is_exfat && (!has_same_len || get_u16(&item.record.entries[1], 4) != target.hash) {
             return Ok(false);
         }
         if has_same_len {
-            let mut name = item.name.clone();
-            self.fold(&mut name)?;
-            if name == target.folded {
+            self.fold(name)?;
+            if *name == target.folded {
                 return Ok(true);
             }
         }
         if is_exfat {
             return Ok(false);
         }
-        let mut short = item.short_name().to_name();
-        self.fold(&mut short)?;
-        Ok(short == target.folded)
+        *name = item.short_name().to_name();
+        self.fold(name)?;
+        Ok(*name == target.folded)
     }
 
     fn find(&mut self, dir: &Dir, name: &Name) -> Result<Option<Item>, D::Error> {
         let target = self.target(name)?;
         let mut dir = *dir;
         dir.rewind();
-        while let Some(item) = self.next_item(&mut dir)? {
-            if self.is_match(&item, &target)? {
+        let mut name = Name::EMPTY;
+        while let Some(item) = self.next_item(&mut dir, &mut name)? {
+            if self.is_match(&item, &mut name, &target)? {
                 return Ok(Some(item));
             }
         }
@@ -729,12 +741,7 @@ impl<D: BlockDevice> Volume<'_, D> {
         }
         let record = Record::new(self.layout.format, Attributes::ARCHIVE, self.time);
         let location = self.insert(&mut dir, &name, &record, None)?;
-        let item = Item {
-            location,
-            record,
-            name,
-        };
-        Ok((item, false))
+        Ok((Item { location, record }, false))
     }
 
     /// Creates an empty directory.
@@ -791,7 +798,8 @@ impl<D: BlockDevice> Volume<'_, D> {
         }
         if item.is_dir() {
             let mut dir = self.open_item(&item)?;
-            if self.next_item(&mut dir)?.is_some() {
+            let mut name = Name::EMPTY;
+            if self.next_item(&mut dir, &mut name)?.is_some() {
                 return Err(Error::DirectoryNotEmpty);
             }
         }
@@ -1082,7 +1090,7 @@ impl<D: BlockDevice> Volume<'_, D> {
     }
 }
 
-fn parse_set(set: &EntrySet, location: Location) -> Option<Item> {
+fn parse_set(set: &EntrySet, location: Location, name: &mut Name) -> Option<Item> {
     let entries = set.entries();
     let (main, stream) = (entries[0], entries[1]);
     let name_len = usize::from(stream[3]);
@@ -1099,12 +1107,12 @@ fn parse_set(set: &EntrySet, location: Location) -> Option<Item> {
     for (unit, bytes) in units[..name_len].iter_mut().zip(bytes) {
         *unit = u16::from_le_bytes(*bytes);
     }
+    *name = Name::from_units(&units[..name_len])?;
     Some(Item {
         location,
         record: Record {
             entries: [main, stream],
             is_exfat: true,
         },
-        name: Name::from_units(&units[..name_len])?,
     })
 }
