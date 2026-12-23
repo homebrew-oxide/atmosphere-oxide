@@ -46,6 +46,7 @@ ams-ddsf = { path = "crates/ams-ddsf" }
 ams-diag = { path = "crates/ams-diag" }
 ams-display = { path = "crates/ams-display" }
 ams-emummc = { path = "emummc/core" }
+ams-err = { path = "crates/ams-err" }
 ams-exo-boot = { path = "crates/ams-exo-boot" }
 ams-exo-mock = { path = "crates/ams-exo-mock" }
 ams-exo-se = { path = "crates/ams-exo-se" }

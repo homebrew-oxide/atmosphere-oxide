@@ -101,6 +101,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-err"
+version = "0.1.0"
+dependencies = [
+ "ams-results",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-exo-boot"
 version = "0.1.0"
 dependencies = [
