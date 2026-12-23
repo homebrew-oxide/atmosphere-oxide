@@ -15,8 +15,13 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod address;
 pub mod arena;
 pub mod cpu;
+pub mod handle_table;
+pub mod memory;
+pub mod page_table;
 mod priority_queue;
+pub mod resource;
 pub mod scheduler;
 mod tree;
