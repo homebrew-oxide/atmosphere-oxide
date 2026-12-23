@@ -82,6 +82,7 @@ ams-spl-server = { path = "crates/ams-spl-server" }
 ams-svc = { path = "crates/ams-svc" }
 ams-svc-user = { path = "crates/ams-svc-user" }
 ams-tegra = { path = "crates/ams-tegra" }
+ams-time = { path = "crates/ams-time" }
 ams-usb = { path = "crates/ams-usb" }
 ams-util = { path = "crates/ams-util" }
 ams-wec = { path = "crates/ams-wec" }
