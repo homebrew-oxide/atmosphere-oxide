@@ -5,16 +5,30 @@
 use core::fmt;
 
 use ams_fat::{BlockDevice, Buffers, Extent, ExtentMap, OpenFlags, Volume};
-use ams_util::format_to;
 
 use crate::config::text;
 use crate::image::MAX_PARTS;
 use crate::{FatalReason, FileImage, Image, PATH_SIZE, Storage};
 
+/// The most files that an image can have.
+pub const MAX_FILES: usize = FileImage::BOOT_FILES + MAX_PARTS;
+
 /// How many pieces all files of an image together can have. This is as much
 /// memory as upstream uses, but not divided evenly between the files.
 #[doc(alias = "EMUMMC_FP_CLMT_COUNT")]
-pub const MAX_EXTENTS: usize = (MAX_PARTS + 2) * 512;
+pub const MAX_EXTENTS: usize = MAX_FILES * 512;
+
+/// The size of the longest path of a file of an image.
+pub const FILE_PATH_SIZE: usize = PATH_SIZE + 0x20;
+
+/// What an image in files needs. The content does not matter.
+#[derive(Debug)]
+pub struct ImageMemory<'a> {
+    pub files: &'a mut [ExtentMap<'a>; MAX_FILES],
+    /// Up to [`MAX_EXTENTS`].
+    pub extents: &'a mut [Extent],
+    pub path: &'a mut [u8; FILE_PATH_SIZE],
+}
 
 /// The reason why there is no image.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,15 +69,15 @@ impl<E: fmt::Debug + fmt::Display> core::error::Error for MountError<E> {}
 impl<'a> Image<'a> {
     /// Finds the image on the SD card, which has `card_sectors` sectors.
     ///
-    /// The places of the files are kept in `extents`, up to [`MAX_EXTENTS`]. So
-    /// nothing else may resize, move or delete them.
+    /// The places of the files are only looked up now. So nothing else may
+    /// resize, move or delete them.
     #[doc(alias = "_file_based_emmc_initialize")]
     pub fn mount<D: BlockDevice>(
         storage: &Storage,
         card: &mut D,
         card_sectors: u32,
         buffers: &mut Buffers,
-        extents: &'a mut [Extent],
+        memory: ImageMemory<'a>,
     ) -> Result<Self, MountError<D::Error>> {
         match storage {
             Storage::None => Ok(Self::None),
@@ -74,44 +88,68 @@ impl<'a> Image<'a> {
             Storage::Files { path } => {
                 let folder =
                     core::str::from_utf8(text(path)).map_err(|_| MountError::InvalidPath)?;
-                let volume = Volume::mount(card, buffers).map_err(MountError::FileSystem)?;
-                FileImage::open(volume, folder, extents).map(Self::Files)
+                // `ref` avoids second copies of large values, which would stay
+                // on the stack during all accesses.
+                match Volume::mount(card, buffers) {
+                    Ok(ref mut volume) => FileImage::open(volume, folder, memory).map(Self::Files),
+                    Err(error) => Err(MountError::FileSystem(error)),
+                }
             }
         }
     }
 }
 
 impl<'a> FileImage<'a> {
+    // Inlined, the stack frames of `Volume::mount` and this would add up.
+    #[inline(never)]
     fn open<D: BlockDevice>(
-        mut volume: Volume<'_, D>,
+        volume: &mut Volume<'_, D>,
         folder: &str,
-        mut extents: &'a mut [Extent],
+        memory: ImageMemory<'a>,
     ) -> Result<Self, MountError<D::Error>> {
-        let mut open = |name: fmt::Arguments<'_>| {
-            let mut buffer = [0; PATH_SIZE + 0x20];
-            let len = format_to(&mut buffer, format_args!("{folder}/eMMC/{name}"));
-            // Both parts are valid UTF-8 and the buffer has space for them.
-            let path = core::str::from_utf8(&buffer[..len]).expect("the path is complete");
-            // A file that is protected against writing would fail later.
-            let file = volume.open(path, OpenFlags::READ | OpenFlags::WRITE)?;
-            volume.take_extents(&file, &mut extents)
-        };
+        let ImageMemory {
+            files,
+            mut extents,
+            path,
+        } = memory;
+        let mut start = 0;
+        for part in [folder, "/eMMC/"] {
+            path[start..][..part.len()].copy_from_slice(part.as_bytes());
+            start += part.len();
+        }
 
-        let mut image = Self {
-            boot0: open(format_args!("BOOT0")).map_err(MountError::File)?,
-            boot1: open(format_args!("BOOT1")).map_err(MountError::File)?,
-            parts: [ExtentMap::EMPTY; MAX_PARTS],
-            part_count: 0,
-        };
-        for (i, part) in image.parts.iter_mut().enumerate() {
-            *part = match open(format_args!("{i:02}")) {
-                Ok(part) => part,
-                Err(ams_fat::Error::FileNotFound) if i != 0 => break,
+        let mut count = 0;
+        for (i, file) in files.iter_mut().enumerate() {
+            let number;
+            let name: &[u8] = match i {
+                0 => b"BOOT0",
+                1 => b"BOOT1",
+                _ => {
+                    let part = (i - Self::BOOT_FILES) as u8;
+                    number = [b'0' + part / 10, b'0' + part % 10];
+                    &number
+                }
+            };
+            let end = start + name.len();
+            path[start..end].copy_from_slice(name);
+            let path = core::str::from_utf8(&path[..end]).expect("every part is UTF-8");
+
+            // A file that is protected against writing would fail later.
+            let map = match volume.open_existing(path, OpenFlags::READ | OpenFlags::WRITE) {
+                Ok(ref file) => volume.take_extents(file, &mut extents),
+                Err(error) => Err(error),
+            };
+            *file = match map {
+                Ok(map) => map,
+                Err(ams_fat::Error::FileNotFound) if i > Self::BOOT_FILES => break,
                 Err(error) => return Err(MountError::File(error)),
             };
-            image.part_count += 1;
+            count += 1;
         }
-        if image.parts[0].sector_count() == 0 {
+        let image = Self {
+            files: &files[..count],
+        };
+        if image.parts()[0].sector_count() == 0 {
             return Err(MountError::EmptyFile);
         }
         Ok(image)

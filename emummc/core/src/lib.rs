@@ -31,12 +31,12 @@ mod version;
 
 pub use config::{Config, ConfigPaths, NintendoPaths, PATH_SIZE, Storage};
 pub use dma::{DmaWindow, WINDOW_COUNT, find_bounce_space, find_window};
-pub use fatal::FatalReason;
+pub use fatal::{FatalReason, ReportBuffer};
 pub use image::{
     BOOT_PARTITION_SECTORS, FileImage, Image, MAX_PARTS, OutOfRange, Partition, Run, Runs,
     TransferError,
 };
-pub use mount::{MAX_EXTENTS, MountError};
+pub use mount::{FILE_PATH_SIZE, ImageMemory, MAX_EXTENTS, MAX_FILES, MountError};
 pub use offsets::{FsOffsets, PathReference};
 pub use patch::{HookAddresses, MAX_PATCHES, NOP, Patch, PatchError, PatchPlan};
 pub use version::FsVersion;

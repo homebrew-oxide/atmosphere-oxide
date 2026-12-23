@@ -85,18 +85,13 @@ pub unsafe fn read_write_register(address: u64, mask: u32, value: u32) -> Result
     Ok(old as u32)
 }
 
-/// Keeps a report for the crash screen after the next reboot.
+/// Keeps a report for the crash screen after the next reboot. It must be in one
+/// page.
 #[doc(alias = "smcCopyToIram")]
 pub fn store_report(report: &FatalErrorContext) -> Result {
-    /// The source must be in one page.
-    #[repr(align(0x800))]
-    struct Aligned(FatalErrorContext);
-    const _: () = assert!(size_of::<Aligned>() == 0x800);
-
     const WRITE: u64 = 1;
 
-    let report = Aligned(*report);
-    let source = (&raw const report.0).expose_provenance() as u64;
+    let source = (&raw const *report).expose_provenance() as u64;
     let size = size_of::<FatalErrorContext>() as u64;
     // SAFETY: The function reads the report and writes to memory that is
     // reserved for it.

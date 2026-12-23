@@ -6,9 +6,12 @@
 
 use core::panic::PanicInfo;
 
-use ams_emummc::FatalReason;
+use ams_emummc::{FatalReason, ReportBuffer};
 
+use crate::cell::Exclusive;
 use crate::monitor;
+
+static REPORT: Exclusive<ReportBuffer> = Exclusive::new(ReportBuffer::new());
 
 /// Stores the reason for the crash screen and reboots.
 ///
@@ -16,8 +19,11 @@ use crate::monitor;
 /// use the real eMMC otherwise.
 #[doc(alias = "fatal_abort")]
 pub fn fatal(reason: FatalReason) -> ! {
-    // Nobody is left who could handle these errors.
-    let _ = monitor::store_report(&reason.report());
+    // Nobody is left who could handle these errors. If two threads get here, the
+    // report is about the first one.
+    if let Some(report) = REPORT.take() {
+        let _ = monitor::store_report(report.fill(reason));
+    }
     let _ = monitor::reboot_to_rcm();
     loop {
         core::hint::spin_loop();

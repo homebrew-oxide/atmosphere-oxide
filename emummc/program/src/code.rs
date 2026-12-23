@@ -13,6 +13,7 @@ use ams_emummc::{FatalReason, FsVersion, HookAddresses, PatchPlan};
 use ams_results::{Result, svc as errors};
 use ams_svc_user::{self as svc, Handle, OwnedHandle, WAIT_INFINITE};
 
+use crate::cell::Exclusive;
 use crate::fatal::fatal;
 use crate::monitor;
 
@@ -161,6 +162,9 @@ fn own_process_handle() -> OwnedHandle {
     #[repr(C, align(16))]
     struct Stack([u8; STACK_SIZE]);
 
+    /// Not on the stack of the process, whose size is not known.
+    static STACK: Exclusive<Stack> = Exclusive::new(Stack([0; STACK_SIZE]));
+
     let check = |result: Result| result.unwrap_or_else(|_| fatal(FatalReason::BadResult));
 
     let (server, client) =
@@ -169,12 +173,13 @@ fn own_process_handle() -> OwnedHandle {
         session: Cell::new(Some(server)),
         process: Cell::new(None),
     };
-    let mut stack = Stack([0; STACK_SIZE]);
-    // SAFETY: The end of the stack is in bounds.
-    let stack_top = unsafe { (&raw mut stack).cast::<u8>().add(STACK_SIZE) };
+    let Some(stack) = STACK.take() else {
+        fatal(FatalReason::BadResult);
+    };
+    let stack_top = stack.0.as_mut_ptr_range().end;
     let argument = (&raw const receiver).expose_provenance();
-    // SAFETY: The stack and the argument live until the thread ends, which this
-    // function waits for.
+    // SAFETY: Only this thread uses the stack. The argument lives until the
+    // thread ends, which this function waits for.
     let thread = unsafe { svc::create_thread(receive, argument, stack_top, PRIORITY, CORE) }
         .unwrap_or_else(|_| fatal(FatalReason::BadResult));
     check(svc::start_thread(thread.raw()));

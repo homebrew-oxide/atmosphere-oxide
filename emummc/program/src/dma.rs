@@ -5,6 +5,7 @@
 //! Transfers through the memory that the file system process shares with the
 //! controller.
 
+use core::mem;
 use core::ops::Range;
 use core::slice;
 
@@ -261,28 +262,20 @@ impl<C: HostController> HostController for WindowedController<C> {
         let space = unsafe {
             slice::from_raw_parts_mut(core::ptr::with_exposed_provenance_mut::<u8>(address), size)
         };
-        let is_multi_block = transfer.is_multi_block();
-        let through = |buffer| {
-            if is_multi_block {
-                Transfer::blocks(buffer, block_size)
-            } else {
-                Transfer::single(buffer)
-            }
-        };
-        match transfer.buffer() {
+        let buffer = mem::replace(transfer.buffer(), Buffer::ToDevice(&[]));
+        let mut through = transfer;
+        *through.buffer() = match &buffer {
             Buffer::ToDevice(data) => {
                 space.copy_from_slice(&data[..size]);
-                self.controller
-                    .issue_command(command, Some(through(Buffer::ToDevice(space))))
+                Buffer::ToDevice(space)
             }
-            Buffer::FromDevice(data) => {
-                let completion = self
-                    .controller
-                    .issue_command(command, Some(through(Buffer::FromDevice(space))))?;
-                data[..size].copy_from_slice(space);
-                Ok(completion)
-            }
+            Buffer::FromDevice(_) => Buffer::FromDevice(space),
+        };
+        let result = self.controller.issue_command(command, Some(through));
+        if let (Ok(_), Buffer::FromDevice(data)) = (&result, buffer) {
+            data[..size].copy_from_slice(space);
         }
+        result
     }
 
     fn issue_stop_transmission_command(&mut self) -> Result<u32> {

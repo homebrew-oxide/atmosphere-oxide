@@ -72,10 +72,6 @@ pub struct Run {
 }
 
 /// The place of an image on the SD card.
-#[expect(
-    clippy::large_enum_variant,
-    reason = "there is one image and no allocator"
-)]
 #[derive(Clone, Copy, Debug)]
 pub enum Image<'a> {
     None,
@@ -94,13 +90,13 @@ pub enum Image<'a> {
 #[derive(Clone, Copy, Debug)]
 #[doc(alias = "file_based_ctxt")]
 pub struct FileImage<'a> {
-    pub(crate) boot0: ExtentMap<'a>,
-    pub(crate) boot1: ExtentMap<'a>,
-    pub(crate) parts: [ExtentMap<'a>; MAX_PARTS],
-    pub(crate) part_count: usize,
+    /// The boot partitions, and then the parts of the user data.
+    pub(crate) files: &'a [ExtentMap<'a>],
 }
 
 impl<'a> FileImage<'a> {
+    pub(crate) const BOOT_FILES: usize = 2;
+
     /// Returns the number of sectors of the user data.
     #[doc(alias = "total_sect")]
     pub fn sector_count(&self) -> u64 {
@@ -110,15 +106,15 @@ impl<'a> FileImage<'a> {
             .sum()
     }
 
-    fn parts(&self) -> &[ExtentMap<'a>] {
-        &self.parts[..self.part_count]
+    pub(crate) fn parts(&self) -> &[ExtentMap<'a>] {
+        &self.files[Self::BOOT_FILES..]
     }
 
     /// Returns the files with a partition and the size of each.
     fn files(&self, partition: Partition) -> (&[ExtentMap<'a>], u32) {
         let files = match partition {
-            Partition::Boot0 => core::slice::from_ref(&self.boot0),
-            Partition::Boot1 => core::slice::from_ref(&self.boot1),
+            Partition::Boot0 => &self.files[..1],
+            Partition::Boot1 => &self.files[1..2],
             Partition::UserData => self.parts(),
         };
         (files, files.first().map_or(0, ExtentMap::sector_count))

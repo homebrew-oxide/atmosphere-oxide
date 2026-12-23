@@ -6,8 +6,8 @@
 
 use core::ops::Range;
 
-use ams_emummc::{FatalReason, Image, Partition, Storage, TransferError};
-use ams_fat::{BlockDevice, Buffers, Extent};
+use ams_emummc::{FatalReason, Image, ImageMemory, Partition, Storage, TransferError};
+use ams_fat::{BlockDevice, Buffers};
 use ams_results::{Error, Result, sdmmc};
 use ams_sdmmc::{Buffer, Controller, Instance, SdCard};
 use ams_svc_user::{DeviceName, attach_device_address_space};
@@ -34,7 +34,8 @@ enum Driver {
 #[derive(Debug)]
 pub struct CardMemory {
     pub work_buffer: &'static mut [u8],
-    pub extents: &'static mut [Extent],
+    pub fat_buffers: &'static mut Buffers,
+    pub image: ImageMemory<'static>,
 }
 
 #[derive(Debug)]
@@ -42,11 +43,9 @@ pub struct Card {
     device: OwnDriver,
     driver: Driver,
     image: Image<'static>,
-    /// Space for the places of the files, until the image is mounted.
-    extents: &'static mut [Extent],
-    fat_buffers: Buffers,
+    /// What mounting the image needs. It is taken by the first request.
+    mount_memory: Option<(&'static mut Buffers, ImageMemory<'static>)>,
     is_attached: bool,
-    is_started: bool,
     was_restarted: bool,
 }
 
@@ -62,36 +61,34 @@ impl Card {
             device: SdCard::new(controller, memory.work_buffer, None),
             driver: Driver::Own,
             image: Image::None,
-            extents: memory.extents,
-            fat_buffers: Buffers::new(),
+            mount_memory: Some((memory.fat_buffers, memory.image)),
             is_attached: false,
-            is_started: false,
             was_restarted: false,
         }
     }
 
     /// Gets everything ready for a request that uses the windows of `accessor`.
     ///
+    /// The first request with `storage` starts the card and mounts the image.
+    /// Returns false before that.
+    ///
     /// The caller has the lock.
+    // Inlined, so that nothing of the mount and its use of the stack is left in
+    // the hook for writes, which never has `storage`.
+    #[inline(always)]
     pub fn prepare(
         &mut self,
         file_system: &FileSystem,
-        storage: &Storage,
+        storage: Option<&Storage>,
         accessor: Accessor,
         buffer: Range<usize>,
-    ) {
+    ) -> bool {
         self.attach(file_system);
-        // SAFETY: The process keeps the memory mapped and uses it only with the
-        // lock, or while it fills or reads the buffer of a request.
-        #[allow(unsafe_code)]
-        unsafe {
-            self.device
-                .host_mut()
-                .set_windows(accessor.windows(), buffer);
-        }
-
-        if !self.is_started {
-            self.is_started = true;
+        self.set_windows(accessor, buffer);
+        if self.mount_memory.is_some() {
+            let Some(storage) = storage else {
+                return false;
+            };
             self.device.initialize();
             self.activate();
             self.mount(storage);
@@ -99,6 +96,18 @@ impl Card {
             self.was_restarted = true;
             self.device.deactivate();
             self.activate();
+        }
+        true
+    }
+
+    fn set_windows(&mut self, accessor: Accessor, buffer: Range<usize>) {
+        // SAFETY: The process keeps the memory mapped and uses it only with the
+        // lock, or while it fills or reads the buffer of a request.
+        #[allow(unsafe_code)]
+        unsafe {
+            self.device
+                .host_mut()
+                .set_windows(accessor.windows(), buffer);
         }
     }
 
@@ -120,30 +129,30 @@ impl Card {
         controller.environment().is_sd_card_powered()
     }
 
+    // This and `mount` are not inlined, because all other requests would have
+    // their stack frames, too.
     #[doc(alias = "sdmmc_initialize")]
+    #[inline(never)]
     fn activate(&mut self) {
         if !(0..ACTIVATION_TRIES).any(|_| self.device.activate().is_ok()) {
             fatal(FatalReason::InitSd);
         }
     }
 
+    #[inline(never)]
     fn mount(&mut self, storage: &Storage) {
         let Ok(sector_count) = self.device.memory_capacity() else {
             fatal(FatalReason::InitSd);
         };
-        let extents = core::mem::take(&mut self.extents);
+        let Some((buffers, memory)) = self.mount_memory.take() else {
+            fatal(FatalReason::InitSd);
+        };
         let mut access = OwnAccess(&mut self.device);
-        self.image = Image::mount(
-            storage,
-            &mut access,
-            sector_count,
-            &mut self.fat_buffers,
-            extents,
-        )
-        .unwrap_or_else(|error| fatal(error.reason()));
+        self.image = Image::mount(storage, &mut access, sector_count, buffers, memory)
+            .unwrap_or_else(|error| fatal(error.reason()));
         // A failure here only means that the check of the image starts over or
         // fails later.
-        let _ = self.image.reset_invalid_patrol(&mut access);
+        let _ = self.image.reset_invalid_patrol(&mut access, buffers);
     }
 
     /// Lets the driver of the process do all transfers from now on.

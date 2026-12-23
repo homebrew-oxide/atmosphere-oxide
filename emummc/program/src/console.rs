@@ -100,6 +100,9 @@ pub struct MonitorRegisters(PhysicalAddress);
 
 impl MonitorRegisters {
     /// Changes the bits in `mask` and returns the old value.
+    // Almost all registers are mapped, so the callers should not have the stack
+    // frame that this needs.
+    #[inline(never)]
     fn read_write<B: Block, T: RegisterValue>(
         &self,
         register: Register<B, T>,
@@ -219,6 +222,9 @@ impl Console {
 }
 
 impl IoMapping for Console {
+    // The functions of the driver are nested deeply and look up registers often.
+    // Inlined, this would make all of their stack frames larger.
+    #[inline(never)]
     fn query(&self, address: PhysicalAddress, size: usize) -> Option<usize> {
         self.regions.iter().find_map(|region| {
             let offset = usize::try_from(address.checked_sub(region.physical)?).ok()?;
@@ -227,8 +233,11 @@ impl IoMapping for Console {
     }
 }
 
+// Every function with a system call saves 64 bytes of vector registers on the
+// stack. As these are never inlined, that happens only once for each wait.
 impl Timer for Console {
     #[doc(alias = "get_tmr_us")]
+    #[inline(never)]
     fn now_us(&self) -> u32 {
         // The tick has 19.2 MHz.
         (svc::system_tick().cast_unsigned() * 5 / 96) as u32
@@ -236,6 +245,7 @@ impl Timer for Console {
 
     #[doc(alias = "usleep")]
     #[doc(alias = "msleep")]
+    #[inline(never)]
     fn wait_us(&self, us: u32) {
         const MIN_SLEEP_US: u32 = 100;
 

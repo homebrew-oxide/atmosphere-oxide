@@ -8,9 +8,10 @@
 mod support;
 
 use ams_emummc::{
-    FatalReason, Image, MAX_EXTENTS, MountError, OutOfRange, Partition, Run, Storage, TransferError,
+    FILE_PATH_SIZE, FatalReason, Image, ImageMemory, MAX_EXTENTS, MAX_FILES, MountError,
+    OutOfRange, Partition, Run, Storage, TransferError,
 };
-use ams_fat::{Buffers, Extent, Format, OpenFlags, SECTOR_SIZE, Volume};
+use ams_fat::{Buffers, Extent, ExtentMap, Format, OpenFlags, SECTOR_SIZE, Volume};
 use support::{Disk, DiskError, Random, format};
 
 const FOLDER: &str = "emuMMC/SD00";
@@ -72,13 +73,27 @@ fn card(kind: Format, files: &[(&str, &[u8])]) -> Disk {
     disk
 }
 
+fn memory(extents: &mut [Extent]) -> ImageMemory<'_> {
+    ImageMemory {
+        files: Box::leak(Box::new([ExtentMap::EMPTY; MAX_FILES])),
+        extents,
+        path: Box::leak(Box::new([0xFF; FILE_PATH_SIZE])),
+    }
+}
+
 fn mount<'a>(
     disk: &mut Disk,
     path: &str,
     extents: &'a mut [Extent],
 ) -> Result<Image<'a>, MountError<DiskError>> {
     let sectors = (disk.data.len() / SECTOR_SIZE) as u32;
-    Image::mount(&files(path), disk, sectors, &mut Buffers::new(), extents)
+    Image::mount(
+        &files(path),
+        disk,
+        sectors,
+        &mut Buffers::new(),
+        memory(extents),
+    )
 }
 
 #[test]
@@ -128,7 +143,7 @@ fn numbers_of_partitions_match_the_process() {
 fn without_an_image_every_request_fails() {
     let mut disk = Disk::new(vec![0; 0x1000]);
     let mut buffers = Buffers::new();
-    let image = Image::mount(&Storage::None, &mut disk, 8, &mut buffers, &mut []).unwrap();
+    let image = Image::mount(&Storage::None, &mut disk, 8, &mut buffers, memory(&mut [])).unwrap();
     disk.accesses_left = 0;
     for partition in PARTITIONS {
         let data = &mut buffer(1);
@@ -142,7 +157,10 @@ fn without_an_image_every_request_fails() {
             Err(TransferError::OutOfRange)
         );
     }
-    assert_eq!(image.reset_invalid_patrol(&mut disk), Ok(false));
+    assert_eq!(
+        image.reset_invalid_patrol(&mut disk, &mut Buffers::new()),
+        Ok(false)
+    );
 }
 
 #[test]
@@ -340,7 +358,8 @@ fn incomplete_images_are_refused() {
     assert_eq!(reason(&mut disk, FOLDER, 512), FatalReason::FatfsFileOpen);
 
     let storage = Storage::Files { path: [0xFF; 0x80] };
-    let error = Image::mount(&storage, &mut disk, 0, &mut Buffers::new(), &mut []).unwrap_err();
+    let error =
+        Image::mount(&storage, &mut disk, 0, &mut Buffers::new(), memory(&mut [])).unwrap_err();
     assert_eq!(error, MountError::InvalidPath);
 }
 
@@ -384,8 +403,14 @@ fn invalid_patrol_state_is_reset() {
             (files, &mut on_files, is_valid),
             (partition, &mut on_partition, is_valid_on_partition),
         ] {
-            assert_eq!(image.reset_invalid_patrol(disk), Ok(!is_valid));
-            assert_eq!(image.reset_invalid_patrol(disk), Ok(false));
+            assert_eq!(
+                image.reset_invalid_patrol(disk, &mut Buffers::new()),
+                Ok(!is_valid)
+            );
+            assert_eq!(
+                image.reset_invalid_patrol(disk, &mut Buffers::new()),
+                Ok(false)
+            );
             let mut words = buffer(PATROL + 1);
             let bytes: &mut [u8] = bytemuck::cast_slice_mut(&mut words);
             image.read(disk, Partition::Boot0, 0, bytes).unwrap();
@@ -405,7 +430,7 @@ fn invalid_patrol_state_is_reset() {
     let mut extents = vec![Extent::default(); MAX_EXTENTS];
     let image = mount(&mut disk, FOLDER, &mut extents).unwrap();
     assert_eq!(
-        image.reset_invalid_patrol(&mut disk),
+        image.reset_invalid_patrol(&mut disk, &mut Buffers::new()),
         Err(TransferError::OutOfRange)
     );
 }

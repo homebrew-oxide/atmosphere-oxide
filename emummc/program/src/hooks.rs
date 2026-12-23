@@ -9,9 +9,10 @@ use core::slice;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use ams_emummc::{
-    Config, ConfigPaths, FatalReason, FsVersion, HookAddresses, MAX_EXTENTS, NintendoPaths, Storage,
+    Config, ConfigPaths, FILE_PATH_SIZE, FatalReason, FsVersion, HookAddresses, ImageMemory,
+    MAX_EXTENTS, MAX_FILES, NintendoPaths, Storage,
 };
-use ams_fat::Extent;
+use ams_fat::{Buffers, Extent, ExtentMap};
 use ams_sdmmc::{Buffer, SD_CARD_WORK_BUFFER_SIZE, SECTOR_SIZE};
 
 use crate::card::{Card, CardMemory, TRANSFER_ERROR};
@@ -43,13 +44,27 @@ static PATHS: StartupCell<NintendoPaths> = StartupCell::new();
 #[repr(align(64))]
 struct WorkBuffer([u8; SD_CARD_WORK_BUFFER_SIZE.next_multiple_of(64)]);
 
+// The stacks of the process are small and their sizes are not known. So all
+// large values are here.
 static WORK_BUFFER: Exclusive<WorkBuffer> = Exclusive::new(WorkBuffer([0; _]));
+static FAT_BUFFERS: Exclusive<Buffers> = Exclusive::new(Buffers::new());
+static FILES: Exclusive<[ExtentMap<'static>; MAX_FILES]> =
+    Exclusive::new([ExtentMap::EMPTY; MAX_FILES]);
 static EXTENTS: Exclusive<[Extent; MAX_EXTENTS]> = Exclusive::new(
     [Extent {
         start: 0,
         sector: 0,
     }; MAX_EXTENTS],
 );
+static FILE_PATH: Exclusive<[u8; FILE_PATH_SIZE]> = Exclusive::new([0; _]);
+static CONFIG_PATHS: Exclusive<ConfigPaths> = Exclusive::new(ConfigPaths::new());
+
+/// Returns memory that is only used once.
+fn take<T>(memory: &'static Exclusive<T>) -> &'static mut T {
+    memory
+        .take()
+        .unwrap_or_else(|| fatal(FatalReason::BadResult))
+}
 
 /// Prepares everything and changes the code of the process at `address`.
 ///
@@ -59,10 +74,10 @@ static EXTENTS: Exclusive<[Extent; MAX_EXTENTS]> = Exclusive::new(
 /// its only thread.
 #[doc(alias = "__init")]
 pub unsafe fn install(address: usize) {
-    let mut paths = ConfigPaths::new();
-    let config = monitor::emummc_config(&mut paths)
+    let paths = take(&CONFIG_PATHS);
+    let config = monitor::emummc_config(paths)
         .map_err(|_| FatalReason::GetConfig)
-        .and_then(|registers| Config::new(registers, &paths))
+        .and_then(|registers| Config::new(registers, paths))
         .unwrap_or_else(|reason| fatal(reason));
 
     // SAFETY: There are no other threads.
@@ -90,12 +105,14 @@ pub unsafe fn install(address: usize) {
 
     let console = Console::new(config.version.firmware());
     console.enable_regulator_bus();
-    let (Some(work_buffer), Some(extents)) = (WORK_BUFFER.take(), EXTENTS.take()) else {
-        fatal(FatalReason::BadResult);
-    };
     let memory = CardMemory {
-        work_buffer: &mut work_buffer.0,
-        extents,
+        work_buffer: &mut take(&WORK_BUFFER).0,
+        fat_buffers: take(&FAT_BUFFERS),
+        image: ImageMemory {
+            files: take(&FILES),
+            extents: take(&EXTENTS),
+            path: take(&FILE_PATH),
+        },
     };
     let program = Program {
         // SAFETY: The offsets were just used to check and change the code.
@@ -112,13 +129,24 @@ pub unsafe fn install(address: usize) {
 
 impl Program {
     /// Answers a request for the eMMC or the SD card.
-    fn transfer(&self, slot: Slot, accessor: Accessor, sector: u32, buffer: Buffer<'_>) -> u64 {
+    fn transfer<const IS_READ: bool>(
+        &self,
+        slot: Slot,
+        accessor: Accessor,
+        sector: u32,
+        buffer: Buffer<'_>,
+    ) -> u64 {
         let range = buffer.as_slice().as_ptr_range();
         let range = range.start.addr()..range.end.addr();
         let file_system = &self.file_system;
         let mut lock = file_system.lock(self.has_sd_card.load(Ordering::Relaxed));
         let is_done = self.card.with(|card| {
-            card.prepare(file_system, &self.storage, accessor, range);
+            // As in the original, only a read starts the card. A write can come
+            // from a thread without enough stack for that.
+            let storage = IS_READ.then_some(&self.storage);
+            if !card.prepare(file_system, storage, accessor, range) {
+                return false;
+            }
             if slot == Slot::Mmc {
                 let partition = file_system
                     .active_partition()
@@ -129,7 +157,7 @@ impl Program {
                         .is_ok();
             }
 
-            let is_first_read = buffer.is_read() && !self.was_read.swap(true, Ordering::Relaxed);
+            let is_first_read = IS_READ && !self.was_read.swap(true, Ordering::Relaxed);
             if is_first_read && card.leave_to_file_system() {
                 self.has_sd_card.store(false, Ordering::Relaxed);
                 lock.release_sd_card();
@@ -150,10 +178,45 @@ impl Program {
     }
 }
 
-/// Returns the size of a transfer, or `None` if the buffer cannot hold it.
-fn transfer_size(buffer: *const u8, buffer_size: u64, count: u32) -> Option<usize> {
+/// Answers a request.
+///
+/// # Safety
+///
+/// `buffer` must be valid for `buffer_size` bytes, for writes if `IS_READ` is
+/// set and else for reads.
+unsafe fn request<const IS_READ: bool>(
+    slot: i32,
+    sector: u32,
+    count: u32,
+    buffer: *mut u8,
+    buffer_size: u64,
+) -> u64 {
+    let program = PROGRAM.get();
+    let reason = if IS_READ {
+        FatalReason::ReadNoAccessor
+    } else {
+        FatalReason::WriteNoAccessor
+    };
+    let (slot, accessor) = program.accessor(slot, reason);
+    if slot == Slot::GameCard {
+        // SAFETY: The caller promises that the buffer is valid, and a write to
+        // the device does not change it.
+        return unsafe { accessor.read_write(sector, count, buffer, buffer_size, IS_READ) };
+    }
+
     let size = count as usize * SECTOR_SIZE;
-    (!buffer.is_null() && size as u64 <= buffer_size).then_some(size)
+    if buffer.is_null() || size as u64 > buffer_size {
+        return TRANSFER_ERROR;
+    }
+    let buffer = if IS_READ {
+        // SAFETY: The caller promises that the buffer is valid, and nobody else
+        // uses it before the function returns.
+        Buffer::FromDevice(unsafe { slice::from_raw_parts_mut(buffer, size) })
+    } else {
+        // SAFETY: As above.
+        Buffer::ToDevice(unsafe { slice::from_raw_parts(buffer, size) })
+    };
+    program.transfer::<IS_READ>(slot, accessor, sector, buffer)
 }
 
 /// # Safety
@@ -167,19 +230,8 @@ pub unsafe extern "C" fn read(
     sector: u32,
     count: u32,
 ) -> u64 {
-    let program = PROGRAM.get();
-    let (slot, accessor) = program.accessor(slot, FatalReason::ReadNoAccessor);
-    if slot == Slot::GameCard {
-        // SAFETY: The caller promises that the buffer is valid.
-        return unsafe { accessor.read_write(sector, count, buffer, buffer_size, true) };
-    }
-    let Some(size) = transfer_size(buffer, buffer_size, count) else {
-        return TRANSFER_ERROR;
-    };
-    // SAFETY: The caller promises that the buffer is valid, and nobody else
-    // uses it before the function returns.
-    let buffer = unsafe { slice::from_raw_parts_mut(buffer, size) };
-    program.transfer(slot, accessor, sector, Buffer::FromDevice(buffer))
+    // SAFETY: The caller promises that the buffer is valid.
+    unsafe { request::<true>(slot, sector, count, buffer, buffer_size) }
 }
 
 /// # Safety
@@ -193,21 +245,8 @@ pub unsafe extern "C" fn write(
     buffer: *const u8,
     buffer_size: u64,
 ) -> u64 {
-    let program = PROGRAM.get();
-    let (slot, accessor) = program.accessor(slot, FatalReason::WriteNoAccessor);
-    if slot == Slot::GameCard {
-        // SAFETY: The caller promises that the buffer is valid, and a write to
-        // the device does not change it.
-        return unsafe {
-            accessor.read_write(sector, count, buffer.cast_mut(), buffer_size, false)
-        };
-    }
-    let Some(size) = transfer_size(buffer, buffer_size, count) else {
-        return TRANSFER_ERROR;
-    };
-    // SAFETY: As for `read`.
-    let data = unsafe { slice::from_raw_parts(buffer, size) };
-    program.transfer(slot, accessor, sector, Buffer::ToDevice(data))
+    // SAFETY: The caller promises that the buffer is valid.
+    unsafe { request::<false>(slot, sector, count, buffer.cast_mut(), buffer_size) }
 }
 
 #[doc(alias = "sdmmc_wrapper_controller_open")]

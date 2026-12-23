@@ -3,7 +3,6 @@
 // Copyright (c) 2019 Atmosphere-NX
 
 use ams_common::FatalErrorContext;
-use bytemuck::Zeroable;
 
 /// Why emuMMC stopped the console. The crash screen shows the number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,18 +29,38 @@ pub enum FatalReason {
 impl FatalReason {
     /// The file system process.
     const PROGRAM_ID: u64 = 0x0100_0000_0000_0000;
+}
 
-    /// Returns the report for the crash screen.
+/// Memory for the report for the crash screen. It is always in one page, as the
+/// secure monitor demands.
+#[derive(Debug)]
+#[repr(align(0x800))]
+pub struct ReportBuffer([u8; size_of::<FatalErrorContext>()]);
+
+impl ReportBuffer {
+    pub const fn new() -> Self {
+        Self([0; _])
+    }
+
+    /// Creates the report in place, because it is large for a stack.
     #[doc(alias = "atmosphere_fatal_error_ctx")]
-    pub fn report(self) -> FatalErrorContext {
-        FatalErrorContext {
-            magic: FatalErrorContext::MAGIC,
-            error_desc: self as u32,
-            program_id: Self::PROGRAM_ID,
-            ..FatalErrorContext::zeroed()
-        }
+    pub fn fill(&mut self, reason: FatalReason) -> &FatalErrorContext {
+        self.0.fill(0);
+        let report: &mut FatalErrorContext = bytemuck::from_bytes_mut(&mut self.0);
+        report.magic = FatalErrorContext::MAGIC;
+        report.error_desc = reason as u32;
+        report.program_id = FatalReason::PROGRAM_ID;
+        report
     }
 }
+
+impl Default for ReportBuffer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+const _: () = assert!(size_of::<ReportBuffer>() == 0x800);
 
 #[cfg(test)]
 mod tests {
@@ -51,7 +70,9 @@ mod tests {
     fn numbers_match_upstream() {
         assert_eq!(FatalReason::BadResult as u32, 7);
         assert_eq!(FatalReason::InvalidEnum as u32, 15);
-        let report = FatalReason::GetConfig.report();
+        let mut buffer = ReportBuffer::new();
+        buffer.fill(FatalReason::InitSd);
+        let report = buffer.fill(FatalReason::GetConfig);
         assert!(report.is_valid());
         assert_eq!(
             (report.error_desc, report.program_id),

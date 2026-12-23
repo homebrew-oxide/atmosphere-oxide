@@ -5,7 +5,6 @@
 use core::fmt;
 
 use ams_util::format_to;
-use bytemuck::Zeroable;
 
 use crate::{FatalReason, FsVersion};
 
@@ -15,7 +14,7 @@ pub const PATH_SIZE: usize = 0x80;
 const MAGIC: u32 = u32::from_le_bytes(*b"EFS0");
 
 /// The page that the secure monitor fills with paths.
-#[derive(Clone, Debug, Zeroable)]
+#[derive(Clone, Debug)]
 #[repr(C, align(0x1000))]
 pub struct ConfigPaths {
     pub storage_path: [u8; PATH_SIZE],
@@ -23,8 +22,11 @@ pub struct ConfigPaths {
 }
 
 impl ConfigPaths {
-    pub fn new() -> Self {
-        Self::zeroed()
+    pub const fn new() -> Self {
+        Self {
+            storage_path: [0; _],
+            nintendo_path: [0; _],
+        }
     }
 }
 
@@ -156,7 +158,7 @@ mod tests {
     use super::*;
 
     fn paths(storage: &str, nintendo: &str) -> ConfigPaths {
-        let mut paths = ConfigPaths::zeroed();
+        let mut paths = ConfigPaths::new();
         paths.storage_path[..storage.len()].copy_from_slice(storage.as_bytes());
         paths.nintendo_path[..nintendo.len()].copy_from_slice(nintendo.as_bytes());
         paths
