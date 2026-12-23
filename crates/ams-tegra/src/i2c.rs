@@ -17,6 +17,8 @@ registers! {
     I2C_CMD_ADDR0 = 0x004;
     I2C_CMD_DATA1 = 0x00C;
     I2C_STATUS = 0x01C;
+    TX_PACKET_FIFO = 0x050;
+    RX_FIFO = 0x054;
     PACKET_TRANSFER_STATUS = 0x058;
     FIFO_CONTROL = 0x05C;
     FIFO_STATUS = 0x060;
@@ -30,6 +32,11 @@ registers! {
     INTERFACE_TIMING_1 = 0x098;
     HS_INTERFACE_TIMING_0 = 0x094;
     HS_INTERFACE_TIMING_1 = 0x098;
+    /// Where the driver of the system modules has `HS_INTERFACE_TIMING_0`.
+    #[doc(alias = "hs_interface_timing_0")]
+    HIGH_SPEED_TIMING_0 = 0x09C;
+    #[doc(alias = "hs_interface_timing_1")]
+    HIGH_SPEED_TIMING_1 = 0x0A0;
 }
 
 fields! {
@@ -105,6 +112,27 @@ fields! {
 
     HS_INTERFACE_TIMING_0_HS_TLOW = 0, 6;
     HS_INTERFACE_TIMING_0_HS_THIGH = 8, 6;
+
+    // The three words before the data of a packet in `TX_PACKET_FIFO`.
+    IO_PACKET_HEADER_WORD0_PKT_TYPE: PacketType = 0;
+    IO_PACKET_HEADER_WORD0_PROTOCOL: PacketProtocol = 4;
+    IO_PACKET_HEADER_WORD0_CONTROLLER_ID = 12, 4;
+    IO_PACKET_HEADER_WORD0_PKT_ID = 16, 8;
+    IO_PACKET_HEADER_WORD0_PROT_HDR_SZ: ProtocolHeaderSize = 28;
+
+    /// The number of bytes without one.
+    IO_PACKET_HEADER_WORD1_PAYLOAD_SIZE = 0, 12;
+
+    IO_PACKET_PROTOCOL_HEADER_SLAVE_ADDR = 0, 10;
+    IO_PACKET_PROTOCOL_HEADER_HS_MASTER_ADDR = 12, 3;
+    IO_PACKET_PROTOCOL_HEADER_CONTINUE_XFER: ContinueTransfer = 15;
+    IO_PACKET_PROTOCOL_HEADER_REPEAT_START_STOP: RepeatStartStop = 16;
+    IO_PACKET_PROTOCOL_HEADER_IE: Switch = 17;
+    IO_PACKET_PROTOCOL_HEADER_ADDRESS_MODE: AddressMode = 18;
+    IO_PACKET_PROTOCOL_HEADER_READ_WRITE: Direction = 19;
+    IO_PACKET_PROTOCOL_HEADER_SEND_START_BYTE: Switch = 20;
+    IO_PACKET_PROTOCOL_HEADER_CONTINUE_ON_NACK: Switch = 21;
+    IO_PACKET_PROTOCOL_HEADER_HS_MODE: Switch = 22;
 }
 
 values! {
@@ -138,4 +166,19 @@ values! {
     pub enum BusClearConfigBcStopCond { NoStop, Stop }
 
     pub enum BusClearStatusBcStatus { NotCleared, Cleared }
+
+    pub enum PacketType { Request, Response, Interrupt, Stop, Rsvd4, Rsvd5, Rsvd6, Rsvd7 }
+
+    pub enum PacketProtocol {
+        Rsvd0, I2c, Rsvd2, Rsvd3, Rsvd4, Rsvd5, Rsvd6, Rsvd7, Rsvd8, Rsvd9, Rsvd10, Rsvd11, Rsvd12,
+        Rsvd13, Rsvd14, Rsvd15,
+    }
+
+    pub enum ProtocolHeaderSize { OneWord, TwoWords, ThreeWords, FourWords }
+
+    pub enum ContinueTransfer { UseRepeatStartStop, Continue }
+
+    pub enum RepeatStartStop { StopCondition, RepeatStartCondition }
+
+    pub enum AddressMode { SevenBit, TenBit }
 }
