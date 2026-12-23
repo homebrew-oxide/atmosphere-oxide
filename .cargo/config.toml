@@ -1,3 +1,6 @@
 [alias]
+# For the main processor (AArch64). It builds everything, so a program that runs
+# only on the boot processor must be empty for `target_os = "horizon"`.
 build-switch = "build --target aarch64-nintendo-switch-freestanding -Zbuild-std=core,alloc -Zbuild-std-features=compiler-builtins-mem"
-build-bpmp = "build --target thumbv4t-none-eabi -Zbuild-std=core,alloc -Zbuild-std-features=compiler-builtins-mem"
+# For the boot processor (ARMv4T). Add each crate that runs there to the list.
+build-bpmp = "build --target thumbv4t-none-eabi -Zbuild-std=core,alloc -Zbuild-std-features=compiler-builtins-mem -p ams-common -p ams-crypto -p ams-dd -p ams-exo-* -p ams-fat -p ams-reg -p ams-results -p ams-sdmmc -p ams-tegra -p ams-util"
