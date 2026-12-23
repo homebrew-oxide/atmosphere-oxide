@@ -367,6 +367,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-usb"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-mem",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc",
+ "ams-svc-user",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-util"
 version = "0.1.0"
 

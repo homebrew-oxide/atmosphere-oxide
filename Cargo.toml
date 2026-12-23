@@ -68,6 +68,7 @@ ams-sm = { path = "crates/ams-sm" }
 ams-svc = { path = "crates/ams-svc" }
 ams-svc-user = { path = "crates/ams-svc-user" }
 ams-tegra = { path = "crates/ams-tegra" }
+ams-usb = { path = "crates/ams-usb" }
 ams-util = { path = "crates/ams-util" }
 bitflags = "2"
 bytemuck = { version = "1", default-features = false, features = ["derive", "min_const_generics"] }
