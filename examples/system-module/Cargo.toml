@@ -1,0 +1,19 @@
+[package]
+name = "system-module"
+description = "A system module that checks threads, timers, sessions and memory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-common.workspace = true
+ams-mem.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-runtime.workspace = true
+ams-svc-user.workspace = true
+ams-util.workspace = true
+
+[lints]
+workspace = true

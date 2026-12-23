@@ -349,6 +349,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "system-module"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-mem",
+ "ams-os",
+ "ams-results",
+ "ams-runtime",
+ "ams-svc-user",
+ "ams-util",
+]
+
+[[package]]
 name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"

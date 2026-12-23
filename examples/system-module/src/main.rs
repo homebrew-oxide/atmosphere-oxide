@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (c) Atmosphère-NX
+
+//! A system module that checks threads, timers, sessions and memory.
+//!
+//! It prints a line for every check and ends with `system-module: all checks passed`. After a crash
+//! it prints where that was. The lines go to `OutputDebugString`.
+
+#![cfg_attr(target_os = "horizon", no_std, no_main)]
+
+extern crate alloc;
+
+use alloc::boxed::Box;
+use alloc::vec::Vec;
+use core::fmt::{self, Write};
+
+use ams_common::{FatalErrorContext, TargetFirmware};
+use ams_mem::StaticHeap;
+use ams_os::thread::{self, ThreadLocalSlot, ThreadOptions, ThreadStorage};
+use ams_os::{
+    ClearMode, ConditionVariable, Event, MessageQueue, MultiWaitHolder, Mutex, SystemEvent,
+    TimerEvent, expect_success, reply_and_receive, system_tick, tick_to_time_span, try_wait_any,
+    wait_any,
+};
+use ams_results::{os, svc};
+use ams_runtime::{SystemModule, system_module};
+use ams_svc_user::ipc::{
+    MessageBuffer, MessageCounts, MessageHeader, MessageLayout, SpecialHeader,
+};
+use ams_svc_user::{
+    create_session, exit_process, output_debug_string, send_sync_request, with_thread_local_region,
+};
+use ams_util::TimeSpan;
+
+#[cfg_attr(target_os = "horizon", global_allocator)]
+static HEAP: StaticHeap<0x8000> = StaticHeap::new();
+
+static WORKERS: [ThreadStorage<0x4000>; 2] = [const { ThreadStorage::new() }; 2];
+
+const PRIORITY: i32 = thread::DEFAULT_PRIORITY;
+
+/// Text for one call. What does not fit is cut off.
+struct Line {
+    text: [u8; 0x80],
+    size: usize,
+}
+
+impl Write for Line {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        let free = &mut self.text[self.size..];
+        let count = text.len().min(free.len());
+        free[..count].copy_from_slice(&text.as_bytes()[..count]);
+        self.size += count;
+        Ok(())
+    }
+}
+
+fn print(text: fmt::Arguments<'_>) {
+    let mut line = Line {
+        text: [0; 0x80],
+        size: 0,
+    };
+    let _ = writeln!(line, "system-module: {text}");
+    // There is nobody else to tell about an error.
+    let _ = output_debug_string(&line.text[..line.size]);
+}
+
+fn check_heap() {
+    let free = HEAP.total_free_size();
+    let boxed = Box::new([0x5A_u8; 0x100]);
+    let mut numbers = Vec::new();
+    numbers.extend(0..1000_u32);
+    assert_eq!(numbers.iter().sum::<u32>(), 499_500);
+    assert!(boxed.iter().all(|&byte| byte == 0x5A));
+    if cfg!(target_os = "horizon") {
+        assert!(HEAP.total_free_size() < free);
+        drop((boxed, numbers));
+        assert_eq!(HEAP.total_free_size(), free);
+    }
+}
+
+fn check_threads() {
+    static COUNT: Mutex<u32> = Mutex::new(0);
+    static IS_EVEN: ConditionVariable = ConditionVariable::new();
+
+    let threads = WORKERS.each_ref().map(|storage| {
+        let options = ThreadOptions::new("counter", PRIORITY);
+        let main = || {
+            for _ in 0..500 {
+                *COUNT.lock() += 1;
+                IS_EVEN.notify_all();
+                thread::yield_now();
+            }
+        };
+        expect_success(storage.spawn(&options, main))
+    });
+    let mut count = COUNT.lock();
+    while *count < 1000 {
+        IS_EVEN.wait(&mut count);
+    }
+    drop(count);
+    for thread in threads {
+        thread.join();
+    }
+}
+
+fn check_thread_local_storage() {
+    let slot = expect_success(ThreadLocalSlot::new(None));
+    slot.set(7);
+    let options = ThreadOptions::new("storage", PRIORITY);
+    static RESULT: Mutex<usize> = Mutex::new(1);
+    let thread = WORKERS[0].spawn(&options, move || {
+        *RESULT.lock() = slot.get();
+        slot.set(8);
+    });
+    expect_success(thread).join();
+    assert_eq!(*RESULT.lock(), 0);
+}
+
+fn check_time() {
+    let start = system_tick();
+    thread::sleep(TimeSpan::from_millis(5));
+    assert!(tick_to_time_span(system_tick() - start) >= TimeSpan::from_millis(5));
+
+    let timer = TimerEvent::new(ClearMode::Auto);
+    let never = Event::new(false, ClearMode::Auto);
+    timer.start_periodic(TimeSpan::from_millis(2), TimeSpan::from_millis(2));
+    for _ in 0..3 {
+        let mut holders = [MultiWaitHolder::from(&never), MultiWaitHolder::from(&timer)];
+        assert_eq!(wait_any(&mut holders), 1);
+        assert!(timer.try_wait());
+    }
+    assert!(!never.wait_timeout(TimeSpan::from_millis(1)));
+}
+
+fn check_events_and_queues() {
+    static QUEUE: MessageQueue<u32, 2> = MessageQueue::new();
+    static DONE: Event = Event::new(false, ClearMode::Manual);
+
+    let options = ThreadOptions::new("sender", PRIORITY);
+    let sender = WORKERS[0].spawn(&options, || {
+        for number in 0..10 {
+            QUEUE.send(number);
+        }
+        DONE.signal();
+    });
+    for number in 0..10 {
+        assert_eq!(QUEUE.receive(), number);
+    }
+    DONE.wait();
+    expect_success(sender).join();
+
+    let event = expect_success(SystemEvent::create(ClearMode::Auto, true));
+    let mut holders = [MultiWaitHolder::from(&DONE), MultiWaitHolder::from(&event)];
+    assert_eq!(try_wait_any(&mut holders[1..]), None);
+    event.signal();
+    assert_eq!(wait_any(&mut holders[1..]), 0);
+    assert_eq!(wait_any(&mut holders), 0);
+}
+
+/// Writes a message with one number, and nothing that refers to memory.
+fn write_message(number: u32) {
+    let counts = MessageCounts {
+        raw: 1,
+        ..MessageCounts::default()
+    };
+    with_thread_local_region(|region| {
+        let message = MessageBuffer::new(&region.message_buffer);
+        let offset = message.set_header(MessageHeader::new(4, false, counts));
+        message.set_u32(offset, number);
+    });
+}
+
+fn read_message() -> u32 {
+    with_thread_local_region(|region| {
+        let message = MessageBuffer::new(&region.message_buffer);
+        let layout = MessageLayout::new(message.header(), SpecialHeader::NONE);
+        message.get_u32(layout.raw_data())
+    })
+}
+
+fn check_sessions() {
+    let (server, client) = expect_success(create_session(false, 0));
+    let options = ThreadOptions::new("server", PRIORITY);
+    let server = WORKERS[0].spawn(&options, move || {
+        let mut holders = [MultiWaitHolder::for_handle(server.raw())];
+        let mut reply_target = None;
+        write_message(0);
+        loop {
+            // SAFETY: the message is valid and refers to no memory.
+            #[allow(unsafe_code)]
+            let result = unsafe { reply_and_receive(&mut holders, reply_target) };
+            match result {
+                Ok(_) => write_message(read_message() * 2),
+                Err(closed) => {
+                    assert_eq!(closed.error, os::SESSION_CLOSED_FOR_RECEIVE);
+                    assert_eq!(closed.index, Some(0));
+                    break;
+                }
+            }
+            reply_target = Some(server.raw());
+        }
+    });
+    let send = |number| {
+        write_message(number);
+        // SAFETY: the message is valid and refers to no memory.
+        #[allow(unsafe_code)]
+        let result = unsafe { send_sync_request(client.raw()) };
+        result.map(|()| read_message())
+    };
+    for number in 1..100 {
+        assert_eq!(send(number), Ok(number * 2));
+    }
+    let raw = client.raw();
+    expect_success(client.close());
+    expect_success(server).join();
+    // SAFETY: the kernel rejects the closed handle.
+    #[allow(unsafe_code)]
+    let result = unsafe { send_sync_request(raw) };
+    assert_eq!(result, Err(svc::INVALID_HANDLE));
+}
+
+const CHECKS: [(&str, fn()); 6] = [
+    ("heap", check_heap),
+    ("threads", check_threads),
+    ("thread-local storage", check_thread_local_storage),
+    ("time", check_time),
+    ("events and queues", check_events_and_queues),
+    ("sessions", check_sessions),
+];
+
+struct Example;
+
+impl SystemModule for Example {
+    /// The checks do not depend on the version, and they also run without the secure monitor of
+    /// Atmosphere.
+    fn target_firmware() -> TargetFirmware {
+        TargetFirmware::CURRENT
+    }
+
+    fn initialize() {
+        print(format_args!("started on thread {}", thread::current().id()));
+    }
+
+    fn main() {
+        for (name, check) in CHECKS {
+            check();
+            print(format_args!("{name} ok"));
+        }
+        print(format_args!("all checks passed"));
+    }
+
+    fn handle_fatal_error(report: &FatalErrorContext) -> ! {
+        print(format_args!(
+            "crashed with {:#x}, x0 {:#x}, pc {:#x}, lr {:#x}, module {:#x}",
+            report.error_desc, report.registers[0], report.pc, report.lr, report.module_base
+        ));
+        exit_process()
+    }
+}
+
+system_module!(Example, name = "system-module");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checks_pass_in_the_simulation() {
+        ams_svc_user::simulation::run(Example::main);
+    }
+}

@@ -23,7 +23,7 @@ fn refines(version: TargetFirmware, approximation: TargetFirmware) -> bool {
 }
 
 #[cfg(target_os = "horizon")]
-pub use horizon::{initialize, update_target_firmware};
+pub use horizon::{detect, update_target_firmware};
 
 #[cfg(target_os = "horizon")]
 mod horizon {
@@ -62,13 +62,13 @@ mod horizon {
         }
     }
 
-    /// Sets the version that `ams-os` returns. Waits until the secure monitor knows it.
+    /// Waits until the secure monitor knows the version.
     #[doc(alias = "InitializeVersionInternal")]
-    pub fn initialize() {
+    pub fn detect() -> TargetFirmware {
         let program = expect_success(info(InfoType::PROGRAM_ID, Handle::CURRENT_PROCESS, 0));
         let version = wait_for_api_info(EARLY_PROGRAMS.contains(&program)).target_firmware();
         assert!(is_supported(version), "unknown system version {version:?}");
-        set_target_firmware(version);
+        version
     }
 
     /// Asks for the exact version again, after [`exosphere::set_target_firmware`].

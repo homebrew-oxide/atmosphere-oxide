@@ -65,10 +65,22 @@ pub use nx_sys::module_name as __module_name;
 #[doc(hidden)]
 pub use start::start;
 
-use ams_common::FatalErrorContext;
+use ams_common::{FatalErrorContext, TargetFirmware};
 
 /// A program that runs in the background as a part of the system.
 pub trait SystemModule {
+    /// Returns the version of the system, which the startup code passes on to `ams-os`.
+    ///
+    /// By default it asks the secure monitor, and waits until that knows the version. A module that
+    /// has to run without the secure monitor of Atmosphere can return a fixed one.
+    #[must_use]
+    fn target_firmware() -> TargetFirmware {
+        #[cfg(target_os = "horizon")]
+        return firmware::detect();
+        #[cfg(not(target_os = "horizon"))]
+        ams_os::target_firmware()
+    }
+
     /// Sets up what [`Self::main`] needs, such as sessions to other modules.
     #[doc(alias("InitializeSystemModule", "Startup"))]
     fn initialize() {}

@@ -3,13 +3,13 @@
 
 use core::cell::UnsafeCell;
 
-use ams_os::expect_success;
 use ams_os::thread::register_main_thread;
+use ams_os::{expect_success, set_target_firmware};
 use ams_svc::{Handle, InfoType, MesosphereMetaInfo};
 use ams_svc_user::{exit_process, info, query_memory};
 use nx_sys::start::{run_initializers, set_exception_handler};
 
-use crate::{SystemModule, crash, firmware};
+use crate::{SystemModule, crash};
 
 /// Without optimization the crash report exists several times on the stack.
 const EXCEPTION_STACK_SIZE: usize = if cfg!(debug_assertions) {
@@ -47,7 +47,7 @@ pub unsafe fn start<M: SystemModule>(main_thread: u32) -> ! {
     let exception_stack: &'static mut [u8] = unsafe { &mut *EXCEPTION_STACK.0.get() };
     set_exception_handler(crash::handle_exception::<M>, exception_stack, false);
 
-    firmware::initialize();
+    set_target_firmware(M::target_firmware());
     let kernel_version = info(
         InfoType::MESOSPHERE_META,
         Handle::INVALID,
