@@ -1,0 +1,15 @@
+[package]
+name = "ams-svc-user"
+description = "Supervisor calls from user mode, with a simulated kernel for host tests"
+version.workspace = true
+edition.workspace = true
+license = "GPL-2.0-only AND ISC"
+publish.workspace = true
+
+[dependencies]
+ams-results.workspace = true
+ams-svc.workspace = true
+ams-util.workspace = true
+
+[lints]
+workspace = true

@@ -17,6 +17,7 @@ ams-reg = { path = "crates/ams-reg" }
 ams-results = { path = "crates/ams-results" }
 ams-sdmmc = { path = "crates/ams-sdmmc" }
 ams-svc = { path = "crates/ams-svc" }
+ams-svc-user = { path = "crates/ams-svc-user" }
 ams-tegra = { path = "crates/ams-tegra" }
 ams-util = { path = "crates/ams-util" }
 bitflags = "2"

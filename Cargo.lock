@@ -61,6 +61,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-svc-user"
+version = "0.1.0"
+dependencies = [
+ "ams-results",
+ "ams-svc",
+ "ams-util",
+]
+
+[[package]]
 name = "ams-tegra"
 version = "0.1.0"
 dependencies = [
