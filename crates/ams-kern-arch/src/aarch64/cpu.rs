@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (c) Atmosphère-NX
+
+//! The current core: interrupts, barriers, caches and the TLB.
+
+use core::arch::asm;
+use core::marker::PhantomData;
+
+use ams_kern_core::address::ProcessAddress;
+use ams_kern_core::cpu::{CoreId, NUM_CORES};
+
+use super::context::ThreadContext;
+use super::registers::{read_register, write_register};
+
+pub const DATA_CACHE_LINE_SIZE: usize = 0x40;
+pub const INSTRUCTION_CACHE_LINE_SIZE: usize = 0x40;
+
+/// Returns the core that runs this. Without a guard that keeps the thread there,
+/// the result can be outdated at once.
+#[doc(alias = "GetCurrentCoreId")]
+pub fn current_core() -> CoreId {
+    let core = read_register!(mpidr_el1) as usize % NUM_CORES;
+    CoreId::new(core).expect("the number is small enough")
+}
+
+/// Returns the context of the running thread.
+#[doc(alias = "GetCurrentThreadPointerValue")]
+pub fn thread_pointer() -> *const ThreadContext {
+    core::ptr::with_exposed_provenance(read_register!(tpidr_el1) as usize)
+}
+
+/// Sets what [`thread_pointer`] returns until the next switch.
+///
+/// # Safety
+///
+/// `context` must belong to the thread that runs on this core, and be valid until
+/// the next switch.
+pub unsafe fn set_thread_pointer(context: *const ThreadContext) {
+    // SAFETY: Only the kernel uses this register, as the caller expects.
+    unsafe { write_register!(tpidr_el1, context.expose_provenance()) };
+}
+
+/// Returns whether the current thread stops because of an error. The kernel
+/// never continues after one.
+pub fn is_panicking() -> bool {
+    false
+}
+
+/// Keeps interrupts away from the current core.
+///
+/// The guards must be dropped in the opposite order in which they were made.
+#[doc(alias = "KScopedInterruptDisable")]
+#[derive(Debug)]
+#[must_use = "interrupts are enabled again when this is dropped"]
+pub struct InterruptGuard {
+    old: u64,
+    not_send: PhantomData<*const ()>,
+}
+
+const INTERRUPTS_MASKED: u64 = 1 << 7;
+
+pub fn disable_interrupts() -> InterruptGuard {
+    let old = read_register!(daif);
+    // SAFETY: Code never relies on being interrupted.
+    unsafe { asm!("msr daifset, #2", options(nostack, preserves_flags)) };
+    InterruptGuard {
+        old,
+        not_send: PhantomData,
+    }
+}
+
+#[doc(alias = "AreInterruptsEnabled")]
+pub fn are_interrupts_enabled() -> bool {
+    read_register!(daif) & INTERRUPTS_MASKED == 0
+}
+
+impl Drop for InterruptGuard {
+    fn drop(&mut self) {
+        if self.old & INTERRUPTS_MASKED == 0 {
+            // SAFETY: Interrupts were enabled when the guard was made.
+            unsafe { enable_interrupts() };
+        }
+    }
+}
+
+/// # Safety
+///
+/// No [`InterruptGuard`] of this core may be in use, and no code may expect that
+/// it is not interrupted.
+pub unsafe fn enable_interrupts() {
+    // SAFETY: The caller expects interrupts.
+    unsafe { asm!("msr daifclr, #2", options(nostack, preserves_flags)) };
+}
+
+/// Handles interrupts, after waiting for one if there is none. Returns with
+/// interrupts disabled.
+///
+/// A simulated core returns `idle`, the context of the thread that runs the
+/// simulation.
+///
+/// # Safety
+///
+/// Interrupts must be disabled only by the caller, which must expect that they
+/// are handled in this call.
+pub unsafe fn idle(_idle: *const ThreadContext) -> Option<*const ThreadContext> {
+    // SAFETY: `wfi` also ends for a masked interrupt. The caller expects that it
+    // is handled between the other two instructions.
+    unsafe {
+        asm!(
+            "wfi",
+            "msr daifclr, #2",
+            "msr daifset, #2",
+            options(nostack, preserves_flags),
+        );
+    }
+    None
+}
+
+macro_rules! barriers {
+    ($($(#[$meta:meta])* $name:ident = $($instruction:literal),+;)+) => {$(
+        $(#[$meta])*
+        #[inline]
+        pub fn $name() {
+            // SAFETY: A barrier only orders what the program does.
+            unsafe { asm!($($instruction),+, options(nostack, preserves_flags)) };
+        }
+    )+};
+}
+
+barriers! {
+    /// Waits until all cores and devices can see earlier accesses.
+    #[doc(alias = "DataSynchronizationBarrier")]
+    synchronize_data = "dsb sy";
+    /// Waits until all cores can see earlier accesses.
+    #[doc(alias = "DataSynchronizationBarrierInnerShareable")]
+    synchronize_data_shareable = "dsb ish";
+    /// Waits until all cores can see earlier writes.
+    #[doc(alias = "DataSynchronizationBarrierInnerShareableStore")]
+    synchronize_writes_shareable = "dsb ishst";
+    /// Orders accesses for all cores and devices.
+    #[doc(alias = "DataMemoryBarrier")]
+    order_data = "dmb sy";
+    /// Makes changes of system registers and of instructions visible to the
+    /// instructions that follow.
+    #[doc(alias = "InstructionMemoryBarrier")]
+    synchronize_instructions = "isb";
+    #[doc(alias = "EnsureInstructionConsistency")]
+    synchronize_data_and_instructions = "dsb ish", "isb";
+    #[doc(alias = "EnsureInstructionConsistencyFullSystem")]
+    synchronize_data_and_instructions_system = "dsb sy", "isb";
+
+    /// Forgets all instructions in the cache of this core.
+    #[doc(alias = "InvalidateEntireInstructionCacheLocalImpl")]
+    invalidate_local_instruction_cache = "ic iallu", "dsb ish", "isb";
+    /// Forgets all instructions in the caches of all cores. The other cores still
+    /// need [`synchronize_instructions`].
+    #[doc(alias = "InvalidateEntireInstructionCacheGlobalImpl")]
+    invalidate_instruction_caches = "ic ialluis", "dsb ish", "isb";
+
+    /// Forgets all translations, on all cores.
+    #[doc(alias = "InvalidateEntireTlb")]
+    invalidate_tlb = "tlbi vmalle1is", "dsb ish", "isb";
+    /// Forgets all translations of data, on all cores.
+    #[doc(alias = "InvalidateEntireTlbDataOnly")]
+    invalidate_tlb_for_data = "tlbi vmalle1is", "dsb ish";
+}
+
+/// Forgets the translations of one address space, on all cores.
+#[doc(alias = "InvalidateTlbByAsid")]
+pub fn invalidate_tlb_of_address_space(asid: u16) {
+    // SAFETY: The processor reads the translations from memory again.
+    unsafe {
+        asm!(
+            "tlbi aside1is, {}", "dsb ish", "isb",
+            in(reg) u64::from(asid) << 48,
+            options(nostack, preserves_flags),
+        );
+    }
+}
+
+/// Forgets the translation of one page of data, on all cores.
+#[doc(alias = "InvalidateTlbByVaDataOnly")]
+pub fn invalidate_tlb_of_page(address: ProcessAddress) {
+    let page = address.get() >> 12 & 0xFFF_FFFF_FFFF;
+    // SAFETY: As above.
+    unsafe {
+        asm!(
+            "tlbi vaae1is, {}", "dsb ish",
+            in(reg) page,
+            options(nostack, preserves_flags),
+        );
+    }
+}
+
+/// Makes the current core use the address space of another process.
+///
+/// # Safety
+///
+/// `ttbr` must describe a table that stays valid as long as it is used, and that
+/// maps nothing which breaks the memory safety of the kernel.
+#[doc(alias = "SwitchProcess")]
+pub unsafe fn switch_address_space(ttbr: u64, process_id: u32) {
+    // SAFETY: The kernel does not access memory through this table, except where
+    // it expects anything.
+    unsafe { write_register!(ttbr0_el1, ttbr) };
+    // SAFETY: Only debuggers use this value.
+    unsafe { write_register!(contextidr_el1, u64::from(process_id)) };
+    synchronize_instructions();
+}
+
+/// Sets the address of the thread local region that the process can read.
+#[doc(alias = "SwitchThreadLocalRegion")]
+pub fn set_thread_local_region(address: ProcessAddress) {
+    // SAFETY: The kernel does not use this register.
+    unsafe { write_register!(tpidrro_el0, address.get()) };
+}

@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (c) Atmosphère-NX
+
+//! Threads of the kernel as threads of the host, of which one runs at a time.
+
+use std::any::Any;
+use std::fmt;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::ptr;
+use std::sync::atomic::Ordering::SeqCst;
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+
+use ams_kern_core::address::VirtualAddress;
+
+use super::cpu;
+use crate::exception::{ExceptionContext, ThreadFlags};
+
+/// The floating point registers of a process.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(C, align(16))]
+pub struct FpuRegisters {
+    pub v: [u128; 32],
+    pub fpcr: u32,
+    pub fpsr: u32,
+}
+
+/// What remains of a thread while it does not run.
+#[repr(C)]
+pub struct ThreadContext {
+    turn: Mutex<Turn>,
+    changed: Condvar,
+    is_locked: AtomicBool,
+    flags: AtomicU8,
+}
+
+enum Turn {
+    /// The thread starts when it runs for the first time.
+    New(Start),
+    Waiting,
+    Running,
+}
+
+#[derive(Clone, Copy)]
+struct Start {
+    function: extern "C-unwind" fn(usize, usize) -> !,
+    entry: usize,
+    argument: usize,
+}
+
+/// The thread that runs the simulation, and the error of another thread that it
+/// has to report.
+static SIMULATION: AtomicPtr<ThreadContext> = AtomicPtr::new(ptr::null_mut());
+static FAILURE: Mutex<Option<Box<dyn Any + Send>>> = Mutex::new(None);
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl ThreadContext {
+    pub const fn new() -> Self {
+        Self {
+            turn: Mutex::new(Turn::Waiting),
+            changed: Condvar::new(),
+            is_locked: AtomicBool::new(false),
+            flags: AtomicU8::new(0),
+        }
+    }
+
+    /// Prepares the context of the thread that calls this. It becomes the one that
+    /// runs the simulation, which continues when no other thread can run.
+    pub fn initialize_running(&self) {
+        *lock(&self.turn) = Turn::Running;
+        self.is_locked.store(true, SeqCst);
+        self.flags.store(0, SeqCst);
+        SIMULATION.store(ptr::from_ref(self).cast_mut(), SeqCst);
+    }
+
+    /// Prepares a thread that calls `start(entry, argument)`.
+    ///
+    /// # Safety
+    ///
+    /// The thread must not run, and this context must stay valid while it does.
+    pub unsafe fn initialize_kernel(
+        &self,
+        _stack: VirtualAddress,
+        start: extern "C-unwind" fn(usize, usize) -> !,
+        entry: usize,
+        argument: usize,
+    ) {
+        *lock(&self.turn) = Turn::New(Start {
+            function: start,
+            entry,
+            argument,
+        });
+        self.is_locked.store(false, SeqCst);
+        self.flags.store(0, SeqCst);
+    }
+
+    /// Prepares a thread of a process. There is no user mode here, so running it
+    /// is an error.
+    ///
+    /// # Safety
+    ///
+    /// As for [`initialize_kernel`](Self::initialize_kernel).
+    pub unsafe fn initialize_user(
+        &self,
+        _stack: VirtualAddress,
+        _start: extern "C-unwind" fn(),
+        user: &ExceptionContext,
+    ) {
+        extern "C-unwind" fn start(_: usize, _: usize) -> ! {
+            panic!("the host cannot run a process");
+        }
+        *lock(&self.turn) = Turn::New(Start {
+            function: start,
+            entry: 0,
+            argument: 0,
+        });
+        self.is_locked.store(false, SeqCst);
+        self.flags.store(0, SeqCst);
+        if user.is_64_bit() {
+            self.set_flag(ThreadFlags::FPU_64_BIT);
+        }
+    }
+
+    pub fn flags(&self) -> ThreadFlags {
+        ThreadFlags::from_bits_retain(self.flags.load(SeqCst))
+    }
+
+    pub fn set_flag(&self, flag: ThreadFlags) {
+        self.flags.fetch_or(flag.bits(), SeqCst);
+    }
+
+    pub fn clear_flag(&self, flag: ThreadFlags) {
+        self.flags.fetch_and(!flag.bits(), SeqCst);
+    }
+
+    pub fn try_lock(&self) -> bool {
+        !self.is_locked.swap(true, SeqCst)
+    }
+
+    /// # Safety
+    ///
+    /// The thread must not have run since it was locked.
+    pub unsafe fn unlock(&self) {
+        self.is_locked.store(false, SeqCst);
+    }
+
+    /// Does nothing here.
+    ///
+    /// # Safety
+    ///
+    /// This is always safe here.
+    pub unsafe fn clone_fpu_modes(&self) {}
+
+    /// Lets the thread run. The caller must wait for its own turn then.
+    fn give_turn(&self) {
+        let mut turn = lock(&self.turn);
+        if let Turn::New(start) = *turn {
+            let context = ptr::from_ref(self).expose_provenance();
+            std::thread::spawn(move || run(ptr::with_exposed_provenance(context), start));
+        }
+        *turn = Turn::Running;
+        self.changed.notify_all();
+    }
+
+    fn wait_for_turn(&self) {
+        let mut turn = lock(&self.turn);
+        while !matches!(*turn, Turn::Running) {
+            turn = self
+                .changed
+                .wait(turn)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+}
+
+fn run(context: *const ThreadContext, start: Start) {
+    // SAFETY: The context of a thread stays valid while the thread runs.
+    unsafe { cpu::set_thread_pointer(context) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let _interrupts = cpu::disable_interrupts();
+        (start.function)(start.entry, start.argument)
+    }));
+    let Err(error) = result;
+    *lock(&FAILURE) = Some(error);
+    // SAFETY: The thread that runs the simulation waits for its turn, so its
+    // context still exists.
+    unsafe { &*SIMULATION.load(SeqCst) }.give_turn();
+}
+
+impl Default for ThreadContext {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl fmt::Debug for ThreadContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ThreadContext")
+            .field("is_locked", &self.is_locked)
+            .field("flags", &self.flags())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Leaves the current thread and continues with another one.
+///
+/// The host does not need `stack`. An error in another thread continues in the
+/// thread that runs the simulation.
+///
+/// # Safety
+///
+/// As on the console.
+pub unsafe fn switch(
+    from: *const ThreadContext,
+    is_last: bool,
+    _stack: VirtualAddress,
+    next: extern "C-unwind" fn() -> *const ThreadContext,
+) {
+    // SAFETY: This is the context of the current thread.
+    let from = unsafe { &*from };
+    if !is_last {
+        from.is_locked.store(false, SeqCst);
+    }
+    let next = next();
+    if ptr::eq(from, next) {
+        return;
+    }
+    *lock(&from.turn) = Turn::Waiting;
+    // SAFETY: `next` returns a valid context.
+    unsafe { &*next }.give_turn();
+    from.wait_for_turn();
+    if ptr::eq(from, SIMULATION.load(SeqCst))
+        && let Some(error) = lock(&FAILURE).take()
+    {
+        resume_unwind(error);
+    }
+}
