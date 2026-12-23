@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 ams-results = { path = "crates/ams-results" }
+ams-util = { path = "crates/ams-util" }
 
 [workspace.lints.rust]
 missing_debug_implementations = "warn"
