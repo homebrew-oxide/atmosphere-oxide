@@ -439,6 +439,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-mitm"
+version = "0.1.0"
+dependencies = [
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+]
+
+[[package]]
 name = "ams-ncm-types"
 version = "0.1.0"
 dependencies = [
