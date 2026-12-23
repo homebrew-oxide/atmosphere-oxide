@@ -1,0 +1,24 @@
+[package]
+name = "ams-fusee-program"
+description = "The boot loader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-dd.workspace = true
+ams-display.workspace = true
+ams-exo-boot.workspace = true
+ams-exo-se.workspace = true
+ams-exo-soc.workspace = true
+ams-reg.workspace = true
+ams-tegra.workspace = true
+ams-util.workspace = true
+
+[target.'cfg(not(any(target_os = "horizon", target_os = "none")))'.dev-dependencies]
+ams-exo-mock.workspace = true
+ams-exo-se-model.workspace = true
+
+[lints]
+workspace = true

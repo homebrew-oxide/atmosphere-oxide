@@ -346,6 +346,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-fusee-program"
+version = "0.1.0"
+dependencies = [
+ "ams-dd",
+ "ams-display",
+ "ams-exo-boot",
+ "ams-exo-mock",
+ "ams-exo-se",
+ "ams-exo-se-model",
+ "ams-exo-soc",
+ "ams-reg",
+ "ams-tegra",
+ "ams-util",
+]
+
+[[package]]
 name = "ams-fusee-sdram"
 version = "0.1.0"
 dependencies = [
