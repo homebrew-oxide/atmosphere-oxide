@@ -389,6 +389,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-socket"
+version = "0.1.0"
+dependencies = [
+ "ams-mem",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc",
+ "ams-svc-user",
+ "ams-util",
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-spl"
 version = "0.1.0"
 dependencies = [
