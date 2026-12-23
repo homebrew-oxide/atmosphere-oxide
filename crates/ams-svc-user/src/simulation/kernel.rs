@@ -14,7 +14,9 @@ use ams_results::{Result, svc};
 use ams_svc::{Handle, SignalType};
 use ams_util::TinyMt;
 
-use super::memory::Memory;
+use super::memory::{Memory, SharedMemory, TransferMemory};
+use super::message::Message;
+use super::session::{Port, Session};
 use super::{MAIN_THREAD_PRIORITY, Process, enter};
 
 const WAIT_MASK: u32 = Handle::WAIT_MASK;
@@ -23,22 +25,51 @@ const WAIT_MASK: u32 = Handle::WAIT_MASK;
 /// host thread.
 pub type Entry = extern "C-unwind" fn(usize) -> !;
 
-#[derive(Clone, Copy, Debug)]
+/// An object that handles refer to. The numbers are indices in the kernel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Object {
+    Process,
     /// By the handle that the thread got when it was created.
     Thread(u32),
     WritableEvent(usize),
     ReadableEvent(usize),
+    ServerSession(usize),
+    ClientSession(usize),
+    ServerPort(usize),
+    ClientPort(usize),
+    SharedMemory(usize),
+    TransferMemory(usize),
+}
+
+impl Object {
+    fn is_waitable(self) -> bool {
+        matches!(
+            self,
+            Self::Process
+                | Self::Thread(_)
+                | Self::ReadableEvent(_)
+                | Self::ServerSession(_)
+                | Self::ServerPort(_)
+                | Self::ClientPort(_)
+        )
+    }
 }
 
 /// What a blocked thread waits for. Addresses are the keys that the kernel uses.
 #[derive(Clone, Debug)]
 pub enum Wait {
     Sleep,
-    Lock { tag: usize },
-    Key { key: usize, tag: usize },
+    Lock {
+        tag: usize,
+    },
+    Key {
+        key: usize,
+        tag: usize,
+    },
     Address(usize),
     Objects(Vec<Object>),
+    /// The reply to a request.
+    Reply,
 }
 
 #[derive(Debug)]
@@ -72,11 +103,19 @@ pub struct Kernel {
     pub is_over: bool,
     pub failure: Option<Box<dyn Any + Send>>,
     pub memory: Memory,
+    pub sessions: Vec<Session>,
+    pub ports: Vec<Port>,
+    /// Client ports by name.
+    pub port_names: BTreeMap<Vec<u8>, usize>,
+    pub shared_memory: Vec<SharedMemory>,
+    pub transfer_memory: Vec<TransferMemory>,
     running: u32,
     main: u32,
     threads: BTreeMap<u32, Thread>,
     events: Vec<Event>,
     handles: BTreeMap<u32, Object>,
+    /// How many handles and other objects refer to an object.
+    references: BTreeMap<Object, usize>,
     next_handle: u32,
     next_order: u64,
     random: Option<TinyMt>,
@@ -89,11 +128,17 @@ impl Kernel {
             is_over: false,
             failure: None,
             memory: Memory::default(),
+            sessions: Vec::new(),
+            ports: Vec::new(),
+            port_names: BTreeMap::new(),
+            shared_memory: Vec::new(),
+            transfer_memory: Vec::new(),
             running: 0,
             main: 0,
             threads: BTreeMap::new(),
             events: Vec::new(),
             handles: BTreeMap::new(),
+            references: BTreeMap::new(),
             next_handle: 0x8000,
             next_order: 0,
             random,
@@ -109,21 +154,53 @@ impl Kernel {
         self.next_order
     }
 
-    fn add_handle(&mut self, object: impl FnOnce(u32) -> Object) -> u32 {
+    fn new_handle(&mut self) -> u32 {
         // Handles of the console change in their upper half as well.
         loop {
             self.next_handle = (self.next_handle + 0x1_0001) & 0x1FFF_FFFF;
             if !self.handles.contains_key(&self.next_handle) {
-                break;
+                return self.next_handle;
             }
         }
-        let handle = self.next_handle;
-        self.handles.insert(handle, object(handle));
+    }
+
+    pub fn add_handle(&mut self, object: Object) -> u32 {
+        let handle = self.new_handle();
+        self.handles.insert(handle, object);
+        self.acquire(object);
         handle
     }
 
+    /// Keeps an object open until a call to `release`.
+    pub fn acquire(&mut self, object: Object) {
+        *self.references.entry(object).or_insert(0) += 1;
+    }
+
+    pub fn release(&mut self, object: Object) {
+        let references = self.references.get_mut(&object).unwrap();
+        *references -= 1;
+        if *references > 0 {
+            return;
+        }
+        self.references.remove(&object);
+        match object {
+            Object::ServerSession(session) => self.on_server_session_closed(session),
+            Object::ClientSession(session) => self.on_client_session_closed(session),
+            Object::ServerPort(port) => self.on_server_port_closed(port),
+            Object::ClientPort(port) => self.ports[port].is_closed = true,
+            Object::TransferMemory(memory) => self.on_transfer_memory_closed(memory),
+            Object::Process
+            | Object::SharedMemory(_)
+            | Object::Thread(_)
+            | Object::WritableEvent(_)
+            | Object::ReadableEvent(_) => {}
+        }
+    }
+
     fn add_thread(&mut self, priority: i32, state: State) -> u32 {
-        let handle = self.add_handle(Object::Thread);
+        let handle = self.new_handle();
+        self.handles.insert(handle, Object::Thread(handle));
+        self.acquire(Object::Thread(handle));
         let order = self.next_order();
         let thread = Thread {
             id: 0x80 + self.threads.len() as u64,
@@ -138,9 +215,15 @@ impl Kernel {
         handle
     }
 
-    fn object(&self, handle: Handle) -> Result<Object> {
+    pub fn object(&self, handle: Handle) -> Result<Object> {
+        self.object_of(self.running, handle)
+    }
+
+    /// Returns what a handle means to a thread.
+    pub fn object_of(&self, thread: u32, handle: Handle) -> Result<Object> {
         match handle {
-            Handle::CURRENT_THREAD => Ok(Object::Thread(self.running)),
+            Handle::CURRENT_THREAD => Ok(Object::Thread(thread)),
+            Handle::CURRENT_PROCESS => Ok(Object::Process),
             Handle(raw) => self.handles.get(&raw).copied().ok_or(svc::INVALID_HANDLE),
         }
     }
@@ -148,6 +231,17 @@ impl Kernel {
     fn thread(&mut self, handle: Handle) -> Result<&mut Thread> {
         match self.object(handle)? {
             Object::Thread(thread) => Ok(self.threads.get_mut(&thread).unwrap()),
+            _ => Err(svc::INVALID_HANDLE),
+        }
+    }
+
+    pub fn running(&self) -> u32 {
+        self.running
+    }
+
+    pub fn process_id(&self, handle: Handle) -> Result<u64> {
+        match self.object(handle)? {
+            Object::Process | Object::Thread(_) => Ok(super::PROCESS_ID),
             _ => Err(svc::INVALID_HANDLE),
         }
     }
@@ -162,8 +256,9 @@ impl Kernel {
     }
 
     pub fn close(&mut self, handle: Handle) -> Result {
-        let closed = self.handles.remove(&handle.0);
-        closed.map(|_| ()).ok_or(svc::INVALID_HANDLE)
+        let object = self.handles.remove(&handle.0);
+        self.release(object.ok_or(svc::INVALID_HANDLE)?);
+        Ok(())
     }
 
     pub fn create_thread(&mut self, entry: Entry, argument: usize, priority: i32) -> Result<u32> {
@@ -203,9 +298,7 @@ impl Kernel {
     pub fn end_current_thread(&mut self) {
         let running = self.running;
         self.threads.get_mut(&running).unwrap().state = State::Ended;
-        self.wake_waiters_of(
-            |object| matches!(object, Object::Thread(thread) if *thread == running),
-        );
+        self.notify(Object::Thread(running));
     }
 
     pub fn thread_id(&mut self, handle: Handle) -> Result<u64> {
@@ -241,16 +334,9 @@ impl Kernel {
         self.events.len() - 1
     }
 
-    pub fn add_event_handle(&mut self, event: usize, is_writable: bool) -> u32 {
-        self.add_handle(|_| match is_writable {
-            true => Object::WritableEvent(event),
-            false => Object::ReadableEvent(event),
-        })
-    }
-
-    fn signal(&mut self, event: usize) {
+    pub fn signal(&mut self, event: usize) {
         self.events[event].is_signaled = true;
-        self.wake_waiters_of(|object| matches!(object, Object::ReadableEvent(e) if *e == event));
+        self.notify(Object::ReadableEvent(event));
     }
 
     pub fn signal_event(&mut self, handle: Handle) -> Result {
@@ -275,7 +361,7 @@ impl Kernel {
                 self.events[event].is_signaled = false;
                 Ok(())
             }
-            Object::Thread(_) => Err(svc::INVALID_HANDLE),
+            _ => Err(svc::INVALID_HANDLE),
         }
     }
 
@@ -293,24 +379,35 @@ impl Kernel {
         match *object {
             Object::Thread(thread) => matches!(self.threads[&thread].state, State::Ended),
             Object::ReadableEvent(event) => self.events[event].is_signaled,
-            Object::WritableEvent(_) => false,
+            Object::ServerSession(session) => self.sessions[session].is_signaled(),
+            Object::ServerPort(port) => self.ports[port].has_pending_sessions(),
+            Object::ClientPort(port) => self.ports[port].has_room(),
+            Object::Process
+            | Object::WritableEvent(_)
+            | Object::ClientSession(_)
+            | Object::SharedMemory(_)
+            | Object::TransferMemory(_) => false,
         }
     }
 
-    /// Returns what to wait for, or the result if there is no need to wait.
-    pub fn begin_wait_for_objects(
-        &mut self,
-        handles: &[Handle],
-        timeout: i64,
-    ) -> Result<Wait, Result<usize>> {
+    /// Returns the objects to wait for, and keeps them open until `close_objects`.
+    pub fn open_waitable(&mut self, handles: &[Handle]) -> Result<Vec<Object>> {
         if handles.len() > crate::MAX_WAIT_OBJECTS {
-            return Err(Err(svc::OUT_OF_RANGE));
+            return Err(svc::OUT_OF_RANGE);
         }
         let objects = handles.iter().map(|&handle| match self.object(handle)? {
-            Object::WritableEvent(_) => Err(svc::INVALID_HANDLE),
-            object => Ok(object),
+            object if object.is_waitable() => Ok(object),
+            _ => Err(svc::INVALID_HANDLE),
         });
-        let objects: Vec<_> = objects.collect::<Result<_>>().map_err(Err)?;
+        let objects: Vec<_> = objects.collect::<Result<_>>()?;
+        for &object in &objects {
+            self.acquire(object);
+        }
+        Ok(objects)
+    }
+
+    /// Returns what to wait for, or the result if there is no need to wait.
+    pub fn begin_wait(&mut self, objects: &[Object], timeout: i64) -> Result<Wait, Result<usize>> {
         if let Some(index) = objects.iter().position(|object| self.is_signaled(object)) {
             return Err(Ok(index));
         }
@@ -321,7 +418,7 @@ impl Kernel {
         if core::mem::take(&mut self.threads.get_mut(&running).unwrap().is_cancelled) {
             return Err(Err(svc::CANCELLED));
         }
-        Ok(Wait::Objects(objects))
+        Ok(Wait::Objects(objects.to_vec()))
     }
 
     pub fn cancel_wait(&mut self, handle: Handle) -> Result {
@@ -355,7 +452,7 @@ impl Kernel {
         waiters.into_iter().map(|(.., handle)| handle).collect()
     }
 
-    fn wake(&mut self, thread: u32, outcome: Result<usize>) {
+    pub fn wake(&mut self, thread: u32, outcome: Result<usize>) {
         let order = self.next_order();
         let thread = self.threads.get_mut(&thread).unwrap();
         thread.state = State::Ready;
@@ -363,9 +460,13 @@ impl Kernel {
         thread.outcome = outcome;
     }
 
-    fn wake_waiters_of(&mut self, is_object: impl Fn(&Object) -> bool) {
+    /// Wakes the threads that wait for an object if it is signaled.
+    pub fn notify(&mut self, object: Object) {
+        if !self.is_signaled(&object) {
+            return;
+        }
         let index_in = |wait: &Wait| match wait {
-            Wait::Objects(objects) => objects.iter().position(&is_object),
+            Wait::Objects(objects) => objects.iter().position(|o| *o == object),
             _ => None,
         };
         for thread in self.waiters(|wait| index_in(wait).is_some()) {
@@ -627,6 +728,85 @@ impl Process {
         thread.order = order;
         self.switch(kernel);
         self.lock().threads[&running].outcome
+    }
+
+    /// Waits for any of the objects and returns its index.
+    pub fn wait_for(
+        &self,
+        mut kernel: MutexGuard<'_, Kernel>,
+        objects: &[Object],
+        timeout: i64,
+    ) -> Result<usize> {
+        match kernel.begin_wait(objects, timeout) {
+            Ok(wait) => self.block(kernel, wait, timeout),
+            Err(result) => result,
+        }
+    }
+
+    pub fn close_objects(&self, objects: &[Object]) {
+        let mut kernel = self.lock();
+        for &object in objects {
+            kernel.release(object);
+        }
+        drop(kernel);
+        self.preempt();
+    }
+
+    /// Sends a request and waits for the reply.
+    pub fn request(
+        &self,
+        mut kernel: MutexGuard<'_, Kernel>,
+        session: Handle,
+        message: Message,
+    ) -> Result {
+        let Object::ClientSession(session) = kernel.object(session)? else {
+            return Err(svc::INVALID_HANDLE);
+        };
+        kernel.send_request(session, message, None)?;
+        kernel.acquire(Object::ClientSession(session));
+        let result = self.block(kernel, Wait::Reply, -1);
+        self.close_objects(&[Object::ClientSession(session)]);
+        result.map(drop)
+    }
+
+    /// Replies if there is a target, then waits until an object is signaled and receives a request
+    /// if it is a session. The index is the one of that object, or -1.
+    pub fn reply_and_receive<'a>(
+        &'a self,
+        mut kernel: MutexGuard<'a, Kernel>,
+        message: Message,
+        objects: &[Object],
+        reply_target: Handle,
+        timeout: i64,
+    ) -> (Result, i32) {
+        if reply_target != Handle::INVALID {
+            let result = kernel.reply(reply_target, message);
+            drop(kernel);
+            self.preempt();
+            if result.is_err() {
+                return (result, -1);
+            }
+            kernel = self.lock();
+        }
+        let deadline = kernel.now.saturating_add(timeout);
+        loop {
+            let timeout = match timeout {
+                ..0 => timeout,
+                _ => (deadline - kernel.now).max(0),
+            };
+            let index = match self.wait_for(kernel, objects, timeout) {
+                Ok(index) => index,
+                Err(error) => return (Err(error), -1),
+            };
+            kernel = self.lock();
+            let result = match objects[index] {
+                Object::ServerSession(session) => kernel.receive_request(session, message),
+                _ => Ok(()),
+            };
+            if result != Err(svc::NOT_FOUND) {
+                return (result, index as i32);
+            }
+        }
     }
 
     /// Ends the current thread.

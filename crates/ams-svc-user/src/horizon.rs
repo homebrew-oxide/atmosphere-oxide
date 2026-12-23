@@ -388,6 +388,18 @@ pub fn system_tick() -> i64 {
     tick
 }
 
+/// Returns the address of memory for a descriptor of a message.
+#[inline]
+pub fn descriptor_address(memory: *const [u8]) -> u64 {
+    memory.cast::<u8>().expose_provenance() as u64
+}
+
+/// Returns a pointer to the memory at the address in a descriptor of a message.
+#[inline]
+pub fn descriptor_pointer(address: u64) -> *mut u8 {
+    core::ptr::with_exposed_provenance_mut(address as usize)
+}
+
 /// Connects to a named port. Names have at most 11 characters.
 #[doc(alias = "ConnectToNamedPort")]
 pub fn connect_to_named_port(name: &CStr) -> Result<OwnedHandle> {

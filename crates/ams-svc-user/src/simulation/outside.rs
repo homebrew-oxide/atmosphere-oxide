@@ -12,6 +12,7 @@ use ams_results::{Result, svc};
 use ams_svc::{Handle, InfoType, SignalType};
 
 pub const NO_KERNEL: &str = "this call needs a simulation";
+pub const NO_LIGHT_SESSIONS: &str = "light sessions are not simulated";
 
 pub fn unsupported() -> Result {
     panic!("{NO_KERNEL}")

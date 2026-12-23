@@ -337,7 +337,6 @@ pub struct ReceiveError {
 /// # Panics
 ///
 /// See [`wait_any`].
-#[cfg(target_os = "horizon")]
 #[doc(alias = "SdkReplyAndReceive")]
 pub unsafe fn reply_and_receive(
     holders: &mut [MultiWaitHolder<'_>],

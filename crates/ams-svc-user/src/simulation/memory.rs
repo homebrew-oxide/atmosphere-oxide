@@ -1,54 +1,75 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-//! The address space of the simulated process.
+//! The address space of the simulated process, and memory that it can map.
 
 use core::alloc::Layout;
+use core::ops::Range;
 use core::ptr::NonNull;
 use std::collections::BTreeMap;
+use std::fs::File;
 
 use ams_results::{Result, svc};
 use ams_svc::{
-    HEAP_SIZE_ALIGNMENT, InfoType, MemoryAttribute, MemoryInfo, MemoryPermission, MemoryState,
+    HEAP_SIZE_ALIGNMENT, Handle, InfoType, MemoryAttribute, MemoryInfo, MemoryPermission,
+    MemoryState,
 };
 
-const PAGE_SIZE: usize = 0x1000;
+use super::host::{self, AddressSpace};
+use super::kernel::{Kernel, Object};
+
+pub const PAGE_SIZE: usize = 0x1000;
+
+/// Zeroed memory of the host that is only used through pointers.
+pub struct Allocation {
+    memory: NonNull<u8>,
+    layout: Layout,
+}
+
+// SAFETY: It is only an address here.
+unsafe impl Send for Allocation {}
+
+impl Allocation {
+    pub fn new(size: usize, align: usize) -> Self {
+        assert_ne!(size, 0);
+        let layout = Layout::from_size_align(size, align).expect("a valid layout");
+        // SAFETY: The layout is not empty.
+        let memory = unsafe { std::alloc::alloc_zeroed(layout) };
+        let memory = NonNull::new(memory).expect("the host has no memory");
+        Self { memory, layout }
+    }
+
+    pub fn as_slice(&self) -> *const [u8] {
+        core::ptr::slice_from_raw_parts(self.memory.as_ptr(), self.layout.size())
+    }
+}
+
+impl Drop for Allocation {
+    fn drop(&mut self) {
+        // SAFETY: It is from the same allocator. What uses the memory in the simulation has to stop
+        // before the kernel drops it.
+        unsafe { std::alloc::dealloc(self.memory.as_ptr(), self.layout) };
+    }
+}
 
 /// Address space that the host reserves on first use and only backs with memory where it is used.
-struct Region {
-    memory: Option<NonNull<u8>>,
-}
+#[derive(Default)]
+struct Region(Option<Allocation>);
 
 impl Region {
     const SIZE: usize = 0x1000_0000;
-    const LAYOUT: Layout = match Layout::from_size_align(Self::SIZE, HEAP_SIZE_ALIGNMENT) {
-        Ok(layout) => layout,
-        Err(_) => unreachable!(),
-    };
 
-    fn start(&mut self) -> NonNull<u8> {
-        *self.memory.get_or_insert_with(|| {
-            // SAFETY: The layout is not empty.
-            let memory = unsafe { std::alloc::alloc_zeroed(Self::LAYOUT) };
-            NonNull::new(memory).expect("the host has no memory")
-        })
+    fn start(&mut self) -> *mut u8 {
+        let new = || Allocation::new(Self::SIZE, HEAP_SIZE_ALIGNMENT);
+        self.0.get_or_insert_with(new).memory.as_ptr()
     }
 
     fn address(&mut self) -> usize {
-        self.start().as_ptr().expose_provenance()
+        self.start().expose_provenance()
     }
 
     fn contains(&mut self, address: usize) -> bool {
-        self.memory.is_some() && (self.address()..self.address() + Self::SIZE).contains(&address)
-    }
-}
-
-impl Drop for Region {
-    fn drop(&mut self) {
-        if let Some(memory) = self.memory {
-            // SAFETY: It is from the same allocator, and the simulation is over.
-            unsafe { std::alloc::dealloc(memory.as_ptr(), Self::LAYOUT) };
-        }
+        self.0.is_some() && (self.address()..self.address() + Self::SIZE).contains(&address)
     }
 }
 
@@ -59,25 +80,14 @@ struct Page {
     attribute: MemoryAttribute,
 }
 
+#[derive(Default)]
 pub struct Memory {
     heap: Region,
     heap_size: usize,
     alias: Region,
+    /// Where shared and transfer memory is mapped.
+    mappings: Option<AddressSpace>,
     pages: BTreeMap<usize, Page>,
-}
-
-// SAFETY: The regions are only addresses here.
-unsafe impl Send for Memory {}
-
-impl Default for Memory {
-    fn default() -> Self {
-        Self {
-            heap: Region { memory: None },
-            heap_size: 0,
-            alias: Region { memory: None },
-            pages: BTreeMap::new(),
-        }
-    }
 }
 
 const NORMAL: Page = Page {
@@ -96,7 +106,7 @@ fn pages(address: usize, size: usize) -> impl Iterator<Item = usize> + Clone {
     (address..address + size).step_by(PAGE_SIZE)
 }
 
-fn check(address: usize, size: usize) -> Result {
+pub fn check(address: usize, size: usize) -> Result {
     if !address.is_multiple_of(PAGE_SIZE) {
         Err(svc::INVALID_ADDRESS)
     } else if size == 0 || !size.is_multiple_of(PAGE_SIZE) {
@@ -123,7 +133,7 @@ impl Memory {
             }
         }
         self.heap_size = size;
-        Ok(self.heap.start().as_ptr())
+        Ok(self.heap.start())
     }
 
     pub fn map_alias(&mut self, address: usize, size: usize) -> Result {
@@ -184,6 +194,50 @@ impl Memory {
         Ok(())
     }
 
+    fn mappings(&mut self) -> &mut AddressSpace {
+        self.mappings.get_or_insert_with(AddressSpace::reserve)
+    }
+
+    fn check_mapping(&mut self, address: usize, size: usize) -> Result {
+        check(address, size)?;
+        let start = self.mappings().address();
+        let region = start..start + AddressSpace::SIZE;
+        match region.contains(&address) && size <= region.end - address {
+            true => Ok(()),
+            false => Err(svc::INVALID_MEMORY_REGION),
+        }
+    }
+
+    fn map(&mut self, address: usize, size: usize, memory: &File, page: Page) -> Result {
+        // The host can have larger pages. Addresses that do not fit them count as used.
+        if !address.is_multiple_of(host::page_size())
+            || pages(address, size).any(|page| self.pages.contains_key(&page))
+        {
+            return Err(svc::INVALID_CURRENT_MEMORY);
+        }
+        let is_writable = page.permission.contains(MemoryPermission::WRITE);
+        self.mappings().map(address, size, memory, is_writable);
+        self.pages
+            .extend(pages(address, size).map(|address| (address, page)));
+        Ok(())
+    }
+
+    fn unmap(&mut self, address: usize, size: usize, state: MemoryState) -> Result {
+        let is_mapped = |page| {
+            self.pages
+                .get(&page)
+                .is_some_and(|page| page.state == state)
+        };
+        if !pages(address, size).all(is_mapped) {
+            return Err(svc::INVALID_CURRENT_MEMORY);
+        }
+        for page in pages(address, size) {
+            self.pages.remove(&page);
+        }
+        self.mappings().unmap(address, size);
+        Ok(())
+    }
+
     pub fn query(&mut self, address: usize) -> MemoryInfo {
         let start = address & !(PAGE_SIZE - 1);
         let page_at = |page: usize| self.pages.get(&page).copied().unwrap_or(FREE);
@@ -222,13 +276,231 @@ impl Memory {
             InfoType::HEAP_REGION_ADDRESS => self.heap.address() as u64,
             InfoType::ALIAS_REGION_ADDRESS => self.alias.address() as u64,
             InfoType::HEAP_REGION_SIZE | InfoType::ALIAS_REGION_SIZE => Region::SIZE as u64,
-            InfoType::ASLR_REGION_ADDRESS => 0x800_0000,
-            InfoType::ASLR_REGION_SIZE => 0x7F_F800_0000,
+            InfoType::ASLR_REGION_ADDRESS => self.mappings().address() as u64,
+            InfoType::ASLR_REGION_SIZE => AddressSpace::SIZE as u64,
             InfoType::STACK_REGION_ADDRESS => 0x10_0000_0000,
             InfoType::STACK_REGION_SIZE => 0x8000_0000,
             InfoType::TOTAL_MEMORY_SIZE => Region::SIZE as u64,
             InfoType::USED_MEMORY_SIZE => (self.pages.len() * PAGE_SIZE) as u64,
             _ => return None,
         })
+    }
+}
+
+pub struct SharedMemory {
+    memory: File,
+    size: usize,
+    owner: MemoryPermission,
+    remote: MemoryPermission,
+}
+
+pub struct TransferMemory {
+    memory: File,
+    address: usize,
+    size: usize,
+    permission: MemoryPermission,
+    /// Whether the owner cannot use the memory in other ways.
+    is_locked: bool,
+    is_mapped: bool,
+}
+
+/// Copies pages between two addresses.
+///
+/// # Safety
+///
+/// Both ranges must be valid, the second one for writes.
+unsafe fn copy(from: usize, to: usize, size: usize) {
+    let from = core::ptr::with_exposed_provenance::<u8>(from);
+    let to = core::ptr::with_exposed_provenance_mut(to);
+    // SAFETY: The caller upholds the contract.
+    unsafe { core::ptr::copy(from, to, size) };
+}
+
+impl TransferMemory {
+    fn range(&self) -> Range<usize> {
+        self.address..self.address + self.size
+    }
+
+    fn state(&self) -> MemoryState {
+        match self.permission {
+            MemoryPermission::NONE => MemoryState::TRANSFERED,
+            _ => MemoryState::SHARED_TRANSFERED,
+        }
+    }
+}
+
+impl Kernel {
+    pub fn create_shared_memory(
+        &mut self,
+        size: usize,
+        owner: MemoryPermission,
+        remote: MemoryPermission,
+    ) -> Result<u32> {
+        check(0, size)?;
+        if !matches!(owner, MemoryPermission::READ | MemoryPermission::READ_WRITE)
+            || !matches!(
+                remote,
+                MemoryPermission::READ | MemoryPermission::READ_WRITE | MemoryPermission::DONT_CARE
+            )
+        {
+            return Err(svc::INVALID_NEW_MEMORY_PERMISSION);
+        }
+        self.shared_memory.push(SharedMemory {
+            memory: host::create_memory(size),
+            size,
+            owner,
+            remote,
+        });
+        Ok(self.add_handle(Object::SharedMemory(self.shared_memory.len() - 1)))
+    }
+
+    pub fn map_shared_memory(
+        &mut self,
+        handle: Handle,
+        address: usize,
+        size: usize,
+        permission: MemoryPermission,
+    ) -> Result {
+        check(address, size)?;
+        if !matches!(
+            permission,
+            MemoryPermission::READ | MemoryPermission::READ_WRITE
+        ) {
+            return Err(svc::INVALID_NEW_MEMORY_PERMISSION);
+        }
+        let Object::SharedMemory(index) = self.object(handle)? else {
+            return Err(svc::INVALID_HANDLE);
+        };
+        self.memory.check_mapping(address, size)?;
+        let shared = &self.shared_memory[index];
+        if size != shared.size {
+            return Err(svc::INVALID_SIZE);
+        }
+        // There is only one process, which can be on either side.
+        if permission != shared.owner
+            && permission != shared.remote
+            && shared.remote != MemoryPermission::DONT_CARE
+        {
+            return Err(svc::INVALID_NEW_MEMORY_PERMISSION);
+        }
+        let page = Page {
+            state: MemoryState::SHARED,
+            permission,
+            attribute: MemoryAttribute::empty(),
+        };
+        self.memory.map(address, size, &shared.memory, page)
+    }
+
+    pub fn unmap_shared_memory(&mut self, handle: Handle, address: usize, size: usize) -> Result {
+        check(address, size)?;
+        let Object::SharedMemory(index) = self.object(handle)? else {
+            return Err(svc::INVALID_HANDLE);
+        };
+        self.memory.check_mapping(address, size)?;
+        if size != self.shared_memory[index].size {
+            return Err(svc::INVALID_SIZE);
+        }
+        self.memory.unmap(address, size, MemoryState::SHARED)
+    }
+
+    pub fn create_transfer_memory(
+        &mut self,
+        address: usize,
+        size: usize,
+        permission: MemoryPermission,
+    ) -> Result<u32> {
+        check(address, size)?;
+        if !matches!(
+            permission,
+            MemoryPermission::NONE | MemoryPermission::READ | MemoryPermission::READ_WRITE
+        ) {
+            return Err(svc::INVALID_NEW_MEMORY_PERMISSION);
+        }
+        let is_used = |other: &TransferMemory| {
+            let other = (other.is_locked).then(|| other.range());
+            other.is_some_and(|other| address < other.end && other.start < address + size)
+        };
+        if self.transfer_memory.iter().any(is_used) {
+            return Err(svc::INVALID_CURRENT_MEMORY);
+        }
+        self.memory.set_permission(address, size, permission)?;
+        self.transfer_memory.push(TransferMemory {
+            memory: host::create_memory(size),
+            address,
+            size,
+            permission,
+            is_locked: true,
+            is_mapped: false,
+        });
+        Ok(self.add_handle(Object::TransferMemory(self.transfer_memory.len() - 1)))
+    }
+
+    /// Checks a mapping of transfer memory and returns its index.
+    fn transfer_memory(&mut self, handle: Handle, address: usize, size: usize) -> Result<usize> {
+        let Object::TransferMemory(index) = self.object(handle)? else {
+            return Err(svc::INVALID_HANDLE);
+        };
+        self.memory.check_mapping(address, size)?;
+        match self.transfer_memory[index].size == size {
+            true => Ok(index),
+            false => Err(svc::INVALID_SIZE),
+        }
+    }
+
+    pub fn map_transfer_memory(
+        &mut self,
+        handle: Handle,
+        address: usize,
+        size: usize,
+        permission: MemoryPermission,
+    ) -> Result {
+        check(address, size)?;
+        let index = self.transfer_memory(handle, address, size)?;
+        let transfer = &mut self.transfer_memory[index];
+        if permission != transfer.permission || transfer.is_mapped {
+            return Err(svc::INVALID_STATE);
+        }
+        let page = Page {
+            state: transfer.state(),
+            permission: MemoryPermission::READ_WRITE,
+            attribute: MemoryAttribute::empty(),
+        };
+        self.memory.map(address, size, &transfer.memory, page)?;
+        transfer.is_mapped = true;
+        // SAFETY: The owner lent the memory to the kernel, and the mapping is new.
+        unsafe { copy(transfer.address, address, size) };
+        Ok(())
+    }
+
+    pub fn unmap_transfer_memory(&mut self, handle: Handle, address: usize, size: usize) -> Result {
+        check(address, size)?;
+        let index = self.transfer_memory(handle, address, size)?;
+        let transfer = &mut self.transfer_memory[index];
+        let pages = pages(address, size);
+        let is_mapped = |page| {
+            self.memory
+                .pages
+                .get(&page)
+                .is_some_and(|page| page.state == transfer.state())
+        };
+        if !pages.clone().all(is_mapped) {
+            return Err(svc::INVALID_CURRENT_MEMORY);
+        }
+        // SAFETY: The owner lent the memory to the kernel, and the mapping still exists.
+        unsafe { copy(address, transfer.address, size) };
+        transfer.is_mapped = false;
+        self.memory.unmap(address, size, transfer.state())
+    }
+
+    pub fn on_transfer_memory_closed(&mut self, index: usize) {
+        let transfer = &mut self.transfer_memory[index];
+        // The owner never gets it back while it is mapped.
+        if !transfer.is_mapped {
+            transfer.is_locked = false;
+            let (address, size) = (transfer.address, transfer.size);
+            let _ = self
+                .memory
+                .set_permission(address, size, MemoryPermission::READ_WRITE);
+        }
     }
 }

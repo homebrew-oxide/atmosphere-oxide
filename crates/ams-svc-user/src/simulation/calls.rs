@@ -3,6 +3,7 @@
 
 //! The calls with the signatures that they have on Horizon.
 
+use core::ffi::CStr;
 use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use std::string::String;
 
@@ -12,7 +13,9 @@ use ams_svc::{
     MemoryPermission, PageInfo, SignalType, ThreadActivity, YieldType,
 };
 
-use super::kernel::{Entry, Wait, key};
+pub use super::address::{descriptor_address, descriptor_pointer};
+use super::kernel::{Entry, Object, Wait, key};
+use super::message::Message;
 use super::{current_process, outside};
 use crate::OwnedHandle;
 
@@ -141,8 +144,8 @@ pub fn create_event() -> Result<(OwnedHandle, OwnedHandle)> {
     let process = current_process().expect(outside::NO_KERNEL);
     let mut kernel = process.lock();
     let event = kernel.create_event(None);
-    let writable = kernel.add_event_handle(event, true);
-    let readable = kernel.add_event_handle(event, false);
+    let writable = kernel.add_handle(Object::WritableEvent(event));
+    let readable = kernel.add_handle(Object::ReadableEvent(event));
     Ok((owned(writable), owned(readable)))
 }
 
@@ -152,7 +155,7 @@ pub fn create_interrupt_event(interrupt: i32, _kind: InterruptType) -> Result<Ow
     let process = current_process().expect(outside::NO_KERNEL);
     let mut kernel = process.lock();
     let event = kernel.create_event(Some(interrupt));
-    let readable = kernel.add_event_handle(event, false);
+    let readable = kernel.add_handle(Object::ReadableEvent(event));
     Ok(owned(readable))
 }
 
@@ -191,10 +194,10 @@ pub fn wait_synchronization(handles: &[Handle], timeout: i64) -> Result<usize> {
     let Some(mut kernel) = process.enter_kernel() else {
         return Ok(0);
     };
-    match kernel.begin_wait_for_objects(handles, timeout) {
-        Ok(wait) => process.block(kernel, wait, timeout),
-        Err(result) => result,
-    }
+    let objects = kernel.open_waitable(handles)?;
+    let result = process.wait_for(kernel, &objects, timeout);
+    process.close_objects(&objects);
+    result
 }
 
 /// Waits for one object.
@@ -207,6 +210,213 @@ pub fn wait_synchronization_single(handle: Handle, timeout: i64) -> Result {
 #[doc(alias = "CancelSynchronization")]
 pub fn cancel_synchronization(thread: Handle) -> Result {
     call!(kernel => kernel.cancel_wait(thread), outside outside::unsupported(), ending Ok(()))
+}
+
+/// Returns the ID of the process.
+#[doc(alias = "GetProcessId")]
+pub fn process_id(handle: Handle) -> Result<u64> {
+    let process = current_process().expect(outside::NO_KERNEL);
+    process.lock().process_id(handle)
+}
+
+/// Creates a session and returns its server and client ends.
+///
+/// # Panics
+///
+/// Panics for a light session, which is not simulated.
+#[doc(alias = "CreateSession")]
+pub fn create_session(is_light: bool, _name: u64) -> Result<(OwnedHandle, OwnedHandle)> {
+    assert!(!is_light, "{}", outside::NO_LIGHT_SESSIONS);
+    let process = current_process().expect(outside::NO_KERNEL);
+    let (server, client) = process.lock().create_session();
+    Ok((owned(server), owned(client)))
+}
+
+/// Creates a port and returns its server and client ends.
+///
+/// # Panics
+///
+/// Panics for a port of light sessions, which are not simulated.
+#[doc(alias = "CreatePort")]
+pub fn create_port(
+    max_sessions: i32,
+    is_light: bool,
+    _name: Option<&CStr>,
+) -> Result<(OwnedHandle, OwnedHandle)> {
+    assert!(!is_light, "{}", outside::NO_LIGHT_SESSIONS);
+    let process = current_process().expect(outside::NO_KERNEL);
+    let (server, client) = process.lock().create_port(max_sessions)?;
+    Ok((owned(server), owned(client)))
+}
+
+/// Returns the name of a port if it is not too long.
+fn port_name(name: &CStr) -> Result<&[u8]> {
+    const MAX_LENGTH: usize = 11;
+    let name = name.to_bytes();
+    match name.len() {
+        ..=MAX_LENGTH => Ok(name),
+        _ => Err(svc::OUT_OF_RANGE),
+    }
+}
+
+/// Creates a named port. A session limit of zero removes it and returns no handle.
+#[doc(alias = "ManageNamedPort")]
+pub fn manage_named_port(name: &CStr, max_sessions: i32) -> Result<Option<OwnedHandle>> {
+    let process = current_process().expect(outside::NO_KERNEL);
+    let mut kernel = process.lock();
+    let name = port_name(name)?;
+    if max_sessions == 0 {
+        return kernel.remove_port_name(name).map(|()| None);
+    }
+    let server = kernel.create_named_port(name, max_sessions)?;
+    Ok(Some(owned(server)))
+}
+
+/// Connects to a named port. Names have at most 11 characters.
+#[doc(alias = "ConnectToNamedPort")]
+pub fn connect_to_named_port(name: &CStr) -> Result<OwnedHandle> {
+    let process = current_process().expect(outside::NO_KERNEL);
+    let mut kernel = process.lock();
+    let port = kernel.port_names.get(port_name(name)?).copied();
+    let session = kernel.connect(port.ok_or(svc::NOT_FOUND)?)?;
+    drop(kernel);
+    process.preempt();
+    Ok(owned(session))
+}
+
+/// Connects to a port.
+#[doc(alias = "ConnectToPort")]
+pub fn connect_to_port(port: Handle) -> Result<OwnedHandle> {
+    let process = current_process().expect(outside::NO_KERNEL);
+    let mut kernel = process.lock();
+    let Object::ClientPort(port) = kernel.object(port)? else {
+        return Err(svc::INVALID_HANDLE);
+    };
+    let session = kernel.connect(port)?;
+    drop(kernel);
+    process.preempt();
+    Ok(owned(session))
+}
+
+/// Accepts a session on a port.
+#[doc(alias = "AcceptSession")]
+pub fn accept_session(port: Handle) -> Result<OwnedHandle> {
+    let process = current_process().expect(outside::NO_KERNEL);
+    let session = process.lock().accept_session(port)?;
+    Ok(owned(session))
+}
+
+fn send_request(session: Handle, message: Message) -> Result {
+    let process = current_process().expect(outside::NO_KERNEL);
+    match process.enter_kernel() {
+        Some(kernel) => process.request(kernel, session, message),
+        // The server never runs again.
+        None => Err(svc::SESSION_CLOSED),
+    }
+}
+
+/// Sends the message in thread-local storage and waits for the response.
+///
+/// # Safety
+///
+/// The message must be valid, and the memory that its descriptors name must stay valid for the
+/// access that they grant.
+#[doc(alias = "SendSyncRequest")]
+pub unsafe fn send_sync_request(session: Handle) -> Result {
+    send_request(session, Message::of_current_thread())
+}
+
+/// Sends the message in a page-aligned buffer and waits for the response.
+///
+/// # Safety
+///
+/// The message must be valid, and the memory that its descriptors name must stay valid for the
+/// access that they grant.
+#[doc(alias = "SendSyncRequestWithUserBuffer")]
+pub unsafe fn send_sync_request_with_user_buffer(buffer: &mut [u8], session: Handle) -> Result {
+    // SAFETY: The buffer is borrowed until the request is done.
+    let message = unsafe { Message::from_user_memory(buffer.as_mut_ptr(), buffer.len()) }?;
+    send_request(session, message)
+}
+
+/// Sends the message in a page-aligned buffer and returns an event for the response.
+///
+/// # Safety
+///
+/// The message must be valid, and the memory that its descriptors name must stay valid for the
+/// access that they grant. The buffer must stay valid and unused
+/// until the event is signalled.
+#[doc(alias = "SendAsyncRequestWithUserBuffer")]
+pub unsafe fn send_async_request_with_user_buffer(
+    buffer: *mut u8,
+    size: usize,
+    session: Handle,
+) -> Result<OwnedHandle> {
+    // SAFETY: The caller keeps the buffer until the request is done.
+    let message = unsafe { Message::from_user_memory(buffer, size) }?;
+    let process = current_process().expect(outside::NO_KERNEL);
+    let event = process.lock().send_async_request(session, message)?;
+    process.preempt();
+    Ok(owned(event))
+}
+
+fn reply_and_receive_message(
+    message: Message,
+    handles: &[Handle],
+    reply_target: Handle,
+    timeout: i64,
+) -> (Result, i32) {
+    let process = current_process().expect(outside::NO_KERNEL);
+    let Some(mut kernel) = process.enter_kernel() else {
+        // The clients never run again.
+        return (Err(svc::SESSION_CLOSED), -1);
+    };
+    let objects = match kernel.open_waitable(handles) {
+        Ok(objects) => objects,
+        Err(error) => return (Err(error), -1),
+    };
+    let result = process.reply_and_receive(kernel, message, &objects, reply_target, timeout);
+    process.close_objects(&objects);
+    result
+}
+
+/// Replies with the message in thread-local storage, then waits for a request on any handle and
+/// returns its index.
+///
+/// The index is valid even for some errors, such as a closed session. It is -1 for the others.
+///
+/// # Safety
+///
+/// The message must be valid, and the memory that its descriptors name must stay valid for the
+/// access that they grant. Received descriptors are only valid until the reply.
+#[doc(alias = "ReplyAndReceive")]
+pub unsafe fn reply_and_receive(
+    handles: &[Handle],
+    reply_target: Handle,
+    timeout: i64,
+) -> (Result, i32) {
+    let message = Message::of_current_thread();
+    reply_and_receive_message(message, handles, reply_target, timeout)
+}
+
+/// Like [`reply_and_receive`], with the message in a page-aligned buffer.
+///
+/// # Safety
+///
+/// The message must be valid, and the memory that its descriptors name must stay valid for the
+/// access that they grant. Received descriptors are only valid until the reply.
+#[doc(alias = "ReplyAndReceiveWithUserBuffer")]
+pub unsafe fn reply_and_receive_with_user_buffer(
+    buffer: &mut [u8],
+    handles: &[Handle],
+    reply_target: Handle,
+    timeout: i64,
+) -> (Result, i32) {
+    // SAFETY: The buffer is borrowed for the call, which does not use it afterwards.
+    match unsafe { Message::from_user_memory(buffer.as_mut_ptr(), buffer.len()) } {
+        Ok(message) => reply_and_receive_message(message, handles, reply_target, timeout),
+        Err(error) => (Err(error), -1),
+    }
 }
 
 /// Waits until the owner of a lock hands it over.
@@ -461,4 +671,102 @@ pub unsafe fn map_physical_memory(address: *mut u8, size: usize) -> Result {
 pub unsafe fn unmap_physical_memory(address: *mut u8, size: usize) -> Result {
     let process = current_process().expect(outside::NO_KERNEL);
     process.lock().memory.unmap_alias(address.addr(), size)
+}
+
+/// Creates shared memory.
+#[doc(alias = "CreateSharedMemory")]
+pub fn create_shared_memory(
+    size: usize,
+    local: MemoryPermission,
+    remote: MemoryPermission,
+) -> Result<OwnedHandle> {
+    let process = current_process().expect(outside::NO_KERNEL);
+    let memory = process.lock().create_shared_memory(size, local, remote)?;
+    Ok(owned(memory))
+}
+
+/// Maps shared memory. The permission can be the one of either side.
+///
+/// The address must be in the ASLR region. An address that does not fit the pages of the host,
+/// which can be larger, counts as used.
+///
+/// # Safety
+///
+/// The destination must be unused address space.
+#[doc(alias = "MapSharedMemory")]
+pub unsafe fn map_shared_memory(
+    memory: Handle,
+    address: *mut u8,
+    size: usize,
+    permission: MemoryPermission,
+) -> Result {
+    let process = current_process().expect(outside::NO_KERNEL);
+    process
+        .lock()
+        .map_shared_memory(memory, address.addr(), size, permission)
+}
+
+/// Unmaps shared memory.
+///
+/// # Safety
+///
+/// Nothing may access the mapping any more.
+#[doc(alias = "UnmapSharedMemory")]
+pub unsafe fn unmap_shared_memory(memory: Handle, address: *mut u8, size: usize) -> Result {
+    let process = current_process().expect(outside::NO_KERNEL);
+    process
+        .lock()
+        .unmap_shared_memory(memory, address.addr(), size)
+}
+
+/// Creates transfer memory from a page-aligned range. The process keeps only `permission` until the
+/// handle closes.
+///
+/// # Safety
+///
+/// The caller must own the range, must not use it beyond `permission` while the handle is open, and
+/// must expect other processes to change it.
+#[doc(alias = "CreateTransferMemory")]
+pub unsafe fn create_transfer_memory(
+    address: *mut u8,
+    size: usize,
+    permission: MemoryPermission,
+) -> Result<OwnedHandle> {
+    let process = current_process().expect(outside::NO_KERNEL);
+    let address = address.expose_provenance();
+    let memory = process
+        .lock()
+        .create_transfer_memory(address, size, permission)?;
+    Ok(owned(memory))
+}
+
+/// Maps transfer memory, under the same conditions as [`map_shared_memory`].
+///
+/// # Safety
+///
+/// The destination must be unused address space.
+#[doc(alias = "MapTransferMemory")]
+pub unsafe fn map_transfer_memory(
+    memory: Handle,
+    address: *mut u8,
+    size: usize,
+    permission: MemoryPermission,
+) -> Result {
+    let process = current_process().expect(outside::NO_KERNEL);
+    process
+        .lock()
+        .map_transfer_memory(memory, address.addr(), size, permission)
+}
+
+/// Unmaps transfer memory.
+///
+/// # Safety
+///
+/// Nothing may access the mapping any more.
+#[doc(alias = "UnmapTransferMemory")]
+pub unsafe fn unmap_transfer_memory(memory: Handle, address: *mut u8, size: usize) -> Result {
+    let process = current_process().expect(outside::NO_KERNEL);
+    process
+        .lock()
+        .unmap_transfer_memory(memory, address.addr(), size)
 }

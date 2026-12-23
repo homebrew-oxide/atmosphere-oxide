@@ -47,10 +47,9 @@ mod waiters;
 pub use abort::{abort_result, abort_with, expect_success};
 pub use event::{ClearMode, Event, InterruptEvent, KernelEvent, SystemEvent, TimerEvent};
 pub use firmware::{set_target_firmware, target_firmware};
-#[cfg(target_os = "horizon")]
-pub use multi_wait::reply_and_receive;
 pub use multi_wait::{
-    MultiWait, MultiWaitHolder, ReceiveError, try_wait_any, wait_any, wait_any_timeout,
+    MultiWait, MultiWaitHolder, ReceiveError, reply_and_receive, try_wait_any, wait_any,
+    wait_any_timeout,
 };
 pub use queue::{LightMessageQueue, MessageQueue};
 pub use random::{fill_random, random_below, random_u64};

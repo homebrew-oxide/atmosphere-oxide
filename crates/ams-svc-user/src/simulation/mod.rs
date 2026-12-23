@@ -21,13 +21,24 @@
 //! Outside of a simulation the calls work as well, for tests that only need a
 //! lock now and then. Time is real there, and waiting means polling.
 //!
-//! What it leaves out: priority inheritance, more than one core, and the
-//! limits on the number of objects.
+//! Both ends of a session are in the same process, so a test runs a server and
+//! its clients on different threads. The server gets a copy of the buffers in a
+//! request, at new addresses, and the copy goes back to the client with the
+//! reply. The memory of transfer memory is copied too, when it is mapped and
+//! unmapped. Shared memory is really shared.
+//!
+//! What it leaves out: priority inheritance, more than one core or process,
+//! light sessions, checks of the memory that messages refer to, and the limits
+//! on the number of objects.
 
+mod address;
 pub(crate) mod calls;
+mod host;
 mod kernel;
 mod memory;
+mod message;
 mod outside;
+mod session;
 
 use core::cell::{OnceCell, RefCell};
 use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -43,6 +54,9 @@ use crate::THREAD_HANDLE_WORD;
 
 /// The priority of the main thread, as the kernel counts it.
 pub const MAIN_THREAD_PRIORITY: i32 = 44;
+
+/// The ID of the process.
+pub const PROCESS_ID: u64 = 0x51;
 
 struct Process {
     kernel: Mutex<Kernel>,
