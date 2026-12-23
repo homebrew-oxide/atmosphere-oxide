@@ -21,6 +21,7 @@ ams-exo-soc = { path = "crates/ams-exo-soc" }
 ams-fat = { path = "crates/ams-fat" }
 ams-kern-arch = { path = "crates/ams-kern-arch" }
 ams-kern-core = { path = "crates/ams-kern-core" }
+ams-lmem = { path = "crates/ams-lmem" }
 ams-os = { path = "crates/ams-os" }
 ams-reg = { path = "crates/ams-reg" }
 ams-results = { path = "crates/ams-results" }

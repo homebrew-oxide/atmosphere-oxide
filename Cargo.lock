@@ -120,6 +120,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-lmem"
+version = "0.1.0"
+dependencies = [
+ "ams-util",
+]
+
+[[package]]
 name = "ams-os"
 version = "0.1.0"
 dependencies = [

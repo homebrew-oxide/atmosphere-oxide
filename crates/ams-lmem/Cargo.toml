@@ -1,0 +1,13 @@
+[package]
+name = "ams-lmem"
+description = "Small heaps on memory of the caller"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+ams-util.workspace = true
+
+[lints]
+workspace = true
