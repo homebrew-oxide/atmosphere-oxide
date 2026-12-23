@@ -269,7 +269,8 @@ impl Scheduler {
     /// Makes the current thread sleep.
     #[doc(alias = "Sleep")]
     pub fn sleep(&mut self, timeout: Timeout) -> Waiting {
-        if self.check_not_terminating(self.current()).is_err() {
+        let is_ending = self.check_not_terminating(self.current()).is_err();
+        if is_ending || timeout == Timeout::Poll {
             return Waiting::Done;
         }
         self.begin_wait(Wait::Sleep, timeout)

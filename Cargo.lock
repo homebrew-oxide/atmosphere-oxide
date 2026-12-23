@@ -187,11 +187,13 @@ dependencies = [
 name = "ams-kern-base"
 version = "0.1.0"
 dependencies = [
+ "ams-common",
  "ams-kern-arch",
  "ams-kern-core",
  "ams-reg",
  "ams-results",
  "ams-svc",
+ "bitflags",
 ]
 
 [[package]]

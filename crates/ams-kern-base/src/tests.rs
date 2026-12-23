@@ -355,7 +355,7 @@ fn reservations_wait_for_announced_resources() {
     let log = Log::default();
     let limit = limit();
     limit.set_limit(Resource::Threads, 4).unwrap();
-    let mut held = Reservation::new(&limit, Resource::Threads, 3).unwrap();
+    let held = Reservation::new(&limit, Resource::Threads, 3).unwrap();
     assert!(Reservation::new(&limit, Resource::Threads, 2).is_none());
     held.announce_release();
 
@@ -380,7 +380,7 @@ fn reservations_wait_for_announced_resources() {
     assert!([&waits, &full, &dropper].iter().all(|t| t.has_ended()));
     assert_eq!(limit.accounts().current(Resource::Threads), 0);
 
-    let mut never = Reservation::new(&limit, Resource::Threads, 4).unwrap();
+    let never = Reservation::new(&limit, Resource::Threads, 4).unwrap();
     never.announce_release();
     let late = spawn("late", 1);
     simulation.run();

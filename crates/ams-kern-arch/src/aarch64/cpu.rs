@@ -11,6 +11,7 @@ use ams_kern_core::cpu::{CoreId, NUM_CORES};
 
 use super::context::ThreadContext;
 use super::registers::{read_register, write_register};
+use crate::exception::ExceptionRegisters;
 
 pub const DATA_CACHE_LINE_SIZE: usize = 0x40;
 pub const INSTRUCTION_CACHE_LINE_SIZE: usize = 0x40;
@@ -175,6 +176,16 @@ pub fn invalidate_tlb_of_address_space(asid: u16) {
             in(reg) u64::from(asid) << 48,
             options(nostack, preserves_flags),
         );
+    }
+}
+
+/// Returns the values for the last exception. They change with the next one.
+pub fn exception_registers() -> ExceptionRegisters {
+    ExceptionRegisters {
+        esr: read_register!(esr_el1),
+        far: read_register!(far_el1),
+        afsr0: read_register!(afsr0_el1),
+        afsr1: read_register!(afsr1_el1),
     }
 }
 

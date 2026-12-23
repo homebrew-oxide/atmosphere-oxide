@@ -24,7 +24,10 @@ use crate::process::{self, ProcessControl};
 use crate::thread::{self, NUM_BOOT_THREADS, Start, ThreadControl};
 use crate::{interrupt, sched};
 
-/// The number of threads that can exist at once.
+/// The number of threads that [`Simulation::spawn`] can start at once.
+const NUM_SPAWNED: usize = 64;
+/// The number of threads for objects of other crates. They come first in the
+/// table.
 pub const NUM_THREADS: usize = 64;
 pub const NUM_PROCESSES: usize = 8;
 
@@ -32,6 +35,7 @@ static TURN: Mutex<()> = Mutex::new(());
 static START: Once = Once::new();
 /// The indices of the threads that do not exist.
 static FREE: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+static PENDING: Mutex<Option<InterruptId>> = Mutex::new(None);
 
 /// The kernel, for one test at a time. Its state stays for the next test, so a
 /// test has to end its threads.
@@ -45,8 +49,9 @@ fn leak<T>(count: usize, make: impl FnMut() -> T) -> &'static mut [T] {
 }
 
 fn start() {
-    let count = NUM_BOOT_THREADS + NUM_THREADS;
-    thread::set_table(leak(NUM_THREADS, ThreadControl::new));
+    let first = NUM_BOOT_THREADS + NUM_THREADS;
+    let count = first + NUM_SPAWNED;
+    thread::set_table(leak(NUM_THREADS + NUM_SPAWNED, ThreadControl::new));
     process::set_table(leak(NUM_PROCESSES, ProcessControl::new));
     // SAFETY: This is the first call for this core. The host has no use for the
     // stack.
@@ -59,7 +64,7 @@ fn start() {
         objects: leak(1024, || Slot::VACANT),
     };
     sched::initialize(storage, 1);
-    FREE.lock().unwrap().extend((NUM_BOOT_THREADS..count).rev());
+    FREE.lock().unwrap().extend((first..count).rev());
     // The main thread would keep the core busy.
     sched::lock().exit_current_thread();
 }
@@ -113,6 +118,15 @@ impl Simulation {
     pub fn spawn(&self, priority: i32, run: impl FnOnce() + Send + 'static) -> Thread {
         spawn(priority, None, run)
     }
+}
+
+/// Sets the interrupt that [`interrupt::handle_next`] finds.
+pub fn set_pending_interrupt(id: InterruptId) {
+    *PENDING.lock().unwrap() = Some(id);
+}
+
+pub(crate) fn take_pending_interrupt() -> Option<InterruptId> {
+    PENDING.lock().unwrap().take()
 }
 
 /// Starts a thread, which can belong to a process.

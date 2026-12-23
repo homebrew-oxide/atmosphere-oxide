@@ -135,7 +135,7 @@ impl ThreadContext {
         start: extern "C-unwind" fn(),
         user: &ExceptionContext,
     ) {
-        let frame = Self::frame(stack);
+        let frame = self.frame(stack);
         // SAFETY: The end of the stack has space for this, and nobody else uses
         // the stack.
         unsafe { frame.write(user.clone()) };
@@ -150,10 +150,10 @@ impl ThreadContext {
         }
     }
 
-    /// Returns where the registers of the process are on a kernel stack, while
-    /// the thread is in the kernel.
+    /// Returns where the registers of the process are, while the thread is in the
+    /// kernel. That is at the end of its kernel stack.
     #[doc(alias = "GetExceptionContext")]
-    pub fn frame(stack: VirtualAddress) -> *mut ExceptionContext {
+    pub fn frame(&self, stack: VirtualAddress) -> *mut ExceptionContext {
         let end = stack.align_down(16).get() as usize;
         core::ptr::with_exposed_provenance_mut(end - size_of::<ExceptionContext>())
     }

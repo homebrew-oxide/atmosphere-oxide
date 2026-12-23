@@ -65,6 +65,8 @@ pub mod process;
 pub mod resource_limit;
 #[allow(unsafe_code)]
 pub mod sched;
+#[allow(unsafe_code)]
+pub mod secure_monitor;
 #[cfg(not(any(target_os = "none", target_os = "horizon")))]
 #[allow(unsafe_code)]
 pub mod simulation;

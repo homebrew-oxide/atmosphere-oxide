@@ -199,6 +199,10 @@ pub fn clear(id: InterruptId) {
 /// Interrupts must be disabled.
 #[doc(alias = "OnHandleInterrupt")]
 pub fn handle_next() -> bool {
+    #[cfg(not(any(target_os = "none", target_os = "horizon")))]
+    if let Some(id) = crate::simulation::take_pending_interrupt() {
+        return handle(id);
+    }
     let controller = controller().expect("an interrupt needs a controller");
     let Some(interrupt) = controller.acknowledge() else {
         return false;

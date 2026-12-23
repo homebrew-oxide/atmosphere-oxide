@@ -4,12 +4,13 @@
 //! Threads of the kernel as threads of the host, of which one runs at a time.
 
 use std::any::Any;
+use std::cell::UnsafeCell;
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::ptr;
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU8};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use ams_kern_core::address::VirtualAddress;
 
@@ -32,7 +33,13 @@ pub struct ThreadContext {
     changed: Condvar,
     is_locked: AtomicBool,
     flags: AtomicU8,
+    user: UnsafeCell<ExceptionContext>,
+    fpu: UnsafeCell<FpuRegisters>,
 }
+
+// SAFETY: The cells are only accessed through pointers, and by a function whose
+// callers promise that the thread does not run.
+unsafe impl Sync for ThreadContext {}
 
 enum Turn {
     /// The thread starts when it runs for the first time.
@@ -64,6 +71,12 @@ impl ThreadContext {
             changed: Condvar::new(),
             is_locked: AtomicBool::new(false),
             flags: AtomicU8::new(0),
+            user: UnsafeCell::new(ExceptionContext::EMPTY),
+            fpu: UnsafeCell::new(FpuRegisters {
+                v: [0; 32],
+                fpcr: 0,
+                fpsr: 0,
+            }),
         }
     }
 
@@ -97,8 +110,8 @@ impl ThreadContext {
         self.flags.store(0, SeqCst);
     }
 
-    /// Prepares a thread of a process. There is no user mode here, so running it
-    /// is an error.
+    /// Prepares a thread that calls `enter()` and then the function of
+    /// [`set_user_mode`].
     ///
     /// # Safety
     ///
@@ -106,15 +119,27 @@ impl ThreadContext {
     pub unsafe fn initialize_user(
         &self,
         _stack: VirtualAddress,
-        _start: extern "C-unwind" fn(),
+        enter: extern "C-unwind" fn(),
         user: &ExceptionContext,
     ) {
-        extern "C-unwind" fn start(_: usize, _: usize) -> ! {
-            panic!("the host cannot run a process");
+        extern "C-unwind" fn start(enter: usize, _: usize) -> ! {
+            // SAFETY: The number is the address of `enter` below.
+            let enter = unsafe {
+                std::mem::transmute::<*const (), extern "C-unwind" fn()>(
+                    ptr::with_exposed_provenance(enter),
+                )
+            };
+            enter();
+            let run = USER_MODE.get().expect("the host has no user mode");
+            // SAFETY: Interrupts are only disabled for the start.
+            unsafe { cpu::enable_interrupts() };
+            run()
         }
+        // SAFETY: The caller promises that the thread does not run.
+        unsafe { *self.user.get() = user.clone() };
         *lock(&self.turn) = Turn::New(Start {
             function: start,
-            entry: 0,
+            entry: (enter as *const ()).expose_provenance(),
             argument: 0,
         });
         self.is_locked.store(false, SeqCst);
@@ -123,6 +148,28 @@ impl ThreadContext {
             self.set_flag(ThreadFlags::FPU_64_BIT);
         }
     }
+
+    /// Returns where the registers of the process are, while the thread is in the
+    /// kernel.
+    pub fn frame(&self, _stack: VirtualAddress) -> *mut ExceptionContext {
+        self.user.get()
+    }
+
+    /// Returns the floating point registers, which are always zero here.
+    ///
+    /// # Safety
+    ///
+    /// No core may run the thread while the result is in use.
+    pub unsafe fn fpu(&self) -> *mut FpuRegisters {
+        self.fpu.get()
+    }
+
+    /// Does nothing here.
+    ///
+    /// # Safety
+    ///
+    /// This is always safe here.
+    pub unsafe fn restore_fpu(&self) {}
 
     pub fn flags(&self) -> ThreadFlags {
         ThreadFlags::from_bits_retain(self.flags.load(SeqCst))
@@ -174,6 +221,18 @@ impl ThreadContext {
                 .unwrap_or_else(PoisonError::into_inner);
         }
     }
+}
+
+static USER_MODE: OnceLock<fn() -> !> = OnceLock::new();
+
+/// Sets what threads of processes run here instead of the program.
+///
+/// # Panics
+///
+/// Panics if this was called before with another function.
+pub fn set_user_mode(run: fn() -> !) {
+    let old = *USER_MODE.get_or_init(|| run);
+    assert!(ptr::fn_addr_eq(old, run), "there is already a user mode");
 }
 
 fn run(context: *const ThreadContext, start: Start) {

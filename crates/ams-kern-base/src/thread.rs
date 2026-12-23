@@ -6,15 +6,17 @@
 use core::marker::PhantomData;
 use core::ptr;
 use core::sync::atomic::Ordering::Relaxed;
-use core::sync::atomic::{AtomicI64, AtomicPtr, AtomicU32, AtomicU64};
+use core::sync::atomic::{AtomicI64, AtomicPtr, AtomicU8, AtomicU32, AtomicU64};
 
 use ams_kern_arch::context::ThreadContext;
 use ams_kern_arch::exception::{ExceptionContext, ThreadFlags};
 use ams_kern_arch::{SetOnce, cpu};
 use ams_kern_core::address::{ProcessAddress, VirtualAddress};
+use ams_kern_core::capabilities::SvcSet;
 use ams_kern_core::cpu::{CoreId, NUM_CORES};
 use ams_kern_core::scheduler::{ProcessKey, ThreadKey, ThreadStatus};
 use ams_svc::ThreadLocalRegion;
+use ams_svc::abi::Registers;
 
 use crate::process::{self, ProcessControl};
 
@@ -41,6 +43,12 @@ pub struct ThreadControl {
     pub(crate) cpu_time: AtomicI64,
     region_address: AtomicU64,
     region: AtomicPtr<ThreadLocalRegion>,
+    allowed_calls: [AtomicU64; SvcSet::CAPACITY / 64],
+    call: AtomicU8,
+    /// The neighbours in the [`ThreadList`] with this thread, as one more than
+    /// their index.
+    previous: AtomicU32,
+    next: AtomicU32,
 }
 
 const _: () = assert!(core::mem::offset_of!(ThreadControl, context) == 0);
@@ -117,8 +125,16 @@ impl ThreadControl {
             cpu_time: AtomicI64::new(0),
             region_address: AtomicU64::new(0),
             region: AtomicPtr::new(ptr::null_mut()),
+            allowed_calls: [const { AtomicU64::new(0) }; SvcSet::CAPACITY / 64],
+            call: AtomicU8::new(0),
+            previous: AtomicU32::new(0),
+            next: AtomicU32::new(0),
         }
     }
+
+    /// The offset of the address of the thread local region, for the exception
+    /// vectors.
+    pub const USER_REGION_ADDRESS_OFFSET: usize = core::mem::offset_of!(Self, region_address);
 
     pub fn context(&self) -> &ThreadContext {
         &self.context
@@ -174,6 +190,57 @@ impl ThreadControl {
         unsafe { self.region.load(Relaxed).as_ref() }
     }
 
+    /// Returns the supervisor calls that the thread can make at the moment.
+    #[doc(alias = "svc_access_flags")]
+    pub fn allowed_calls(&self) -> SvcSet {
+        SvcSet::from_words(self.allowed_calls.each_ref().map(|word| word.load(Relaxed)))
+    }
+
+    pub fn is_call_allowed(&self, id: u32) -> bool {
+        self.allowed_calls().contains(id)
+    }
+
+    pub fn set_allowed_calls(&self, calls: SvcSet) {
+        for (word, new) in self.allowed_calls.iter().zip(calls.to_words()) {
+            word.store(new, Relaxed);
+        }
+    }
+
+    /// Returns the number of the last supervisor call.
+    #[doc(alias = "GetSvcId")]
+    pub fn call(&self) -> u8 {
+        self.call.load(Relaxed)
+    }
+
+    pub fn set_call(&self, id: u8) {
+        self.call.store(id, Relaxed);
+    }
+
+    /// Returns where the registers of the process are while the thread is in the
+    /// kernel. Only threads of a process have them.
+    ///
+    /// Only the thread itself can access them, or another one that keeps it from
+    /// running.
+    pub fn frame(&self) -> *mut ExceptionContext {
+        self.context.frame(self.stack())
+    }
+
+    /// Returns what a debugger sees of the thread.
+    ///
+    /// # Safety
+    ///
+    /// The thread must belong to a process, and it must not run before this
+    /// returns.
+    pub unsafe fn debug_context(&self) -> ams_svc::aarch64::ThreadContext {
+        // SAFETY: The caller promises that the thread does not access its frame.
+        let frame = unsafe { &*self.frame() };
+        // SAFETY: As above.
+        let fpu = unsafe { self.context.fpu() };
+        // SAFETY: As above.
+        let fpu = unsafe { &*fpu };
+        frame.debug_context(self.context.flags(), fpu)
+    }
+
     fn reset(&self, key: ThreadKey, start: &Start) {
         self.key.store(key.to_raw(), Relaxed);
         self.process.store(
@@ -192,6 +259,8 @@ impl ThreadControl {
         };
         self.region_address.store(address.get(), Relaxed);
         self.region.store(region, Relaxed);
+        self.set_allowed_calls(SvcSet::EMPTY);
+        self.call.store(0, Relaxed);
     }
 
     /// Prepares the thread that starts a core.
@@ -265,6 +334,131 @@ impl ThreadControl {
 impl Default for ThreadControl {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// The registers of the process that the current thread has left.
+#[derive(Debug)]
+pub struct UserFrame {
+    frame: *mut ExceptionContext,
+}
+
+impl UserFrame {
+    /// Returns the registers for the current thread, or `None` if it is not a
+    /// thread of a process.
+    #[doc(alias = "GetExceptionContext")]
+    pub fn current() -> Option<Self> {
+        let current = current();
+        current.process()?;
+        Some(Self {
+            frame: current.frame(),
+        })
+    }
+
+    pub fn read(&self) -> ExceptionContext {
+        // SAFETY: The frame has a value since the thread started. This is the only
+        // thread that accesses it, because it is running, and it never keeps a
+        // reference.
+        unsafe { self.frame.read() }
+    }
+
+    pub fn write(&self, registers: &ExceptionContext) {
+        // SAFETY: As above.
+        unsafe { self.frame.write(registers.clone()) };
+    }
+
+    pub fn is_64_bit(&self) -> bool {
+        // SAFETY: As above.
+        let psr = unsafe { (*self.frame).psr };
+        psr & ExceptionContext::PSR_AARCH32 == 0
+    }
+
+    /// Returns the first registers, which have the parameters of a call.
+    pub fn arguments(&self) -> Registers {
+        // SAFETY: As above.
+        let registers = unsafe { &(*self.frame).x };
+        core::array::from_fn(|index| registers[index])
+    }
+
+    /// Stores the results of a call, and clears what the call may have changed.
+    pub fn finish_call(&self, results: &Registers) {
+        let is_64_bit = self.is_64_bit();
+        // SAFETY: As above, and the reference ends with this function.
+        let frame = unsafe { &mut *self.frame };
+        frame.x[..results.len()].copy_from_slice(results);
+        if is_64_bit {
+            frame.x[results.len()..18].fill(0);
+        }
+        // From here on, a debugger does not show the instruction of the call.
+        frame.write = 1;
+    }
+
+    /// Returns whether the registers already have the results of the call.
+    pub fn is_completed(&self) -> bool {
+        // SAFETY: As above.
+        unsafe { (*self.frame).write != 0 }
+    }
+
+    /// Sets whether the processor stops after one instruction, if it does that at
+    /// all.
+    pub fn set_step(&self, is_enabled: bool) {
+        // SAFETY: As above.
+        let psr = unsafe { &mut (*self.frame).psr };
+        if is_enabled {
+            *psr |= ExceptionContext::PSR_STEP;
+        } else {
+            *psr &= !ExceptionContext::PSR_STEP;
+        }
+    }
+}
+
+/// Threads in the order in which they were added. Each can only be in one list.
+#[derive(Debug, Default)]
+pub struct ThreadList {
+    first: u32,
+    last: u32,
+}
+
+impl ThreadList {
+    pub const fn new() -> Self {
+        Self { first: 0, last: 0 }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.first == 0
+    }
+
+    pub fn push(&mut self, thread: ThreadKey) {
+        let name = thread.index() as u32 + 1;
+        let control = at(thread.index());
+        control.previous.store(self.last, Relaxed);
+        control.next.store(0, Relaxed);
+        match self.last {
+            0 => self.first = name,
+            last => at(last as usize - 1).next.store(name, Relaxed),
+        }
+        self.last = name;
+    }
+
+    /// Removes a thread, which must be in this list.
+    pub fn remove(&mut self, thread: ThreadKey) {
+        let control = at(thread.index());
+        let (previous, next) = (control.previous.load(Relaxed), control.next.load(Relaxed));
+        match previous {
+            0 => self.first = next,
+            previous => at(previous as usize - 1).next.store(next, Relaxed),
+        }
+        match next {
+            0 => self.last = previous,
+            next => at(next as usize - 1).previous.store(previous, Relaxed),
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &'static ThreadControl> {
+        let get = |name: u32| Some(at(name.checked_sub(1)? as usize));
+        core::iter::successors(get(self.first), move |thread| {
+            get(thread.next.load(Relaxed))
+        })
     }
 }
 

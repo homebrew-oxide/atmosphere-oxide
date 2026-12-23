@@ -3,6 +3,9 @@
 
 //! Limits for the resources that a group of processes uses.
 
+use core::sync::atomic::AtomicBool;
+use core::sync::atomic::Ordering::Relaxed;
+
 use ams_kern_arch::timer;
 use ams_kern_core::resource::{Accounts, Reserve, Resource};
 use ams_kern_core::scheduler::Timeout;
@@ -137,7 +140,7 @@ pub struct Reservation {
     limit: KRef<ResourceLimit>,
     which: Resource,
     value: i64,
-    is_announced: bool,
+    is_announced: AtomicBool,
 }
 
 impl Reservation {
@@ -147,7 +150,7 @@ impl Reservation {
             limit: limit.clone(),
             which,
             value,
-            is_announced: false,
+            is_announced: AtomicBool::new(false),
         })
     }
 
@@ -156,9 +159,8 @@ impl Reservation {
     }
 
     /// Lets others wait for the resource, because this will be dropped soon.
-    pub fn announce_release(&mut self) {
-        if !self.is_announced {
-            self.is_announced = true;
+    pub fn announce_release(&self) {
+        if !self.is_announced.swap(true, Relaxed) {
             self.limit.release_with_hint(self.which, 0, self.value);
         }
     }
@@ -166,7 +168,7 @@ impl Reservation {
     /// Keeps the resource in use. The caller has to release it.
     #[doc(alias = "Commit")]
     pub fn commit(mut self) {
-        assert!(!self.is_announced);
+        assert!(!*self.is_announced.get_mut());
         self.value = 0;
     }
 }
@@ -174,7 +176,8 @@ impl Reservation {
 impl Drop for Reservation {
     fn drop(&mut self) {
         if self.value != 0 {
-            let hint = if self.is_announced { 0 } else { self.value };
+            let is_announced = *self.is_announced.get_mut();
+            let hint = if is_announced { 0 } else { self.value };
             self.limit.release_with_hint(self.which, self.value, hint);
         }
     }
