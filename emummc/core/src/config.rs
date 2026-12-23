@@ -22,6 +22,18 @@ pub struct ConfigPaths {
     pub nintendo_path: [u8; PATH_SIZE],
 }
 
+impl ConfigPaths {
+    pub fn new() -> Self {
+        Self::zeroed()
+    }
+}
+
+impl Default for ConfigPaths {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Where the image is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[doc(alias = "emuMMC_Type")]

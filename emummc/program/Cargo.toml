@@ -1,0 +1,24 @@
+[package]
+name = "emummc"
+description = "Redirects the requests of the file system process for the eMMC to an image on the SD card"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-dd.workspace = true
+ams-emummc.workspace = true
+ams-results.workspace = true
+ams-sdmmc.workspace = true
+ams-util.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-common.workspace = true
+ams-fat.workspace = true
+ams-reg.workspace = true
+ams-svc-user.workspace = true
+ams-tegra.workspace = true
+
+[lints]
+workspace = true
