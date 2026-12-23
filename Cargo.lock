@@ -137,6 +137,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-mem"
+version = "0.1.0"
+dependencies = [
+ "ams-lmem",
+ "ams-os",
+ "ams-svc-user",
+]
+
+[[package]]
 name = "ams-os"
 version = "0.1.0"
 dependencies = [
@@ -155,6 +164,20 @@ version = "0.1.0"
 [[package]]
 name = "ams-results"
 version = "0.1.0"
+
+[[package]]
+name = "ams-runtime"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-os",
+ "ams-results",
+ "ams-svc",
+ "ams-svc-user",
+ "ams-util",
+ "bytemuck",
+ "nx-sys",
+]
 
 [[package]]
 name = "ams-sdmmc"
