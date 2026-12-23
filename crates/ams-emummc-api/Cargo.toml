@@ -1,0 +1,19 @@
+[package]
+name = "ams-emummc-api"
+description = "Tells whether the eMMC is redirected to the SD card, and where to"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-fs.workspace = true
+ams-os.workspace = true
+ams-spl.workspace = true
+ams-util.workspace = true
+
+[dev-dependencies]
+ams-results.workspace = true
+
+[lints]
+workspace = true

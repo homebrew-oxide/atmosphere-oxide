@@ -101,6 +101,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-emummc-api"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-os",
+ "ams-results",
+ "ams-spl",
+ "ams-util",
+]
+
+[[package]]
 name = "ams-err"
 version = "0.1.0"
 dependencies = [
