@@ -72,6 +72,7 @@ ams-svc-user = { path = "crates/ams-svc-user" }
 ams-tegra = { path = "crates/ams-tegra" }
 ams-usb = { path = "crates/ams-usb" }
 ams-util = { path = "crates/ams-util" }
+ams-wec = { path = "crates/ams-wec" }
 bitflags = "2"
 bytemuck = { version = "1", default-features = false, features = ["derive", "min_const_generics"] }
 nx-sys = { path = "../libnx-oxide/crates/nx-sys" }
