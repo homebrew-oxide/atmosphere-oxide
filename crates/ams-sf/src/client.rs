@@ -154,6 +154,15 @@ impl Domain {
             id: self.root,
         }
     }
+
+    /// Tells the server to drop an object.
+    ///
+    /// A [`DomainObject`] does this by itself. This is for programs that only keep the ID, because
+    /// they store it next to the domain.
+    #[doc(alias = "cmifMakeCloseRequest")]
+    pub fn close_object(&self, id: ObjectId) -> Result {
+        cmif::close_object(self.session.session(), id)
+    }
 }
 
 /// An object in a [`Domain`]. The server drops it together with this value.

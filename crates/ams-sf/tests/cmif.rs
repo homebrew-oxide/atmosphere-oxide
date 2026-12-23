@@ -177,6 +177,29 @@ fn serves_domains() {
     });
 }
 
+/// A program can keep the ID of an object without a reference to the domain.
+#[test]
+fn closes_an_object_by_its_id() {
+    simulation::run(|| {
+        let fixture = Fixture::new(1);
+        let domain = fixture.connect(example()).into_domain().unwrap();
+        let client = ExampleClient::from(domain.root());
+        let (_, counter) = client.counter(5).unwrap();
+        let counter = std::mem::ManuallyDrop::new(counter.unwrap());
+        let id = counter.connection().object_id().unwrap();
+        assert_eq!(client.read_counter(id, 1), Ok(6));
+        let count = COUNTERS.len();
+        assert_eq!(domain.close_object(id), Ok(()));
+        assert_eq!(COUNTERS.len(), count - 1);
+        // The server does not say that the ID is not there any more.
+        assert_eq!(domain.close_object(id), Ok(()));
+        assert_eq!(client.fail(), Err(fs::SD_CARD_NOT_PRESENT));
+        drop(client);
+        drop(domain);
+        fixture.stop();
+    });
+}
+
 #[test]
 fn includes_the_commands_of_a_base() {
     simulation::run(|| {
