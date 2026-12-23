@@ -7,3 +7,7 @@ build-bpmp = "build --target thumbv4t-none-eabi -Zbuild-std=core,alloc -Zbuild-s
 # For the kernel, which must not use the registers for floating-point numbers.
 # Add each crate that is part of the kernel to the list.
 build-kernel = "build --target aarch64-unknown-none-softfloat -Zbuild-std=core,alloc -Zbuild-std-features=compiler-builtins-mem -p ams-kern -p ams-kern-* -p ams-reg -p ams-results -p ams-svc -p ams-util"
+
+# Crash reports follow the frame pointers to find the callers.
+[target.aarch64-nintendo-switch-freestanding]
+rustflags = ["-Cforce-frame-pointers=yes"]
