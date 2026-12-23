@@ -27,12 +27,16 @@
 //! reply. The memory of transfer memory is copied too, when it is mapped and
 //! unmapped. Shared memory is really shared.
 //!
-//! What it leaves out: priority inheritance, more than one core or process,
-//! light sessions, checks of the memory that messages refer to, and the limits
-//! on the number of objects.
+//! There is only one real process. An [`OtherProcess`] is what a debugger sees
+//! of another one.
+//!
+//! What it leaves out: priority inheritance, more than one core, light sessions,
+//! checks of the memory that messages refer to, and the limits on the number of
+//! objects.
 
 mod address;
 pub(crate) mod calls;
+mod debug;
 mod host;
 mod kernel;
 mod memory;
@@ -45,12 +49,13 @@ use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::boxed::Box;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
-use ams_svc::{Handle, ThreadLocalRegion};
+use ams_svc::{Handle, InfoType, ThreadLocalRegion};
 use ams_util::{TimeSpan, TinyMt};
 
-use kernel::Kernel;
+pub use debug::{CORE_COUNT, DebugRegisters, OtherMemory, OtherProcess, OtherThread, Program};
+use kernel::{Kernel, Object};
 
-use crate::THREAD_HANDLE_WORD;
+use crate::{OwnedHandle, THREAD_HANDLE_WORD};
 
 /// The priority of the main thread, as the kernel counts it.
 pub const MAIN_THREAD_PRIORITY: i32 = 44;
@@ -171,4 +176,36 @@ pub fn open_handles() -> usize {
 pub fn is_waiting(thread: Handle) -> bool {
     let process = current_process().expect("not in a simulation");
     process.lock().is_waiting(thread)
+}
+
+/// Adds a process that a debugger can attach to.
+pub fn add_process(process: OtherProcess) {
+    let current = current_process().expect("not in a simulation");
+    current.lock().add_process(process);
+}
+
+/// Changes a process from [`add_process`]. The closure must not make calls to the kernel.
+///
+/// # Panics
+///
+/// Panics if there is no process with this ID.
+pub fn with_process<R>(id: u64, f: impl FnOnce(&mut OtherProcess) -> R) -> R {
+    let process = current_process().expect("not in a simulation");
+    let result = process.lock().with_process(id, f);
+    process.preempt();
+    result
+}
+
+/// Returns a handle of a process from [`add_process`].
+pub fn process_handle(id: u64) -> OwnedHandle {
+    let process = current_process().expect("not in a simulation");
+    let handle = process.lock().add_handle(Object::OtherProcess(id));
+    // SAFETY: The handle is new.
+    unsafe { OwnedHandle::from_raw(Handle(handle)) }
+}
+
+/// Sets what `GetInfo` returns for this process and for the kernel.
+pub fn set_info(kind: InfoType, sub_kind: u64, value: u64) {
+    let process = current_process().expect("not in a simulation");
+    process.lock().info.insert((kind, sub_kind), value);
 }

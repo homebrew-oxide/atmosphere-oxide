@@ -14,7 +14,6 @@
 #![forbid(unsafe_code)]
 
 mod record;
-#[cfg(target_os = "horizon")]
 mod target;
 
 use core::fmt::{self, Write};
@@ -24,7 +23,6 @@ use ams_svc::CreateProcessParameterFlag;
 use ams_util::BufferWriter;
 
 use record::{Fields, Pointer};
-#[cfg(target_os = "horizon")]
 pub use target::DebuggedProcess;
 
 /// The program that is debugged.

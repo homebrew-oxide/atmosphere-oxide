@@ -11,9 +11,10 @@ use std::vec::Vec;
 use std::{format, panic};
 
 use ams_results::{Result, svc};
-use ams_svc::{Handle, SignalType};
+use ams_svc::{Handle, InfoType, SignalType};
 use ams_util::TinyMt;
 
+use super::debug::{DebugRegisters, OtherProcess};
 use super::memory::{Memory, SharedMemory, TransferMemory};
 use super::message::Message;
 use super::session::{Port, Session};
@@ -39,6 +40,9 @@ pub enum Object {
     ClientPort(usize),
     SharedMemory(usize),
     TransferMemory(usize),
+    /// By the ID of the process.
+    Debug(u64),
+    OtherProcess(u64),
 }
 
 impl Object {
@@ -51,6 +55,8 @@ impl Object {
                 | Self::ServerSession(_)
                 | Self::ServerPort(_)
                 | Self::ClientPort(_)
+                | Self::Debug(_)
+                | Self::OtherProcess(_)
         )
     }
 }
@@ -88,6 +94,8 @@ struct Thread {
     state: State,
     is_paused: bool,
     is_cancelled: bool,
+    ideal_core: i32,
+    core_mask: u64,
     /// The result of the last wait.
     outcome: Result<usize>,
 }
@@ -109,6 +117,10 @@ pub struct Kernel {
     pub port_names: BTreeMap<Vec<u8>, usize>,
     pub shared_memory: Vec<SharedMemory>,
     pub transfer_memory: Vec<TransferMemory>,
+    pub processes: BTreeMap<u64, OtherProcess>,
+    pub debug_registers: DebugRegisters,
+    /// What `GetInfo` returns instead of the usual values.
+    pub info: BTreeMap<(InfoType, u64), u64>,
     running: u32,
     main: u32,
     threads: BTreeMap<u32, Thread>,
@@ -133,6 +145,9 @@ impl Kernel {
             port_names: BTreeMap::new(),
             shared_memory: Vec::new(),
             transfer_memory: Vec::new(),
+            processes: BTreeMap::new(),
+            debug_registers: DebugRegisters::default(),
+            info: BTreeMap::new(),
             running: 0,
             main: 0,
             threads: BTreeMap::new(),
@@ -189,7 +204,9 @@ impl Kernel {
             Object::ServerPort(port) => self.on_server_port_closed(port),
             Object::ClientPort(port) => self.ports[port].is_closed = true,
             Object::TransferMemory(memory) => self.on_transfer_memory_closed(memory),
+            Object::Debug(process) => self.on_debug_closed(process),
             Object::Process
+            | Object::OtherProcess(_)
             | Object::SharedMemory(_)
             | Object::Thread(_)
             | Object::WritableEvent(_)
@@ -209,6 +226,8 @@ impl Kernel {
             state,
             is_paused: false,
             is_cancelled: false,
+            ideal_core: 0,
+            core_mask: 1,
             outcome: Ok(0),
         };
         self.threads.insert(handle, thread);
@@ -242,6 +261,7 @@ impl Kernel {
     pub fn process_id(&self, handle: Handle) -> Result<u64> {
         match self.object(handle)? {
             Object::Process | Object::Thread(_) => Ok(super::PROCESS_ID),
+            Object::Debug(id) | Object::OtherProcess(id) => Ok(id),
             _ => Err(svc::INVALID_HANDLE),
         }
     }
@@ -317,6 +337,44 @@ impl Kernel {
         Ok(())
     }
 
+    pub fn core_mask(&mut self, handle: Handle) -> Result<(i32, u64)> {
+        let thread = self.thread(handle)?;
+        Ok((thread.ideal_core, thread.core_mask))
+    }
+
+    /// Any core will do, even one that the process may not use.
+    pub fn set_core_mask(&mut self, handle: Handle, ideal: i32, mask: u64) -> Result {
+        const ANY: i32 = -1;
+        const PROCESS_DEFAULT: i32 = -2;
+        const UNCHANGED: i32 = -3;
+        let thread = self.thread(handle)?;
+        if ideal == PROCESS_DEFAULT {
+            (thread.ideal_core, thread.core_mask) = (0, 1);
+            return Ok(());
+        }
+        if mask >> super::CORE_COUNT != 0 {
+            return Err(svc::INVALID_CORE_ID);
+        }
+        let ideal = if ideal == UNCHANGED {
+            thread.ideal_core
+        } else {
+            ideal
+        };
+        match ideal {
+            _ if mask == 0 => return Err(svc::INVALID_COMBINATION),
+            0..64 if mask >> ideal & 1 == 0 => return Err(svc::INVALID_COMBINATION),
+            0..64 | ANY => {}
+            _ => return Err(svc::INVALID_CORE_ID),
+        }
+        (thread.ideal_core, thread.core_mask) = (ideal, mask);
+        Ok(())
+    }
+
+    pub fn current_core(&self) -> u32 {
+        let thread = &self.threads[&self.running];
+        u32::try_from(thread.ideal_core).unwrap_or(thread.core_mask.trailing_zeros())
+    }
+
     pub fn set_paused(&mut self, handle: Handle, is_paused: bool) -> Result {
         let thread = self.thread(handle)?;
         if thread.is_paused == is_paused {
@@ -382,6 +440,8 @@ impl Kernel {
             Object::ServerSession(session) => self.sessions[session].is_signaled(),
             Object::ServerPort(port) => self.ports[port].has_pending_sessions(),
             Object::ClientPort(port) => self.ports[port].has_room(),
+            Object::Debug(process) => self.is_debug_signaled(process),
+            Object::OtherProcess(process) => self.processes[&process].is_terminated(),
             Object::Process
             | Object::WritableEvent(_)
             | Object::ClientSession(_)

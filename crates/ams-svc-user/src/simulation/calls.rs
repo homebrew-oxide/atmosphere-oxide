@@ -8,9 +8,13 @@ use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use std::string::String;
 
 use ams_results::{Result, svc};
+use ams_svc::aarch64::ThreadContext;
+use ams_svc::lp64::DebugEventInfo;
 use ams_svc::{
-    ArbitrationType, BreakReason, Handle, InfoType, InterruptType, MemoryAttribute, MemoryInfo,
-    MemoryPermission, MemoryState, PageInfo, SignalType, ThreadActivity, YieldType,
+    ArbitrationType, BreakReason, ContinueFlag, DebugThreadParam, Handle,
+    HardwareBreakPointRegisterName, InfoType, InterruptType, MemoryAttribute, MemoryInfo,
+    MemoryPermission, MemoryState, PageInfo, SignalType, ThreadActivity, ThreadContextFlag,
+    YieldType,
 };
 
 pub use super::address::{descriptor_address, descriptor_pointer};
@@ -111,14 +115,24 @@ pub fn set_thread_priority(thread: Handle, priority: u32) -> Result {
 
 /// Returns the ideal core and the allowed cores of a thread.
 #[doc(alias = "GetThreadCoreMask")]
-pub fn thread_core_mask(_thread: Handle) -> Result<(i32, u64)> {
-    Ok((0, 1))
+pub fn thread_core_mask(thread: Handle) -> Result<(i32, u64)> {
+    match current_process() {
+        Some(process) => process.lock().core_mask(thread),
+        None => Ok((0, 1)),
+    }
+}
+
+/// Sets the ideal core and the allowed cores of a thread.
+#[doc(alias = "SetThreadCoreMask")]
+pub fn set_thread_core_mask(thread: Handle, preferred_core: i32, mask: u64) -> Result {
+    let process = current_process().expect(outside::NO_KERNEL);
+    process.lock().set_core_mask(thread, preferred_core, mask)
 }
 
 /// Returns the core that runs the current thread.
 #[doc(alias = "GetCurrentProcessorNumber")]
 pub fn current_processor_number() -> u32 {
-    0
+    current_process().map_or(0, |process| process.lock().current_core())
 }
 
 /// Returns the ID of a thread.
@@ -586,8 +600,14 @@ pub fn info(kind: InfoType, handle: Handle, sub_kind: u64) -> Result<u64> {
     let Some(process) = current_process() else {
         return outside::info(kind, sub_kind);
     };
-    let _ = handle;
-    let memory = process.lock().memory.info(kind);
+    let mut kernel = process.lock();
+    if let Some(result) = kernel.other_process_info(handle, kind) {
+        return result;
+    }
+    if let Some(value) = kernel.info.get(&(kind, sub_kind)) {
+        return Ok(*value);
+    }
+    let memory = kernel.memory.info(kind);
     memory.map_or_else(|| outside::info(kind, sub_kind), Ok)
 }
 
@@ -827,4 +847,150 @@ pub unsafe fn unmap_transfer_memory(memory: Handle, address: *mut u8, size: usiz
     process
         .lock()
         .unmap_transfer_memory(memory, address.addr(), size)
+}
+
+/// Attaches to a process from [`add_process`](super::add_process).
+#[doc(alias = "DebugActiveProcess")]
+pub fn debug_active_process(process_id: u64) -> Result<OwnedHandle> {
+    let process = current_process().expect(outside::NO_KERNEL);
+    let debug = process.lock().debug_active_process(process_id)?;
+    Ok(owned(debug))
+}
+
+/// Breaks into a debugged process.
+#[doc(alias = "BreakDebugProcess")]
+pub fn break_debug_process(debug: Handle) -> Result {
+    call!(kernel => kernel.break_debug_process(debug), outside outside::unsupported(), ending Ok(()))
+}
+
+/// Terminates a debugged process.
+#[doc(alias = "TerminateDebugProcess")]
+pub fn terminate_debug_process(debug: Handle) -> Result {
+    call!(kernel => kernel.terminate_debug_process(debug), outside outside::unsupported(), ending Ok(()))
+}
+
+/// Returns the next event of a debugged process.
+#[doc(alias = "GetDebugEvent")]
+pub fn debug_event(debug: Handle) -> Result<DebugEventInfo> {
+    let process = current_process().expect(outside::NO_KERNEL);
+    process.lock().debug_event(debug)
+}
+
+/// Continues threads of a debugged process.
+#[doc(alias = "ContinueDebugEvent")]
+pub fn continue_debug_event(debug: Handle, flags: ContinueFlag, thread_ids: &[u64]) -> Result {
+    call!(
+        kernel => kernel.continue_debug_event(debug, flags, thread_ids),
+        outside outside::unsupported(),
+        ending Ok(())
+    )
+}
+
+/// Continues a thread of a debugged process.
+#[doc(alias = "LegacyContinueDebugEvent")]
+pub fn legacy_continue_debug_event(debug: Handle, flags: u32, thread_id: u64) -> Result {
+    continue_debug_event(debug, ContinueFlag::from_bits_retain(flags), &[thread_id])
+}
+
+/// Fills a list with process IDs and returns the number of processes.
+#[doc(alias = "GetProcessList")]
+pub fn process_list(ids: &mut [u64]) -> Result<usize> {
+    let process = current_process().expect(outside::NO_KERNEL);
+    Ok(process.lock().process_list(ids))
+}
+
+/// Fills a list with thread IDs of a debugged process and returns the number of threads.
+#[doc(alias = "GetThreadList")]
+pub fn thread_list(ids: &mut [u64], debug: Handle) -> Result<usize> {
+    let process = current_process().expect(outside::NO_KERNEL);
+    process.lock().thread_list(ids, debug)
+}
+
+/// Returns register groups of a debugged thread.
+#[doc(alias = "GetDebugThreadContext")]
+pub fn debug_thread_context(
+    debug: Handle,
+    thread_id: u64,
+    groups: ThreadContextFlag,
+) -> Result<ThreadContext> {
+    let process = current_process().expect(outside::NO_KERNEL);
+    process
+        .lock()
+        .debug_thread_context(debug, thread_id, groups)
+}
+
+/// Sets register groups of a debugged thread.
+///
+/// # Safety
+///
+/// If the thread belongs to this process, it must be able to continue with the new registers.
+#[doc(alias = "SetDebugThreadContext")]
+pub unsafe fn set_debug_thread_context(
+    debug: Handle,
+    thread_id: u64,
+    context: &ThreadContext,
+    groups: ThreadContextFlag,
+) -> Result {
+    let process = current_process().expect(outside::NO_KERNEL);
+    process
+        .lock()
+        .set_debug_thread_context(debug, thread_id, context, groups)
+}
+
+/// Returns the mapping that contains an address of a debugged process.
+#[doc(alias = "QueryDebugProcessMemory")]
+pub fn query_debug_process_memory(debug: Handle, address: u64) -> Result<(MemoryInfo, PageInfo)> {
+    let process = current_process().expect(outside::NO_KERNEL);
+    let info = process.lock().query_debug_process_memory(debug, address)?;
+    Ok((info, PageInfo::default()))
+}
+
+/// Reads memory of a debugged process.
+#[doc(alias = "ReadDebugProcessMemory")]
+pub fn read_debug_process_memory(buffer: &mut [u8], debug: Handle, address: u64) -> Result {
+    let process = current_process().expect(outside::NO_KERNEL);
+    process
+        .lock()
+        .read_debug_process_memory(buffer, debug, address)
+}
+
+/// Writes memory of a debugged process.
+///
+/// # Safety
+///
+/// If the process is this one, the caller must own the range.
+#[doc(alias = "WriteDebugProcessMemory")]
+pub unsafe fn write_debug_process_memory(debug: Handle, buffer: &[u8], address: u64) -> Result {
+    let process = current_process().expect(outside::NO_KERNEL);
+    process
+        .lock()
+        .write_debug_process_memory(debug, buffer, address)
+}
+
+/// Sets a hardware breakpoint register of the current core.
+///
+/// # Safety
+///
+/// The breakpoint must not disturb code that cannot handle it.
+#[doc(alias = "SetHardwareBreakPoint")]
+pub unsafe fn set_hardware_break_point(
+    which: HardwareBreakPointRegisterName,
+    flags: u64,
+    value: u64,
+) -> Result {
+    let process = current_process().expect(outside::NO_KERNEL);
+    process.lock().set_hardware_break_point(which, flags, value)
+}
+
+/// Returns a parameter of a debugged thread as a 64-bit and a 32-bit value.
+#[doc(alias = "GetDebugThreadParam")]
+pub fn debug_thread_param(
+    debug: Handle,
+    thread_id: u64,
+    parameter: DebugThreadParam,
+) -> Result<(u64, u32)> {
+    let process = current_process().expect(outside::NO_KERNEL);
+    process
+        .lock()
+        .debug_thread_param(debug, thread_id, parameter)
 }
