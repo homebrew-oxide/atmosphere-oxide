@@ -7,8 +7,10 @@ use ams_results::{Result, sf};
 
 use super::domain::DomainId;
 use super::server::{Host, Target};
+use crate::forward::ForwardSession;
 use crate::handle::OutMoveHandle;
 use crate::layout::{ArgumentKind, Layout, OutputKind};
+use crate::object::Object;
 
 #[doc(alias = "IHipcManager")]
 pub const INTERFACE_ID: u32 = 0xEC6B_E3FF;
@@ -30,13 +32,31 @@ pub static MOVE_HANDLE_BY_ID: Layout = Layout::cmif(&[WORD], &[OutputKind::MoveH
 /// Replaces the object of a session with a domain that has the object.
 ///
 /// Upstream also puts a domain into another one, which no client can use. Here it is an error.
-pub fn convert(host: &dyn Host, target: &mut Target) -> Result<u32> {
+pub fn convert(
+    host: &dyn Host,
+    target: &mut Target,
+    forward: Option<&Object<ForwardSession>>,
+) -> Result<u32> {
     let Target::Object(object) = target else {
         return Err(sf::NOT_SUPPORTED);
     };
     let domain = host.create_domain().ok_or(sf::hipc::OUT_OF_DOMAINS)?;
+    // The object has the same ID here and in the domain of the real service.
+    let id = match forward {
+        Some(forward) => forward.convert_to_domain(),
+        None => Ok(0),
+    };
     let mut ids = [0];
-    if let Err(error) = host.insert_objects(domain, &mut [Some(object.clone())], &mut ids) {
+    let result = id.and_then(|id| {
+        ids = [id];
+        host.insert_objects(domain, &mut [Some(object.clone())], &mut ids)
+            // The real session already is a domain, so this one cannot go on without being one.
+            .map_err(|error| match forward {
+                Some(_) => sf::internal::REQUEST_INVALIDATED_BY_USER,
+                None => error,
+            })
+    });
+    if let Err(error) = result {
         host.release_domain(domain);
         return Err(error);
     }
@@ -45,23 +65,40 @@ pub fn convert(host: &dyn Host, target: &mut Target) -> Result<u32> {
 }
 
 /// Creates a session for one object of a domain.
-pub fn copy(host: &dyn Host, target: &Target, id: u32) -> Result<OutMoveHandle> {
+pub fn copy(
+    host: &dyn Host,
+    target: &Target,
+    forward: Option<&Object<ForwardSession>>,
+    id: u32,
+) -> Result<OutMoveHandle> {
     let Target::Domain(domain) = target else {
         return Err(sf::hipc::TARGET_NOT_DOMAIN);
     };
-    let object = host
-        .domain_object(*domain, id)
-        .ok_or(sf::hipc::DOMAIN_OBJECT_NOT_FOUND)?;
-    host.open_session(Target::Object(object)).map(Into::into)
+    let object = host.domain_object(*domain, id).map(Target::Object);
+    let session = match (object, forward) {
+        (None, None) => return Err(sf::hipc::DOMAIN_OBJECT_NOT_FOUND),
+        // Only the real service has the object, so the client can talk to it directly.
+        (None, Some(forward)) => forward.copy_object(id)?,
+        (Some(object), Some(forward)) if id == forward.first_object() => {
+            host.open_session(object, Some(forward.copy_session(id)?))?
+        }
+        (Some(object), _) => host.open_session(object, None)?,
+    };
+    Ok(session.into())
 }
 
 /// Creates another session for the same object or domain.
-pub fn clone(host: &dyn Host, target: &Target) -> Result<OutMoveHandle> {
+pub fn clone(
+    host: &dyn Host,
+    target: &Target,
+    forward: Option<&Object<ForwardSession>>,
+) -> Result<OutMoveHandle> {
+    let forward = forward.map(|forward| forward.clone_session()).transpose()?;
     let target = match target {
         Target::Object(object) => Target::Object(object.clone()),
         &Target::Domain(domain) => Target::Domain(share(host, domain)),
     };
-    host.open_session(target).map(Into::into)
+    host.open_session(target, forward).map(Into::into)
 }
 
 fn share(host: &dyn Host, domain: DomainId) -> DomainId {

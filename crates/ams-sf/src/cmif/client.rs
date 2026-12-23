@@ -25,6 +25,7 @@ struct Route {
     session: Handle,
     object_id: Option<ObjectId>,
     pointer_buffer_size: u16,
+    process_id: u64,
     is_control: bool,
 }
 
@@ -40,6 +41,7 @@ pub fn send<C: Connection>(
         session: connection.session(),
         object_id: connection.object_id(),
         pointer_buffer_size: connection.pointer_buffer_size(),
+        process_id: connection.process_id(),
         is_control: false,
     };
     let response = send_to(route, command_id, layout, request)?;
@@ -167,8 +169,7 @@ fn write_request(
         layout.request_special(),
     );
     if layout.takes_process_id {
-        // The kernel puts the process ID there.
-        buffer.set_u64(message.layout.special_data(), 0);
+        buffer.set_u64(message.layout.special_data(), route.process_id);
     }
     for (index, &handle) in request.copy_handles[..counts.copy_handles]
         .iter()
@@ -303,14 +304,16 @@ fn send_control(
     connection: &impl Connection,
     command_id: u32,
     layout: &Layout,
+    request: Parameters<'_>,
 ) -> Result<Response<NewObject>> {
     let route = Route {
         session: connection.session(),
         object_id: None,
         pointer_buffer_size: 0,
+        process_id: 0,
         is_control: true,
     };
-    send_to(route, command_id, layout, Parameters::new())
+    send_to(route, command_id, layout, request)
 }
 
 pub(crate) fn query_pointer_buffer_size(connection: &impl Connection) -> Result<u16> {
@@ -318,6 +321,7 @@ pub(crate) fn query_pointer_buffer_size(connection: &impl Connection) -> Result<
         connection,
         control::QUERY_POINTER_BUFFER_SIZE,
         &control::VALUE_16,
+        Parameters::new(),
     )?;
     let [low, high, ..] = response.raw.0;
     Ok(u16::from_le_bytes([low, high]))
@@ -328,6 +332,24 @@ pub(crate) fn clone_object(connection: &impl Connection) -> Result<OwnedHandle> 
         connection,
         control::CLONE_CURRENT_OBJECT,
         &control::MOVE_HANDLE,
+        Parameters::new(),
+    )?;
+    response.move_handles[0]
+        .take()
+        .ok_or(sf::hipc::INVALID_CMIF_REQUEST)
+}
+
+pub(crate) fn copy_from_current_domain(
+    connection: &impl Connection,
+    id: ObjectId,
+) -> Result<OwnedHandle> {
+    let mut request = Parameters::new();
+    request.raw.0[..4].copy_from_slice(&id.0.to_le_bytes());
+    let mut response = send_control(
+        connection,
+        control::COPY_FROM_CURRENT_DOMAIN,
+        &control::MOVE_HANDLE_BY_ID,
+        request,
     )?;
     response.move_handles[0]
         .take()
@@ -339,6 +361,7 @@ pub(crate) fn convert_to_domain(connection: &impl Connection) -> Result<ObjectId
         connection,
         control::CONVERT_CURRENT_OBJECT_TO_DOMAIN,
         &control::VALUE_32,
+        Parameters::new(),
     )?;
     let (values, _) = response.raw.0.as_chunks::<4>();
     Ok(ObjectId(u32::from_le_bytes(values[0])))

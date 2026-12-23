@@ -22,6 +22,7 @@ use ams_svc_user::{
 };
 use ams_util::TinyMt;
 
+use common::mitm::MitmFixture;
 use common::*;
 
 const WORDS: usize = 0x40;
@@ -296,14 +297,7 @@ fn check_example(seed: u32, object: Option<ObjectId>) {
         let example = example();
         let connect = || {
             let session = server.connect(example.clone()).unwrap();
-            let mut id = None;
-            if object.is_some() {
-                send(&session, |message| {
-                    message.write(0, &CONVERT_TO_DOMAIN);
-                })
-                .unwrap();
-                id = with_thread_local_region(|region| Some(region.message_buffer().get_u32(8)));
-            }
+            let id = object.map(|_| convert_to_domain(&session));
             (session, id)
         };
         let before = simulation::open_handles();
@@ -321,6 +315,38 @@ fn check_example(seed: u32, object: Option<ObjectId>) {
         server.request_stop();
         thread.join();
     });
+}
+
+/// Damages requests to a server that forwards some of them to the example.
+fn check_mitm(seed: u32, object: Option<ObjectId>) {
+    simulation::run(|| {
+        let requests = example_requests(object);
+        let fixture = MitmFixture::new();
+        let connect = || {
+            let session = fixture.connect();
+            let id = object.map(|_| convert_to_domain(&session));
+            (session, id)
+        };
+        let before = simulation::open_handles();
+        let replies = send_damaged(seed, 4000, &requests, connect);
+        assert!((400..3600).contains(&replies), "{replies}");
+        ams_svc_user::sleep_thread(1);
+        assert_eq!(simulation::open_handles(), before);
+
+        let session = Session::new(fixture.connect()).unwrap();
+        assert_eq!(ExampleClient::from(&session).context(), Ok(0));
+        drop(session);
+        fixture.stop();
+    });
+}
+
+/// Turns a session into a domain and returns the ID of its object.
+fn convert_to_domain(session: &OwnedHandle) -> u32 {
+    send(session, |message| {
+        message.write(0, &CONVERT_TO_DOMAIN);
+    })
+    .unwrap();
+    with_thread_local_region(|region| region.message_buffer().get_u32(8))
 }
 
 /// The control request that turns a session into a domain.
@@ -344,6 +370,46 @@ fn survives_damaged_requests_to_a_domain() {
     for seed in 100..103 {
         check_example(seed, Some(ObjectId(1)));
     }
+}
+
+#[test]
+fn survives_damaged_requests_through_another_server() {
+    check_mitm(300, None);
+    check_mitm(400, Some(ObjectId(1)));
+}
+
+/// The kernel does not check where the list of a request is before it copies the reply.
+#[test]
+fn forwards_no_misplaced_receive_lists() {
+    simulation::run(|| {
+        let request = record(None, |it| {
+            let client = ExampleClient::from(it);
+            assert!(
+                client
+                    .reverse_auto(&[1; 0x900], 1, &mut [0; 0x900])
+                    .is_err()
+            );
+        });
+        let memory = shared(Mutex::new([0; MEMORY]));
+        let (event, _) = create_event().unwrap();
+        let fixture = MitmFixture::new();
+        let session = fixture.connect();
+        let mut replies = 0;
+        for offset in 0..0x7FF {
+            let result = send(&session, |message| {
+                message.write(0, &request);
+                repair(message, &mut TinyMt::from_seed(1), memory, event.raw());
+                message.set_u32(1, request[1] | offset << 20);
+            });
+            match result {
+                Ok(()) => replies += 1,
+                Err(error) => assert_eq!(error, svc::INVALID_COMBINATION, "offset {offset}"),
+            }
+        }
+        assert!(replies > 1, "{replies}");
+        drop(session);
+        fixture.stop();
+    });
 }
 
 /// Every request says how long it is. A shorter one never reaches the command.

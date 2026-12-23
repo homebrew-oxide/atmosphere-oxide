@@ -15,11 +15,12 @@ use super::{
 };
 use crate::argument::{Argument, Arguments, Outputs, RawData, Results};
 use crate::buffer::RawBuffer;
+use crate::forward::{ForwardSession, SHOULD_FORWARD};
 use crate::handle::OutCopyHandle;
 use crate::interface::{Cmif, Command};
 use crate::layout::{BufferKind, Layout, MAX_BUFFERS, MAX_HANDLES, MAX_OBJECTS, Method};
 use crate::message::{MESSAGE_SIZE, Message};
-use crate::object::AnyObject;
+use crate::object::{AnyObject, Object};
 
 /// What the requests of a session go to.
 #[derive(Debug)]
@@ -31,7 +32,11 @@ pub(crate) enum Target {
 /// The part of a server that owns the sessions and domains.
 pub(crate) trait Host: Sync {
     /// Creates a session for the target and returns the end of the client.
-    fn open_session(&self, target: Target) -> Result<OwnedHandle>;
+    fn open_session(
+        &self,
+        target: Target,
+        forward: Option<Object<ForwardSession>>,
+    ) -> Result<OwnedHandle>;
 
     fn domain_object(&self, domain: DomainId, id: u32) -> Option<AnyObject<Cmif>>;
 
@@ -61,6 +66,8 @@ pub(crate) struct Reception<'a> {
     pub message: Message<'a>,
     /// Memory for pointer descriptors that only this session uses.
     pub pointer_buffer: RawBuffer,
+    /// The session of the real service, if this server is between it and the client.
+    pub forward: Option<&'a Object<ForwardSession>>,
 }
 
 impl Reception<'_> {
@@ -98,6 +105,7 @@ pub struct Call<'a> {
     start: usize,
     command_id: u32,
     interface_id: u32,
+    is_mitm: bool,
     /// Whether the handles are still in the message.
     has_handles: bool,
     /// Handles that close when the client has its copy.
@@ -127,8 +135,9 @@ pub(crate) struct Closing(#[allow(dead_code)] [Option<OwnedHandle>; MAX_HANDLES]
 impl<'a> Call<'a> {
     /// Runs a request and puts the reply into the message.
     ///
-    /// An error means that there is no reply. The message must come from the kernel, which filled
-    /// in the addresses of the buffers.
+    /// An error means that there is no reply. With [`SHOULD_FORWARD`], the request still is complete
+    /// and has to go to the real service. The message must come from the kernel, which filled in the
+    /// addresses of the buffers.
     pub(crate) fn process(
         reception: Reception<'a>,
         host: &'a dyn Host,
@@ -147,6 +156,7 @@ impl<'a> Call<'a> {
             start,
             command_id: 0,
             interface_id: 0,
+            is_mitm: false,
             has_handles: true,
             closing: [const { None }; MAX_HANDLES],
         };
@@ -156,6 +166,15 @@ impl<'a> Call<'a> {
             (Target::Object(object), Some(size)) => call.process_object(object, start, size),
             (Target::Domain(domain), Some(size)) => call.process_domain(*domain, size),
         };
+        if result == Err(SHOULD_FORWARD) {
+            let special = call.reception.message.special;
+            let is_complete = call.has_handles || special.copy_handle_count() == 0;
+            if is_complete && call.reception.forward.is_some() {
+                return Err(SHOULD_FORWARD);
+            }
+            call.close_handles();
+            return Err(sf::NOT_SUPPORTED);
+        }
         call.close_handles();
         result.map(|()| Closing(call.closing))
     }
@@ -183,6 +202,13 @@ impl<'a> Call<'a> {
             .ok_or(sf::cmif::INVALID_HEADER_SIZE)?;
         let header: DomainInHeader = self.read(self.start);
         match header.kind {
+            // The real service has all objects that this server does not have.
+            domain_request::SEND_MESSAGE | domain_request::CLOSE
+                if self.reception.forward.is_some()
+                    && self.host.domain_object(domain, header.object_id).is_none() =>
+            {
+                Err(SHOULD_FORWARD)
+            }
             domain_request::SEND_MESSAGE => {
                 let object = self
                     .host
@@ -223,6 +249,7 @@ impl<'a> Call<'a> {
     fn process_object(&mut self, object: &AnyObject<Cmif>, offset: usize, size: usize) -> Result {
         self.command_id = self.read_header(offset, size)?.command_id;
         self.interface_id = object.interface_id();
+        self.is_mitm = object.is_mitm();
         object.dispatch(self)
     }
 
@@ -231,18 +258,19 @@ impl<'a> Call<'a> {
         self.command_id = self.read_header(self.start, size)?.command_id;
         self.interface_id = control::INTERFACE_ID;
         let host = self.host;
+        let forward = self.reception.forward;
         match self.command_id {
             control::CONVERT_CURRENT_OBJECT_TO_DOMAIN => self.run(&control::VALUE_32, |_, _| {
-                Ok(control::convert(host, target))
+                Ok(control::convert(host, target, forward))
             }),
             control::COPY_FROM_CURRENT_DOMAIN => {
                 self.run(&control::MOVE_HANDLE_BY_ID, |arguments, _| {
                     let id = <u32 as Argument>::receive(arguments, 0)?;
-                    Ok(control::copy(host, target, id))
+                    Ok(control::copy(host, target, forward, id))
                 })
             }
             control::CLONE_CURRENT_OBJECT => self.run(&control::MOVE_HANDLE, |_, _| {
-                Ok(control::clone(host, target))
+                Ok(control::clone(host, target, forward))
             }),
             control::QUERY_POINTER_BUFFER_SIZE => {
                 let size = self.reception.pointer_buffer.size as u16;
@@ -250,7 +278,7 @@ impl<'a> Call<'a> {
             }
             // The tag selects a part of the server in the original, but there is only one.
             control::CLONE_CURRENT_OBJECT_EX => self.run(&control::MOVE_HANDLE_BY_ID, |_, _| {
-                Ok(control::clone(host, target))
+                Ok(control::clone(host, target, forward))
             }),
             _ => Err(sf::cmif::UNKNOWN_COMMAND_ID),
         }
@@ -278,7 +306,10 @@ impl<'a> Call<'a> {
 
     #[doc(hidden)]
     pub const fn unknown_command(&self) -> Error {
-        sf::cmif::UNKNOWN_COMMAND_ID
+        match self.is_mitm {
+            true => SHOULD_FORWARD,
+            false => sf::cmif::UNKNOWN_COMMAND_ID,
+        }
     }
 
     /// Checks the request, runs a command and writes the reply.
@@ -299,6 +330,7 @@ impl<'a> Call<'a> {
                 self.reply(layout, &arguments, results)
             }
             Err(error) if sf::internal::REQUEST_CONTEXT_CHANGED.contains(error) => Err(error),
+            Err(SHOULD_FORWARD) if self.is_mitm => Err(SHOULD_FORWARD),
             Err(error) => {
                 self.reply_error(error);
                 Ok(())
@@ -383,6 +415,7 @@ impl<'a> Call<'a> {
         let Reception {
             message,
             pointer_buffer,
+            ..
         } = self.reception;
         let mut pointers = 0;
         let mut sends = 0;
@@ -546,7 +579,7 @@ impl<'a> Call<'a> {
                 session_count = counts.objects;
                 for (session, object) in sessions.iter_mut().zip(objects) {
                     if let Some(object) = object.take() {
-                        *session = Some(self.host.open_session(Target::Object(object))?);
+                        *session = Some(self.host.open_session(Target::Object(object), None)?);
                     }
                 }
             }
@@ -593,5 +626,87 @@ impl<'a> Call<'a> {
         }
         debug_assert!(message.layout.words() * 4 <= MESSAGE_SIZE);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core::sync::atomic::AtomicU32;
+
+    use ams_svc::ipc::{MessageBuffer, MessageCounts, SpecialHeader};
+    use ams_svc_user::{descriptor_address, simulation};
+
+    use super::*;
+    use crate::cmif::command_type;
+    use crate::{InPointerBuffer, ServerManager, interface};
+
+    interface! {
+        trait ISize(1) => SizeClient {
+            [0] fn sum(&self, input: InPointerBuffer<'_>) -> Result<u32>;
+        }
+    }
+
+    struct Size;
+
+    impl ISize for Size {
+        fn sum(&self, input: InPointerBuffer<'_>) -> Result<u32> {
+            Ok(input.as_slice().iter().map(|&byte| u32::from(byte)).sum())
+        }
+    }
+
+    /// The kernel never writes such a descriptor, so no client can test this.
+    #[test]
+    fn refuses_pointers_outside_of_the_memory_of_the_session() {
+        static HOST: ServerManager<0, 1> = ServerManager::new();
+        const SIZE: usize = 0x40;
+
+        simulation::run(|| {
+            let mut memory = [1_u8; SIZE * 3];
+            let pointer = memory.as_mut_ptr().wrapping_add(SIZE);
+            let pointer_buffer = RawBuffer {
+                pointer,
+                size: SIZE,
+                is_mapped: false,
+                is_output: true,
+            };
+            let start = descriptor_address(core::ptr::slice_from_raw_parts(pointer, SIZE));
+            let process = |address: u64, size: usize| {
+                let words = [const { AtomicU32::new(0) }; MESSAGE_SIZE / 4];
+                let buffer = MessageBuffer::new(&words);
+                let counts = MessageCounts {
+                    pointers: 1,
+                    raw: 8,
+                    ..MessageCounts::default()
+                };
+                let message =
+                    Message::build(buffer, command_type::REQUEST, counts, SpecialHeader::NONE);
+                buffer.set(message.pointer(0), PointerDescriptor::new(address, size, 0));
+                buffer.set_u32(message.layout.raw_data(), IN_MAGIC);
+                let reception = Reception {
+                    message,
+                    pointer_buffer,
+                    forward: None,
+                };
+                let object = Object::<dyn ISize>::from_static(&Size);
+                let mut target = Target::Object(object.into());
+                Call::process(reception, &HOST, &mut target, false).map(drop)?;
+                // The value follows the header, which starts at the next aligned place.
+                Ok(buffer.get_u32(8))
+            };
+
+            let refused = Err(sf::hipc::INVALID_CMIF_REQUEST);
+            let size = SIZE as u64;
+            assert_eq!(process(start, SIZE), Ok(0x40));
+            assert_eq!(process(start + 1, SIZE - 1), Ok(0x3F));
+            assert_eq!(process(start + size, 0), Ok(0));
+            assert_eq!(process(0, 0), Ok(0));
+            assert_eq!(process(0, 1), refused);
+            assert_eq!(process(start - 1, 1), refused);
+            assert_eq!(process(start - 1, SIZE), refused);
+            assert_eq!(process(start + 1, SIZE), refused);
+            assert_eq!(process(start + size, 1), refused);
+            assert_eq!(process(start, SIZE + 1), refused);
+            assert_eq!(process(0x7F_FFFF_FFFF, 0xFFFF), refused);
+        });
     }
 }

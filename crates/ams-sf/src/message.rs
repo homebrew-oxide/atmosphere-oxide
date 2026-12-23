@@ -146,6 +146,26 @@ impl<'a> Message<'a> {
     #[allow(unsafe_code)]
     pub unsafe fn take_handles(self) -> impl Iterator<Item = Option<OwnedHandle>> {
         let count = self.special.copy_handle_count() + self.special.move_handle_count();
+        // SAFETY: The caller upholds the contract.
+        unsafe { self.take_first_handles(count) }
+    }
+
+    /// Takes only the copied handles out of the message.
+    ///
+    /// # Safety
+    ///
+    /// See [`Self::take_handles`].
+    #[allow(unsafe_code)]
+    pub unsafe fn take_copy_handles(self) -> impl Iterator<Item = Option<OwnedHandle>> {
+        // SAFETY: The caller upholds the contract.
+        unsafe { self.take_first_handles(self.special.copy_handle_count()) }
+    }
+
+    /// # Safety
+    ///
+    /// See [`Self::take_handles`]. There must be `count` handles.
+    #[allow(unsafe_code)]
+    unsafe fn take_first_handles(self, count: usize) -> impl Iterator<Item = Option<OwnedHandle>> {
         (0..count).map(move |index| {
             let index = self.handles() + index;
             let handle = self.buffer.handle(index);

@@ -151,6 +151,7 @@ mod buffer;
 pub mod client;
 #[doc(hidden)]
 pub mod cmif;
+mod forward;
 mod handle;
 mod interface;
 mod layout;
@@ -167,14 +168,15 @@ pub use ams_common::TargetFirmware;
 pub use ams_results::{Error, Result};
 pub use argument::{
     AppletResourceUserId, Argument, ClientArgument, ClientProcessId, MethodResult, ObjectId,
-    Output, Outputs, SendProcessId,
+    ObjectWithId, Output, Outputs, SendProcessId,
 };
 pub use buffer::*;
 pub use client::{Connection, Domain, DomainObject, Session};
+pub use forward::{ForwardObject, ForwardSession};
 pub use handle::{CopyHandle, OutCopyHandle, OutMoveHandle};
 pub use interface::{Cmif, Interface, Protocol, Tipc, Versions};
 pub use object::{AnyObject, Object, ObjectPool};
-pub use server::ServerManager;
+pub use server::{MitmFactory, ServerManager};
 pub use tipc::{TipcServer, TipcSession};
 pub use value::Value;
 

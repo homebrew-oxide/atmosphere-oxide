@@ -36,7 +36,7 @@ impl SavedMessage {
     }
 }
 
-fn copy_message(target: MessageBuffer<'_>, source: MessageBuffer<'_>) {
+pub fn copy_message(target: MessageBuffer<'_>, source: MessageBuffer<'_>) {
     for (target, source) in target.words().iter().zip(source.words()) {
         target.store(source.load(Ordering::Relaxed), Ordering::Relaxed);
     }

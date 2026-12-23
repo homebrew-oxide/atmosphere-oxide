@@ -48,6 +48,10 @@ pub trait Interface: Send + Sync + 'static {
     #[doc(alias = "InterfaceIdForDebug")]
     const ID: u32;
 
+    /// Whether the interface comes from [`mitm_interface!`](crate::mitm_interface).
+    #[doc(hidden)]
+    const IS_MITM: bool;
+
     /// Runs the command of a request.
     #[doc(hidden)]
     fn dispatch(&self, call: &mut <Self::Protocol as Protocol>::Call<'_>) -> Result;
@@ -161,7 +165,25 @@ pub const fn check_commands(commands: &[(u32, Versions)]) {
 #[doc(alias = "AMS_SF_METHOD_INFO")]
 macro_rules! interface {
     ($($tokens:tt)*) => {
-        $crate::__interface! { cmif Cmif $($tokens)* }
+        $crate::__interface! { cmif Cmif false $($tokens)* }
+    };
+}
+
+/// Defines an interface for a server between a service and its clients, in the same form as
+/// [`interface!`](crate::interface).
+///
+/// It only has the commands that the server changes. The others go to the real service, and so does
+/// a command that returns
+/// [`SHOULD_FORWARD_TO_SESSION`](ams_results::sm::mitm::SHOULD_FORWARD_TO_SESSION). Such a command
+/// must not take handles, because they are gone after the first run.
+///
+/// Only sessions from [`ServerManager::register_mitm`](crate::ServerManager::register_mitm) can
+/// forward requests.
+#[macro_export]
+#[doc(alias = "AMS_SF_DEFINE_MITM_INTERFACE")]
+macro_rules! mitm_interface {
+    ($($tokens:tt)*) => {
+        $crate::__interface! { cmif Cmif true $($tokens)* }
     };
 }
 
@@ -179,7 +201,7 @@ macro_rules! tipc_interface {
         $body:tt
     ) => {
         $crate::__interface! {
-            tipc Tipc
+            tipc Tipc false
             $(#[$meta])*
             $visibility trait $name(0) $(: $base)? => $client
             $body
@@ -228,7 +250,7 @@ macro_rules! __method_result {
 #[doc(hidden)]
 macro_rules! __interface {
     (
-        $module:ident $protocol:ident
+        $module:ident $protocol:ident $is_mitm:literal
         $(#[$meta:meta])*
         $visibility:vis trait $name:ident($debug_id:literal) $(: $base:ident)? => $client:ident {
             $(
@@ -256,6 +278,7 @@ macro_rules! __interface {
             type Client<C: $crate::Connection> = $client<C>;
 
             const ID: u32 = $debug_id;
+            const IS_MITM: bool = $is_mitm;
 
             fn dispatch(
                 &self,

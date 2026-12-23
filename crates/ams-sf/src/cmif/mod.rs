@@ -10,7 +10,8 @@ mod server;
 
 pub use client::send;
 pub(crate) use client::{
-    clone_object, close, close_object, convert_to_domain, query_pointer_buffer_size,
+    clone_object, close, close_object, convert_to_domain, copy_from_current_domain,
+    query_pointer_buffer_size,
 };
 pub use server::Call;
 pub(crate) use server::{Closing, Host, Reception, Target};

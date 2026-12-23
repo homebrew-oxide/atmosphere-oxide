@@ -508,6 +508,31 @@ impl<I: ?Sized + Interface<Protocol = Cmif>> Output for Object<I> {
     }
 }
 
+/// An object with a certain ID, which it gets if the session is a domain.
+///
+/// A server between a service and its clients returns this for an object that replaces one of the
+/// real service. The real domain and the one of the client then have it under the same ID.
+#[derive(Debug)]
+pub struct ObjectWithId<I: ?Sized + 'static>(pub Object<I>, pub Option<ObjectId>);
+
+impl<I: ?Sized + Interface<Protocol = Cmif>> Output for ObjectWithId<I> {
+    type Client<C: Connection> = Option<I::Client<C::Object>>;
+
+    const KIND: OutputKind = OutputKind::Object;
+
+    fn reply(self, results: &mut Results, place: Place) {
+        results.object_ids[usize::from(place)] = self.1.map_or(0, |id| id.0);
+        Output::reply(self.0, results, place);
+    }
+
+    fn receive<C: Connection>(
+        response: &mut Response<C::Object>,
+        place: Place,
+    ) -> Option<I::Client<C::Object>> {
+        <Object<I> as Output>::receive::<C>(response, place)
+    }
+}
+
 /// Everything that a command returns: nothing, one [`Output`] or a tuple of them.
 pub trait Outputs: Sized {
     type Client<C: Connection>;

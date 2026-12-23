@@ -5,6 +5,8 @@
 
 #![allow(dead_code)]
 
+pub mod mitm;
+
 use ams_os::Mutex;
 use ams_os::thread::{JoinHandle, ThreadOptions, ThreadStorage};
 use ams_results::{fs, sf};

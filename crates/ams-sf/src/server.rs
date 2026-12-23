@@ -12,9 +12,11 @@ use ams_svc::Handle;
 use ams_svc_user::{OwnedHandle, accept_session, create_session};
 
 use crate::buffer::RawBuffer;
+use crate::client::Connection;
 use crate::cmif::command_type;
 use crate::cmif::domain::{DomainId, Domains};
 use crate::cmif::{Call, Closing, Host, Reception, Target};
+use crate::forward::{ForwardSession, SHOULD_FORWARD};
 use crate::interface::{Cmif, Interface};
 use crate::message::Message;
 use crate::object::{AnyObject, Object};
@@ -33,16 +35,51 @@ unsafe impl<const N: usize> Sync for PointerBuffer<N> {}
 /// The client gets no answer until this returns. An error ends the program, as upstream does.
 pub type Factory = fn() -> Result<AnyObject<Cmif>>;
 
+/// Makes the object for a new session, and the session of the real service that goes with it.
+///
+/// An error ends the program, as upstream does.
+pub type MitmFactory = fn() -> Result<(AnyObject<Cmif>, Object<ForwardSession>)>;
+
+#[derive(Clone)]
 enum Acceptor {
     /// Every session gets the same object.
     Object(AnyObject<Cmif>),
     Factory(Factory),
+    Mitm(MitmFactory),
 }
 
 #[derive(Debug)]
 struct ServerSession {
     handle: OwnedHandle,
     target: Target,
+    /// The session of the real service, if this server is between it and the client.
+    forward: Option<Object<ForwardSession>>,
+}
+
+impl ServerSession {
+    /// Checks the size of the pointer buffers.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the real service has a larger pointer buffer than this server. Its clients would
+    /// send more data than the server can take.
+    fn new(
+        handle: OwnedHandle,
+        target: Target,
+        forward: Option<Object<ForwardSession>>,
+        pointer_buffer: usize,
+    ) -> Self {
+        let needed = forward.as_ref().map_or(0, Connection::pointer_buffer_size);
+        assert!(
+            pointer_buffer >= needed.into(),
+            "the real service has a larger pointer buffer"
+        );
+        Self {
+            handle,
+            target,
+            forward,
+        }
+    }
 }
 
 impl wait_set::Session for ServerSession {
@@ -153,13 +190,40 @@ impl<
         self.wait_set.add_port(port, Acceptor::Factory(factory));
     }
 
-    /// Serves an object on a new session and returns the end of the client.
+    /// Serves the port for clients of a service that go through this program first.
+    ///
+    /// `ams_mitm` gets the port, and what the factory needs.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there already are `PORTS` ports. The program ends when a client comes and the
+    /// real service has more memory for pointer buffers than `POINTER_BUFFER`.
+    #[doc(alias = "RegisterMitmServer")]
+    #[doc(alias = "AcceptMitmImpl")]
+    pub fn register_mitm(&self, port: OwnedHandle, factory: MitmFactory) {
+        self.wait_set.add_port(port, Acceptor::Mitm(factory));
+    }
+
+    /// Serves an object on a session that exists already.
     #[doc(alias = "RegisterSession")]
+    pub fn add_session<I: ?Sized + Interface<Protocol = Cmif>>(
+        &self,
+        session: OwnedHandle,
+        object: Object<I>,
+    ) -> Result {
+        let index = self.reserve()?;
+        let target = Target::Object(object.into());
+        let session = ServerSession::new(session, target, None, POINTER_BUFFER);
+        self.wait_set.wait_for_session(index, session);
+        Ok(())
+    }
+
+    /// Serves an object on a new session and returns the end of the client.
     pub fn connect<I: ?Sized + Interface<Protocol = Cmif>>(
         &self,
         object: Object<I>,
     ) -> Result<OwnedHandle> {
-        self.open_session(Target::Object(object.into()))
+        self.open_session(Target::Object(object.into()), None)
     }
 
     /// Waits for a client, or returns `None` after [`Self::request_stop`].
@@ -181,7 +245,8 @@ impl<
             }
             wait_set::Signaled::Session(index, session) => {
                 let message = SavedMessage::new();
-                if !receive(session.handle.raw(), self.pointer_buffer(index), &message)? {
+                let memory = self.pointer_buffer(index, &session);
+                if !receive(session.handle.raw(), memory, &message)? {
                     self.close(index, session);
                     return Ok(None);
                 }
@@ -207,12 +272,8 @@ impl<
     fn answer(&self, mut request: DeferredRequest) -> Option<DeferredRequest> {
         let index = request.index;
         // The reply replaces the message, but a request that has to wait stays as it is.
-        let result = answer(
-            self,
-            &mut request.session,
-            self.pointer_buffer(index),
-            &request.message,
-        );
+        let memory = self.pointer_buffer(index, &request.session);
+        let result = answer(self, &mut request.session, memory, &request.message);
         match result {
             Ok(()) => self.wait_set.wait_for_session(index, request.session),
             Err(error) if sf::REQUEST_DEFERRED.contains(error) => return Some(request),
@@ -250,18 +311,20 @@ impl<
     fn accept(&self, port: usize) -> Result {
         let index = self.reserve()?;
         let result = self.wait_set.with_port(port, |port, acceptor| {
-            let object = match acceptor {
-                Acceptor::Object(object) => Ok(object.clone()),
-                &Acceptor::Factory(factory) => Err(factory),
-            };
-            accept_session(port).map(|session| (session, object))
+            accept_session(port).map(|session| (session, acceptor.clone()))
         });
-        let session = result.and_then(|(handle, object)| {
-            let object = object.or_else(|factory| factory())?;
-            Ok(ServerSession {
-                handle,
-                target: Target::Object(object),
-            })
+        // Factories can take long, so they run without the lock of the port.
+        let session = result.and_then(|(handle, acceptor)| {
+            let (object, forward) = match acceptor {
+                Acceptor::Object(object) => (object, None),
+                Acceptor::Factory(factory) => (factory()?, None),
+                Acceptor::Mitm(factory) => {
+                    let (object, forward) = factory()?;
+                    (object, Some(forward))
+                }
+            };
+            let target = Target::Object(object);
+            Ok(ServerSession::new(handle, target, forward, POINTER_BUFFER))
         });
         match session {
             Ok(session) => {
@@ -289,9 +352,14 @@ impl<
     }
 
     fn close(&self, index: usize, session: ServerSession) {
-        let ServerSession { handle, target } = session;
-        // Commands may still refer to the session until its object is gone.
+        let ServerSession {
+            handle,
+            target,
+            forward,
+        } = session;
+        // The client sees the session close when everything behind it is gone.
         self.release(target);
+        drop(forward);
         drop(handle);
         self.wait_set.free(index);
     }
@@ -303,10 +371,14 @@ impl<
         }
     }
 
-    fn pointer_buffer(&self, index: usize) -> RawBuffer {
+    fn pointer_buffer(&self, index: usize, session: &ServerSession) -> RawBuffer {
         RawBuffer {
             pointer: self.pointer_buffers[index].0.get().cast(),
-            size: POINTER_BUFFER,
+            // What does not fit the buffer of the real service could not be forwarded.
+            size: match &session.forward {
+                Some(forward) => forward.pointer_buffer_size().into(),
+                None => POINTER_BUFFER,
+            },
             is_mapped: false,
             is_output: true,
         }
@@ -347,7 +419,11 @@ impl<
     const OBJECTS: usize,
 > Host for ServerManager<PORTS, SESSIONS, POINTER_BUFFER, DOMAINS, OBJECTS>
 {
-    fn open_session(&self, target: Target) -> Result<OwnedHandle> {
+    fn open_session(
+        &self,
+        target: Target,
+        forward: Option<Object<ForwardSession>>,
+    ) -> Result<OwnedHandle> {
         let index = match self.reserve() {
             Ok(index) => index,
             Err(error) => {
@@ -357,7 +433,7 @@ impl<
         };
         match create_session(false, 0) {
             Ok((handle, client)) => {
-                let session = ServerSession { handle, target };
+                let session = ServerSession::new(handle, target, forward, POINTER_BUFFER);
                 self.wait_set.wait_for_session(index, session);
                 Ok(client)
             }
@@ -436,6 +512,7 @@ fn answer(
     let reception = Reception {
         message: request,
         pointer_buffer,
+        forward: session.forward.as_ref(),
     };
 
     let context = match has_context {
@@ -447,6 +524,17 @@ fn answer(
     let result = Call::process(reception, host, &mut session.target, is_control);
     thread.set_ipc_inline_context(previous);
 
+    if let (Err(SHOULD_FORWARD), Some(forward)) = (&result, &session.forward) {
+        // SAFETY: The request still is the one from the kernel, and the command is over, so nothing
+        // uses the pointer buffer of the session.
+        #[allow(unsafe_code)]
+        unsafe { forward.forward(request, pointer_buffer) }?;
+        let result = reply(session.handle.raw(), message);
+        // SAFETY: The handles come from the reply of the real service. The moved ones went on.
+        #[allow(unsafe_code)]
+        unsafe { Message::read(message.buffer()).take_copy_handles() }.for_each(drop);
+        return result;
+    }
     let closing: Closing = result?;
     let result = reply(session.handle.raw(), message);
     drop(closing);

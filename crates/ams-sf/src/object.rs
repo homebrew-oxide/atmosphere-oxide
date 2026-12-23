@@ -168,7 +168,7 @@ impl<T: ?Sized> Slot<T> {
 ///
 /// [`interface!`](crate::interface) implements this for the trait object of an interface.
 #[doc(hidden)]
-pub trait Implementer<T>: Interface {
+pub trait Implementer<T>: 'static {
     fn upcast(slot: &'static Slot<T>) -> &'static Slot<Self>;
 }
 
@@ -236,6 +236,7 @@ type Storage = MaybeUninit<[usize; 3]>;
 struct Table<P: Protocol> {
     interface: TypeId,
     id: u32,
+    is_mitm: bool,
     /// Runs a command on the object in the storage.
     dispatch: fn(&Storage, &mut P::Call<'_>) -> Result,
     clone: fn(&Storage) -> Storage,
@@ -269,6 +270,7 @@ impl<I: ?Sized + Interface> Erased<I> {
         Table {
             interface: TypeId::of::<I>(),
             id: I::ID,
+            is_mitm: I::IS_MITM,
             dispatch: |object, call| Self::object(object).dispatch(call),
             clone: |object| Self::store(Self::object(object).clone()),
             drop: |object| {
@@ -298,6 +300,11 @@ impl<P: Protocol> AnyObject<P> {
 
     pub(crate) const fn interface_id(&self) -> u32 {
         self.table.id
+    }
+
+    /// Returns whether the object can leave requests to the real service.
+    pub(crate) const fn is_mitm(&self) -> bool {
+        self.table.is_mitm
     }
 
     /// Returns whether the object has the interface `I`.

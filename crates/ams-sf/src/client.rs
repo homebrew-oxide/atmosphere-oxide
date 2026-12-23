@@ -36,6 +36,12 @@ pub trait Connection {
     /// Returns the size of the memory that the server has for pointer buffers.
     fn pointer_buffer_size(&self) -> u16;
 
+    /// Returns what a request has in the place of the process ID. The kernel usually replaces it.
+    #[doc(alias = "override_pid")]
+    fn process_id(&self) -> u64 {
+        0
+    }
+
     /// Makes a connection for an object from a reply, or returns `None` for the wrong kind.
     fn object(&self, object: NewObject) -> Option<Self::Object>;
 }
@@ -53,6 +59,10 @@ impl<C: Connection> Connection for &C {
 
     fn pointer_buffer_size(&self) -> u16 {
         (**self).pointer_buffer_size()
+    }
+
+    fn process_id(&self) -> u64 {
+        (**self).process_id()
     }
 
     fn object(&self, object: NewObject) -> Option<C::Object> {
@@ -162,6 +172,12 @@ impl Domain {
             session: self.session.try_clone()?,
             root: self.root,
         })
+    }
+
+    /// Creates a session with one object of the domain.
+    #[doc(alias = "cmifCopyFromCurrentDomain")]
+    pub fn copy_object(&self, id: ObjectId) -> Result<Session> {
+        Session::new(cmif::copy_from_current_domain(&self.session, id)?)
     }
 
     /// Tells the server to drop an object.
