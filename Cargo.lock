@@ -22,5 +22,12 @@ name = "ams-results"
 version = "0.1.0"
 
 [[package]]
+name = "ams-tegra"
+version = "0.1.0"
+dependencies = [
+ "ams-reg",
+]
+
+[[package]]
 name = "ams-util"
 version = "0.1.0"

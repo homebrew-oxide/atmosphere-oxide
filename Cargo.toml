@@ -13,6 +13,7 @@ ams-crypto = { path = "crates/ams-crypto" }
 ams-crypto-arm64 = { path = "crates/ams-crypto-arm64" }
 ams-reg = { path = "crates/ams-reg" }
 ams-results = { path = "crates/ams-results" }
+ams-tegra = { path = "crates/ams-tegra" }
 ams-util = { path = "crates/ams-util" }
 
 [workspace.lints.rust]
