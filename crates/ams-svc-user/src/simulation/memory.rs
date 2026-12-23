@@ -52,26 +52,30 @@ impl Drop for Allocation {
     }
 }
 
-/// Address space that the host reserves on first use and only backs with memory where it is used.
+/// Address space with memory that the host reserves on first use.
 #[derive(Default)]
-struct Region(Option<Allocation>);
+struct Region(Option<AddressSpace>);
 
 impl Region {
     const SIZE: usize = 0x1000_0000;
 
-    fn start(&mut self) -> *mut u8 {
-        let new = || Allocation::new(Self::SIZE, HEAP_SIZE_ALIGNMENT);
-        self.0.get_or_insert_with(new).memory.as_ptr()
+    fn space(&mut self) -> &AddressSpace {
+        let new = || AddressSpace::with_memory(Self::SIZE, HEAP_SIZE_ALIGNMENT);
+        self.0.get_or_insert_with(new)
     }
 
     fn address(&mut self) -> usize {
-        self.start().expose_provenance()
+        self.space().region().start
     }
 
-    fn contains(&mut self, address: usize) -> bool {
-        self.0.is_some() && (self.address()..self.address() + Self::SIZE).contains(&address)
+    fn contains(&self, address: usize) -> bool {
+        let space = self.0.as_ref();
+        space.is_some_and(|space| space.region().contains(&address))
     }
 }
+
+/// The size of the region for mappings.
+const MAPPINGS_SIZE: usize = 0x4000_0000;
 
 #[derive(Clone, Copy, PartialEq)]
 struct Page {
@@ -85,7 +89,7 @@ pub struct Memory {
     heap: Region,
     heap_size: usize,
     alias: Region,
-    /// Where shared and transfer memory is mapped.
+    /// Where everything is mapped that has no region of its own.
     mappings: Option<AddressSpace>,
     pages: BTreeMap<usize, Page>,
 }
@@ -133,7 +137,7 @@ impl Memory {
             }
         }
         self.heap_size = size;
-        Ok(self.heap.start())
+        Ok(self.heap.space().start())
     }
 
     pub fn map_alias(&mut self, address: usize, size: usize) -> Result {
@@ -195,13 +199,13 @@ impl Memory {
     }
 
     fn mappings(&mut self) -> &mut AddressSpace {
-        self.mappings.get_or_insert_with(AddressSpace::reserve)
+        let new = || AddressSpace::without_memory(MAPPINGS_SIZE, HEAP_SIZE_ALIGNMENT);
+        self.mappings.get_or_insert_with(new)
     }
 
     fn check_mapping(&mut self, address: usize, size: usize) -> Result {
         check(address, size)?;
-        let start = self.mappings().address();
-        let region = start..start + AddressSpace::SIZE;
+        let region = self.mappings().region();
         match region.contains(&address) && size <= region.end - address {
             true => Ok(()),
             false => Err(svc::INVALID_MEMORY_REGION),
@@ -236,6 +240,18 @@ impl Memory {
         }
         self.mappings().unmap(address, size);
         Ok(())
+    }
+
+    /// Maps new memory.
+    pub fn map_pages(&mut self, address: usize, size: usize, state: MemoryState) -> Result {
+        self.check_mapping(address, size)?;
+        let page = Page { state, ..NORMAL };
+        self.map(address, size, &host::create_memory(size), page)
+    }
+
+    pub fn unmap_pages(&mut self, address: usize, size: usize, state: MemoryState) -> Result {
+        self.check_mapping(address, size)?;
+        self.unmap(address, size, state)
     }
 
     pub fn query(&mut self, address: usize) -> MemoryInfo {
@@ -276,8 +292,13 @@ impl Memory {
             InfoType::HEAP_REGION_ADDRESS => self.heap.address() as u64,
             InfoType::ALIAS_REGION_ADDRESS => self.alias.address() as u64,
             InfoType::HEAP_REGION_SIZE | InfoType::ALIAS_REGION_SIZE => Region::SIZE as u64,
-            InfoType::ASLR_REGION_ADDRESS => self.mappings().address() as u64,
-            InfoType::ASLR_REGION_SIZE => AddressSpace::SIZE as u64,
+            InfoType::ASLR_REGION_ADDRESS => self.mappings().region().start as u64,
+            InfoType::ASLR_REGION_SIZE => MAPPINGS_SIZE as u64,
+            InfoType::ALIAS_REGION_EXTRA_SIZE
+            | InfoType::SYSTEM_RESOURCE_SIZE_USED
+            | InfoType::SHADOW_STACK_REGION_ADDRESS
+            | InfoType::SHADOW_STACK_REGION_SIZE => 0,
+            InfoType::SYSTEM_RESOURCE_SIZE_TOTAL => Region::SIZE as u64,
             InfoType::STACK_REGION_ADDRESS => 0x10_0000_0000,
             InfoType::STACK_REGION_SIZE => 0x8000_0000,
             InfoType::TOTAL_MEMORY_SIZE => Region::SIZE as u64,

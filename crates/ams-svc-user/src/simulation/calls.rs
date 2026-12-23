@@ -10,7 +10,7 @@ use std::string::String;
 use ams_results::{Result, svc};
 use ams_svc::{
     ArbitrationType, BreakReason, Handle, InfoType, InterruptType, MemoryAttribute, MemoryInfo,
-    MemoryPermission, PageInfo, SignalType, ThreadActivity, YieldType,
+    MemoryPermission, MemoryState, PageInfo, SignalType, ThreadActivity, YieldType,
 };
 
 pub use super::address::{descriptor_address, descriptor_pointer};
@@ -651,6 +651,15 @@ pub fn query_memory(address: usize) -> Result<(MemoryInfo, PageInfo)> {
     Ok((info, PageInfo::default()))
 }
 
+/// Returns the mapping that contains an address of this process, which is the only one.
+#[doc(alias = "QueryProcessMemory")]
+pub fn query_process_memory(process: Handle, address: u64) -> Result<(MemoryInfo, PageInfo)> {
+    match process {
+        Handle::CURRENT_PROCESS => query_memory(address as usize),
+        _ => Err(svc::INVALID_HANDLE),
+    }
+}
+
 /// Maps memory in the alias region.
 ///
 /// # Safety
@@ -671,6 +680,55 @@ pub unsafe fn map_physical_memory(address: *mut u8, size: usize) -> Result {
 pub unsafe fn unmap_physical_memory(address: *mut u8, size: usize) -> Result {
     let process = current_process().expect(outside::NO_KERNEL);
     process.lock().memory.unmap_alias(address.addr(), size)
+}
+
+/// Maps unsafe memory, which the GPU can access, under the same conditions as
+/// [`map_shared_memory`].
+///
+/// # Safety
+///
+/// The destination must be unused address space.
+#[doc(alias = "MapPhysicalMemoryUnsafe")]
+pub unsafe fn map_physical_memory_unsafe(address: *mut u8, size: usize) -> Result {
+    let process = current_process().expect(outside::NO_KERNEL);
+    let memory = &mut process.lock().memory;
+    memory.map_pages(address.addr(), size, MemoryState::NORMAL)
+}
+
+/// Undoes [`map_physical_memory_unsafe`].
+///
+/// # Safety
+///
+/// Nothing may access the mapping any more.
+#[doc(alias = "UnmapPhysicalMemoryUnsafe")]
+pub unsafe fn unmap_physical_memory_unsafe(address: *mut u8, size: usize) -> Result {
+    let process = current_process().expect(outside::NO_KERNEL);
+    let memory = &mut process.lock().memory;
+    memory.unmap_pages(address.addr(), size, MemoryState::NORMAL)
+}
+
+/// Maps insecure memory, under the same conditions as [`map_shared_memory`].
+///
+/// # Safety
+///
+/// The destination must be unused address space.
+#[doc(alias = "MapInsecurePhysicalMemory")]
+pub unsafe fn map_insecure_physical_memory(address: *mut u8, size: usize) -> Result {
+    let process = current_process().expect(outside::NO_KERNEL);
+    let memory = &mut process.lock().memory;
+    memory.map_pages(address.addr(), size, MemoryState::INSECURE)
+}
+
+/// Undoes [`map_insecure_physical_memory`].
+///
+/// # Safety
+///
+/// Nothing may access the mapping any more.
+#[doc(alias = "UnmapInsecurePhysicalMemory")]
+pub unsafe fn unmap_insecure_physical_memory(address: *mut u8, size: usize) -> Result {
+    let process = current_process().expect(outside::NO_KERNEL);
+    let memory = &mut process.lock().memory;
+    memory.unmap_pages(address.addr(), size, MemoryState::INSECURE)
 }
 
 /// Creates shared memory.

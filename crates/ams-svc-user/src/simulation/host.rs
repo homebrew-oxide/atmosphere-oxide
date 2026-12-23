@@ -4,6 +4,7 @@
 //! Mapping the same memory at several addresses of the host, which must be a Unix.
 
 use core::ffi::{c_int, c_void};
+use core::ops::Range;
 use core::ptr::NonNull;
 use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::format;
@@ -54,28 +55,54 @@ pub fn create_memory(size: usize) -> File {
     file
 }
 
-/// A reserved part of the address space. Accesses outside of mappings crash.
-pub struct AddressSpace(NonNull<u8>);
+/// A reserved part of the address space. The host only backs the pages that are used.
+pub struct AddressSpace {
+    /// The whole reservation, which is larger because of the alignment.
+    reserved: NonNull<c_void>,
+    reserved_size: usize,
+    start: NonNull<u8>,
+    size: usize,
+}
 
 // SAFETY: It is only an address, and the methods that change it take `&mut self`.
 unsafe impl Send for AddressSpace {}
 
 impl AddressSpace {
-    pub const SIZE: usize = 0x4000_0000;
-
-    pub fn reserve() -> Self {
-        let flags = MAP_PRIVATE | MAP_ANONYMOUS;
-        // SAFETY: The host picks an unused address.
-        let start = unsafe {
-            let any = core::ptr::null_mut();
-            mmap(any, Self::SIZE, PROT_NONE, flags, NO_FILE, 0)
-        };
-        assert_ne!(start.addr(), usize::MAX, "the host has no address space");
-        Self(NonNull::new(start.cast()).expect("a new address"))
+    /// Reserves addresses without memory. Accesses outside of mappings crash.
+    pub fn without_memory(size: usize, align: usize) -> Self {
+        Self::reserve(size, align, PROT_NONE)
     }
 
-    pub fn address(&self) -> usize {
-        self.0.as_ptr().expose_provenance()
+    /// Reserves addresses with zeroed memory.
+    pub fn with_memory(size: usize, align: usize) -> Self {
+        Self::reserve(size, align, PROT_READ | PROT_WRITE)
+    }
+
+    fn reserve(size: usize, align: usize, protection: c_int) -> Self {
+        let flags = MAP_PRIVATE | MAP_ANONYMOUS;
+        let reserved_size = size + align;
+        // SAFETY: The host picks an unused address.
+        let reserved = unsafe {
+            let any = core::ptr::null_mut();
+            mmap(any, reserved_size, protection, flags, NO_FILE, 0)
+        };
+        assert_ne!(reserved.addr(), usize::MAX, "the host has no address space");
+        let start = reserved.map_addr(|address| address.next_multiple_of(align));
+        Self {
+            reserved: NonNull::new(reserved).expect("a new address"),
+            reserved_size,
+            start: NonNull::new(start.cast()).expect("a new address"),
+            size,
+        }
+    }
+
+    pub fn start(&self) -> *mut u8 {
+        self.start.as_ptr()
+    }
+
+    pub fn region(&self) -> Range<usize> {
+        let start = self.start().expose_provenance();
+        start..start + self.size
     }
 
     /// Replaces the pages of a range.
@@ -88,9 +115,9 @@ impl AddressSpace {
         file: c_int,
     ) {
         let size = size.next_multiple_of(page_size());
-        let offset = address - self.address();
-        assert!(address.is_multiple_of(page_size()) && offset + size <= Self::SIZE);
-        let start = self.0.as_ptr().wrapping_add(offset).cast();
+        let offset = address - self.region().start;
+        assert!(address.is_multiple_of(page_size()) && offset + size <= self.size);
+        let start = self.start().wrapping_add(offset).cast();
         // SAFETY: The range is in the reserved address space, which only this value manages. The
         // calls that lead here make sure that nothing uses the old pages.
         let result = unsafe { mmap(start, size, protection, flags | MAP_FIXED, file, 0) };
@@ -115,6 +142,6 @@ impl AddressSpace {
 impl Drop for AddressSpace {
     fn drop(&mut self) {
         // SAFETY: The simulation is over, so nothing uses its memory any more.
-        unsafe { munmap(self.0.as_ptr().cast(), Self::SIZE) };
+        unsafe { munmap(self.reserved.as_ptr(), self.reserved_size) };
     }
 }

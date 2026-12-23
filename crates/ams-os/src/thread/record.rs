@@ -260,6 +260,7 @@ impl Thread {
 
     /// Returns the start and the size of the stack.
     #[doc(alias = "GetThreadStackInfo")]
+    #[doc(alias = "GetCurrentStackInfo")]
     pub fn stack_region(&self) -> (usize, usize) {
         let stack = self.stack();
         (stack.start, stack.size)

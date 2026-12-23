@@ -5,7 +5,12 @@
 
 use core::ops::Range;
 
-use crate::MEMORY_PAGE_SIZE;
+use ams_common::TargetFirmware;
+use ams_results::{Result, os};
+use ams_svc::{Handle, InfoType, MemoryState};
+use ams_svc_user::{info, query_memory, query_process_memory};
+
+use crate::{MEMORY_PAGE_SIZE, expect_success, target_firmware};
 
 /// Unmapped pages that stay around every mapping.
 #[doc(alias = "AslrSpaceGuardSize")]
@@ -19,13 +24,22 @@ const MAX_FORBIDDEN_REGIONS: usize = 3;
 #[derive(Clone, Debug)]
 #[doc(alias = "AddressSpaceAllocator")]
 pub(crate) struct AddressSpace {
+    process: Handle,
     region: Range<usize>,
     forbidden: [Range<usize>; MAX_FORBIDDEN_REGIONS],
 }
 
 impl AddressSpace {
-    pub fn new(region: Range<usize>, forbidden: [Range<usize>; MAX_FORBIDDEN_REGIONS]) -> Self {
-        Self { region, forbidden }
+    fn new(
+        process: Handle,
+        region: Range<usize>,
+        forbidden: [Range<usize>; MAX_FORBIDDEN_REGIONS],
+    ) -> Self {
+        Self {
+            process,
+            region,
+            forbidden,
+        }
     }
 
     /// Returns a random address with room for `size` bytes and guard pages on both sides.
@@ -33,7 +47,7 @@ impl AddressSpace {
     /// The address has the given offset from a multiple of `align`. `random` returns a number from
     /// zero to its argument, and `is_free` tells whether nothing is mapped in a range.
     #[doc(alias = "AllocateSpace")]
-    pub fn find(
+    fn find(
         &self,
         size: usize,
         align: usize,
@@ -65,62 +79,93 @@ impl AddressSpace {
     }
 }
 
-#[cfg(target_os = "horizon")]
-mod horizon {
-    use super::*;
-    use crate::expect_success;
-    use crate::random::random_for_address;
-    use ams_svc::{Handle, InfoType, MemoryState};
-    use ams_svc_user::{info, query_memory};
+fn region(process: Handle, address: InfoType, size: InfoType) -> Range<usize> {
+    let get = |kind| expect_success(info(kind, process, 0)) as usize;
+    let start = get(address);
+    start..start + get(size)
+}
 
-    fn region(address: InfoType, size: InfoType) -> Range<usize> {
-        let get = |kind| expect_success(info(kind, Handle::CURRENT_PROCESS, 0)) as usize;
-        let start = get(address);
-        start..start + get(size)
+impl AddressSpace {
+    /// Returns the region of this process in which stacks can be mapped.
+    #[cfg(target_os = "horizon")]
+    #[doc(alias = "StackGuardManager")]
+    pub fn for_stacks() -> Self {
+        // Upstream takes the size of the region as its end.
+        let process = Handle::CURRENT_PROCESS;
+        let start = InfoType::STACK_REGION_ADDRESS;
+        let stacks = region(process, start, InfoType::STACK_REGION_SIZE);
+        Self::new(process, stacks, [0..0, 0..0, 0..0])
+    }
+
+    /// Returns the region of a process in which everything else can be mapped.
+    #[doc(alias = "AslrSpaceManager")]
+    pub fn for_mappings(process: Handle) -> Self {
+        let get = |address, size| region(process, address, size);
+        let everything = get(InfoType::ASLR_REGION_ADDRESS, InfoType::ASLR_REGION_SIZE);
+        let heap = get(InfoType::HEAP_REGION_ADDRESS, InfoType::HEAP_REGION_SIZE);
+        let alias = get(InfoType::ALIAS_REGION_ADDRESS, InfoType::ALIAS_REGION_SIZE);
+        let shadow_stacks = match target_firmware() >= TargetFirmware::V23_0_0 {
+            true => get(
+                InfoType::SHADOW_STACK_REGION_ADDRESS,
+                InfoType::SHADOW_STACK_REGION_SIZE,
+            ),
+            false => 0..0,
+        };
+        Self::new(process, everything, [heap, alias, shadow_stacks])
     }
 
     #[doc(alias = "CheckFreeSpace")]
-    fn is_free(range: Range<usize>) -> bool {
-        let (info, _) = expect_success(query_memory(range.start));
+    fn is_free(&self, range: Range<usize>) -> bool {
+        let info = match self.process {
+            Handle::CURRENT_PROCESS => query_memory(range.start),
+            process => query_process_memory(process, range.start as u64),
+        };
+        let (info, _) = expect_success(info);
         info.state == MemoryState::FREE && range.end as u64 <= info.base_address + info.size
     }
 
-    impl AddressSpace {
-        /// Returns the region in which stacks can be mapped.
-        #[doc(alias = "StackGuardManager")]
-        pub fn for_stacks() -> Self {
-            // Upstream takes the size of the region as its end.
-            let stacks = region(InfoType::STACK_REGION_ADDRESS, InfoType::STACK_REGION_SIZE);
-            Self::new(stacks, [0..0, 0..0, 0..0])
-        }
+    /// Calls `map` with random addresses until it does something else than fail with
+    /// [`os::INVALID_CURRENT_MEMORY_STATE`], which means that somebody else took the address.
+    ///
+    /// Large mappings get an address that lets the kernel use large pages, if there is one. For that,
+    /// `align_offset` is the address of the memory that gets mapped, or zero if it is unknown.
+    #[doc(alias = "MapAtRandomAddress")]
+    #[doc(alias = "MapAtRandomAddressWithCustomRandomGenerator")]
+    pub fn map_at_random_address(
+        &self,
+        size: usize,
+        align_offset: usize,
+        random: &mut dyn FnMut(u64) -> u64,
+        mut map: impl FnMut(usize) -> Result,
+        mut unmap: impl FnMut(usize),
+    ) -> Result<usize> {
+        const ATTEMPTS: usize = 64;
+        #[doc(alias = "AslrSpaceLargeAlign")]
+        const LARGE_ALIGN: usize = 0x20_0000;
 
-        /// Calls `map` with random addresses until it succeeds. `map` returns false if the address
-        /// is in use, which happens when another thread is faster.
-        #[doc(alias = "MapAtRandomAddress")]
-        pub fn map_at_random_address(
-            &self,
-            size: usize,
-            align: usize,
-            align_offset: usize,
-            mut map: impl FnMut(usize) -> bool,
-            mut unmap: impl FnMut(usize),
-        ) -> Option<usize> {
-            const ATTEMPTS: usize = 64;
-
-            for _ in 0..ATTEMPTS {
-                let random = &mut random_for_address;
-                let address = self.find(size, align, align_offset, random, &mut is_free)?;
-                if !map(address) {
-                    continue;
-                }
-                let end = address + size.next_multiple_of(MEMORY_PAGE_SIZE);
-                if is_free(address - GUARD_SIZE..address) && is_free(end..end + GUARD_SIZE) {
-                    return Some(address);
-                }
-                unmap(address);
+        for _ in 0..ATTEMPTS {
+            let mut find = |align, offset| {
+                let is_free = &mut |range| self.is_free(range);
+                self.find(size, align, offset, random, is_free)
+            };
+            let large = match align_offset != 0 || size >= LARGE_ALIGN {
+                true => find(LARGE_ALIGN, align_offset % LARGE_ALIGN),
+                false => None,
+            };
+            let Some(address) = large.or_else(|| find(MEMORY_PAGE_SIZE, 0)) else {
+                break;
+            };
+            match map(address) {
+                Err(os::INVALID_CURRENT_MEMORY_STATE) => continue,
+                result => result?,
             }
-            None
+            let end = address + size.next_multiple_of(MEMORY_PAGE_SIZE);
+            if self.is_free(address - GUARD_SIZE..address) && self.is_free(end..end + GUARD_SIZE) {
+                return Ok(address);
+            }
+            unmap(address);
         }
+        Err(os::OUT_OF_ADDRESS_SPACE)
     }
 }
 
@@ -133,10 +178,14 @@ mod tests {
 
     const PAGE: usize = MEMORY_PAGE_SIZE;
 
+    fn space(region: Range<usize>, forbidden: Range<usize>) -> AddressSpace {
+        AddressSpace::new(Handle::CURRENT_PROCESS, region, [forbidden, 0..0, 0..0])
+    }
+
     #[test]
     fn finds_every_gap_that_is_large_enough() {
         // Pages 64 to 128, of which 80 to 90 and everything from 100 are taken.
-        let space = AddressSpace::new(64 * PAGE..128 * PAGE, [80 * PAGE..90 * PAGE, 0..0, 0..0]);
+        let space = space(64 * PAGE..128 * PAGE, 80 * PAGE..90 * PAGE);
         let mut generator = TinyMt::from_seed(1);
         let mut found = [false; 128];
         for _ in 0..2000 {
@@ -160,7 +209,7 @@ mod tests {
 
     #[test]
     fn keeps_the_offset_from_the_alignment() {
-        let space = AddressSpace::new(3 * PAGE..4096 * PAGE, [0..0, 0..0, 0..0]);
+        let space = space(3 * PAGE..4096 * PAGE, 0..0);
         let mut generator = TinyMt::from_seed(2);
         for _ in 0..200 {
             let address = space
@@ -179,7 +228,7 @@ mod tests {
 
     #[test]
     fn gives_up_without_room() {
-        let space = AddressSpace::new(64 * PAGE..66 * PAGE, [0..0, 0..0, 0..0]);
+        let space = space(64 * PAGE..66 * PAGE, 0..0);
         assert_eq!(
             space.find(3 * PAGE, PAGE, 0, &mut |_| 0, &mut |_| true),
             None

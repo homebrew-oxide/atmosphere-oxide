@@ -80,7 +80,6 @@ pub fn random_below(end: u64) -> u64 {
 }
 
 /// Returns a random number from zero to `max`.
-#[cfg_attr(not(target_os = "horizon"), allow(dead_code))]
 #[doc(alias = "AddressSpaceAllocatorDefaultGenerateRandom")]
 pub(crate) fn random_for_address(max: u64) -> u64 {
     ADDRESSES.with(TinyMt::next_u64) % (max + 1)

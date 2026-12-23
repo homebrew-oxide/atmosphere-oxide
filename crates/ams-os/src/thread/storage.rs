@@ -302,23 +302,24 @@ impl Drop for JoinHandle {
 #[doc(alias = "MapAliasStack")]
 fn mirror_stack(original: *mut u8, size: usize) -> Result<*mut u8> {
     use crate::address_space::AddressSpace;
+    use crate::random::random_for_address;
     use ams_svc_user::map_memory;
     use core::ptr::with_exposed_provenance_mut;
 
     let address = AddressSpace::for_stacks().map_at_random_address(
         size,
-        STACK_ALIGNMENT,
         0,
+        &mut random_for_address,
         |address| {
             // SAFETY: The stack belongs to the caller, who does not touch it until the mapping is
             // gone again. The destination is free, or this fails.
             let result =
                 unsafe { map_memory(with_exposed_provenance_mut(address), original, size) };
-            match result {
-                Ok(()) => true,
-                Err(svc::INVALID_CURRENT_MEMORY | svc::INVALID_MEMORY_REGION) => false,
-                Err(error) => abort_with(error),
+            if let Err(svc::INVALID_CURRENT_MEMORY | svc::INVALID_MEMORY_REGION) = result {
+                return Err(os::INVALID_CURRENT_MEMORY_STATE);
             }
+            expect_success(result);
+            Ok(())
         },
         |address| {
             remove_mirror(Stack {
@@ -328,9 +329,7 @@ fn mirror_stack(original: *mut u8, size: usize) -> Result<*mut u8> {
             });
         },
     );
-    address
-        .map(with_exposed_provenance_mut)
-        .ok_or(os::OUT_OF_ADDRESS_SPACE)
+    address.map(with_exposed_provenance_mut)
 }
 
 #[cfg(target_os = "horizon")]

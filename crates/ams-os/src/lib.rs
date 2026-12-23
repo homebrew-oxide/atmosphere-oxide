@@ -14,6 +14,7 @@
 //! - [`wait_any`] waits for several of these at once. See [`multi_wait`] for how that works without
 //!   allocation.
 //! - [`thread`] starts threads on stacks that are part of the program.
+//! - [`memory`] gets memory from the kernel and maps memory of other processes.
 //!
 //! Errors that mean a broken program panic, as upstream aborts. The panic handler can get the code
 //! with [`abort_result`].
@@ -28,12 +29,15 @@
 extern crate std;
 
 mod abort;
-#[cfg_attr(not(target_os = "horizon"), allow(dead_code))]
 mod address_space;
+mod cache;
 mod event;
 mod firmware;
 #[allow(unsafe_code)]
+pub mod memory;
+#[allow(unsafe_code)]
 pub mod multi_wait;
+mod process;
 mod queue;
 mod random;
 #[allow(unsafe_code)]
@@ -45,11 +49,19 @@ mod tick;
 mod waiters;
 
 pub use abort::{abort_result, abort_with, expect_success};
+pub use cache::flush_data_cache;
 pub use event::{ClearMode, Event, InterruptEvent, KernelEvent, SystemEvent, TimerEvent};
 pub use firmware::{set_target_firmware, target_firmware};
+pub use memory::{
+    MemoryBlock, SharedMemory, TransferMemory, memory_heap_size, set_memory_heap_size,
+    set_memory_permission, set_memory_uncached,
+};
 pub use multi_wait::{
     MultiWait, MultiWaitHolder, ReceiveError, reply_and_receive, try_wait_any, wait_any,
     wait_any_timeout,
+};
+pub use process::{
+    current_process_id, current_program_id, free_thread_count, idle_tick_count, program_id,
 };
 pub use queue::{LightMessageQueue, MessageQueue};
 pub use random::{fill_random, random_below, random_u64};
