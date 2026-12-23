@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "exosphere/*", "mesosphere/*", "fusee/*", "stratosphere/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-only"
+publish = false
+
+[workspace.dependencies]
+ams-results = { path = "crates/ams-results" }
+
+[workspace.lints.rust]
+missing_debug_implementations = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+multiple_unsafe_ops_per_block = "warn"
+undocumented_unsafe_blocks = "deny"
+missing_safety_doc = "deny"
+
+[workspace.lints.cargo]
+unused_workspace_dependencies = "allow"

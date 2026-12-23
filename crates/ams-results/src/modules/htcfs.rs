@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (c) Atmosphère-NX
+
+//! Host file system over HTC.
+
+crate::define_results! {
+    module 31;
+
+    INVALID_ARGUMENT = 3;
+    CONNECTION_FAILURE = 100..=199;
+        HTCLOW_CHANNEL_CLOSED = 101;
+        UNEXPECTED_RESPONSE = 110..=119;
+            UNEXPECTED_RESPONSE_PROTOCOL_ID = 111;
+            UNEXPECTED_RESPONSE_PROTOCOL_VERSION = 112;
+            UNEXPECTED_RESPONSE_PACKET_CATEGORY = 113;
+            UNEXPECTED_RESPONSE_PACKET_TYPE = 114;
+            UNEXPECTED_RESPONSE_BODY_SIZE = 115;
+            UNEXPECTED_RESPONSE_BODY = 116;
+    INTERNAL_ERROR = 200..=299;
+        INVALID_SIZE = 201;
+        UNKNOWN_ERROR = 211;
+        UNSUPPORTED_PROTOCOL_VERSION = 212;
+        INVALID_REQUEST = 213;
+        INVALID_HANDLE = 214;
+        OUT_OF_HANDLE = 215;
+}

@@ -1,0 +1,10 @@
+[package]
+name = "ams-results"
+description = "Result codes shared by every Atmosphere component"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

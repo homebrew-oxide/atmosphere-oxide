@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (c) Atmosphère-NX
+
+//! Error report.
+
+crate::define_results! {
+    module 147;
+
+    NOT_INITIALIZED = 1;
+    ALREADY_INITIALIZED = 2;
+    OUT_OF_ARRAY_SPACE = 3;
+    OUT_OF_FIELD_SPACE = 4;
+    OUT_OF_MEMORY = 5;
+    NOT_SUPPORTED = 6;
+    INVALID_ARGUMENT = 7;
+    NOT_FOUND = 8;
+    FIELD_CATEGORY_MISMATCH = 9;
+    FIELD_TYPE_MISMATCH = 10;
+    ALREADY_EXISTS = 11;
+    CORRUPT_JOURNAL = 12;
+    CATEGORY_NOT_FOUND = 13;
+    REQUIRED_CONTEXT_MISSING = 14;
+    REQUIRED_FIELD_MISSING = 15;
+    FORMATTER_ERROR = 16;
+    INVALID_POWER_STATE = 17;
+    ARRAY_FIELD_TOO_LARGE = 18;
+    ALREADY_OWNED = 19;
+    TOO_MANY_OUT_ATTACHMENTS = 51;
+}

@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (c) Atmosphère-NX
+
+//! Service profile.
+
+crate::define_results! {
+    module 246;
+
+    INVALID_ARGUMENT = 100;
+    INVALID_STATE = 101;
+    NOT_IMPLEMENTED = 300;
+    NOT_SUPPORTED = 301;
+    DELAYED = 302;
+    NOT_PERMITTED = 303;
+    ALLOCATION_FAILED = 401;
+    KEY_NOT_FOUND = 600;
+    INVALID_DATA_TYPE = 601;
+    MAX_LISTENERS = 620;
+    ALREADY_LISTENING = 621;
+    NOT_LISTENING = 622;
+    MAX_OBSERVERS = 623;
+    INVALID_METADATA_VERSION = 3210;
+    INVALID_METADATA_HASH = 3211;
+    INVALID_DATA_VERSION = 3230;
+    INVALID_DATA_HASH = 3231;
+}
