@@ -1,0 +1,20 @@
+[package]
+name = "ams-fssystem"
+description = "Storages of content archives, and the buffers behind them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-fs.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-util.workspace = true
+bytemuck.workspace = true
+
+[dev-dependencies]
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true

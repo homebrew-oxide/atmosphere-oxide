@@ -224,6 +224,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-fssystem"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-os",
+ "ams-results",
+ "ams-svc-user",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-fusee-core"
 version = "0.1.0"
 dependencies = [

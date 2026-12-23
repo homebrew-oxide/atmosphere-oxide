@@ -56,6 +56,7 @@ ams-fs = { path = "crates/ams-fs" }
 ams-fs-client = { path = "crates/ams-fs-client" }
 ams-fssrv-adapters = { path = "crates/ams-fssrv-adapters" }
 ams-fssrv-sf = { path = "crates/ams-fssrv-sf" }
+ams-fssystem = { path = "crates/ams-fssystem" }
 ams-fusee-mtc = { path = "fusee/mtc" }
 ams-fusee-sdram = { path = "fusee/sdram" }
 ams-gpio = { path = "crates/ams-gpio" }
