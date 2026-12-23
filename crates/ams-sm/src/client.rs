@@ -114,7 +114,8 @@ impl ServiceManager {
 impl Drop for ServiceManager {
     #[doc(alias = "smAtmosphereCloseSession")]
     fn drop(&mut self) {
-        // The service manager also forgets the client when the session closes.
+        // If a session just closes, the service manager unregisters all services of the program.
+        // This request only fails if the service manager is gone.
         let _ = self.client.detach_client(SendProcessId);
     }
 }
