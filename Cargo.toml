@@ -19,6 +19,7 @@ ams-exo-se-model = { path = "crates/ams-exo-se-model" }
 ams-exo-soc = { path = "crates/ams-exo-soc" }
 ams-fat = { path = "crates/ams-fat" }
 ams-kern-core = { path = "crates/ams-kern-core" }
+ams-os = { path = "crates/ams-os" }
 ams-reg = { path = "crates/ams-reg" }
 ams-results = { path = "crates/ams-results" }
 ams-sdmmc = { path = "crates/ams-sdmmc" }
@@ -28,6 +29,7 @@ ams-tegra = { path = "crates/ams-tegra" }
 ams-util = { path = "crates/ams-util" }
 bitflags = "2"
 bytemuck = { version = "1", default-features = false, features = ["derive"] }
+nx-sys = { path = "../libnx-oxide/crates/nx-sys" }
 
 [workspace.lints.rust]
 missing_debug_implementations = "warn"

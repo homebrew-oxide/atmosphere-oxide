@@ -1,0 +1,20 @@
+[package]
+name = "ams-os"
+description = "Threads, locks, events and memory for system modules"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-common.workspace = true
+ams-results.workspace = true
+ams-svc.workspace = true
+ams-svc-user.workspace = true
+ams-util.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+nx-sys.workspace = true
+
+[lints]
+workspace = true

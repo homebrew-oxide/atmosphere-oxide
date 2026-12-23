@@ -294,7 +294,8 @@ fn the_heap_has_pages() {
         let heap = unsafe { set_heap_size(HEAP_SIZE_ALIGNMENT) }.unwrap();
         let (address, page) = (heap.addr(), 0x1000);
         // SAFETY: Nothing refers to the pages.
-        unsafe { set_memory_permission(heap.add(page), page, MemoryPermission::NONE) }.unwrap();
+        unsafe { set_memory_permission(heap.wrapping_add(page), page, MemoryPermission::NONE) }
+            .unwrap();
         let ranges = [0, page, 2 * page].map(|offset| {
             let (info, _) = query_memory(address + offset).unwrap();
             (

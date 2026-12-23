@@ -146,7 +146,7 @@ pub fn exit_process() -> ! {
 /// `entry` must accept `argument`. The stack must stay mapped and unused until the thread has exited.
 #[doc(alias = "CreateThread")]
 pub unsafe fn create_thread(
-    entry: extern "C" fn(usize) -> !,
+    entry: extern "C-unwind" fn(usize) -> !,
     argument: usize,
     stack_top: *mut u8,
     priority: i32,
