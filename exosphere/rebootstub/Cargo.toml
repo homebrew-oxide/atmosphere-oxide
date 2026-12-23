@@ -1,0 +1,25 @@
+[package]
+name = "exosphere-rebootstub"
+description = "The code of the boot processor that turns the console off or starts a payload"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The program itself, which is only for the boot processor.
+program = []
+
+[[bin]]
+name = "rebootstub"
+path = "src/main.rs"
+required-features = ["program"]
+
+[dependencies]
+ams-exo-boot.workspace = true
+ams-exo-soc.workspace = true
+ams-reg.workspace = true
+ams-tegra.workspace = true
+
+[lints]
+workspace = true

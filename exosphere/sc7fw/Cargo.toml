@@ -1,0 +1,28 @@
+[package]
+name = "exosphere-sc7fw"
+description = "The firmware of the boot processor that puts the console to sleep"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The program itself, which is only for the boot processor.
+program = ["dep:ams-exo-boot"]
+
+[[bin]]
+name = "sc7fw"
+required-features = ["program"]
+
+[dependencies]
+ams-exo-boot = { workspace = true, optional = true }
+ams-exo-soc.workspace = true
+ams-reg.workspace = true
+ams-tegra.workspace = true
+ams-util.workspace = true
+
+[target.'cfg(not(any(target_os = "horizon", target_os = "none")))'.dev-dependencies]
+ams-exo-mock.workspace = true
+
+[lints]
+workspace = true
