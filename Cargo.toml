@@ -9,6 +9,7 @@ license = "GPL-2.0-only"
 publish = false
 
 [workspace.dependencies]
+ams-common = { path = "crates/ams-common" }
 ams-crypto = { path = "crates/ams-crypto" }
 ams-crypto-arm64 = { path = "crates/ams-crypto-arm64" }
 ams-reg = { path = "crates/ams-reg" }
@@ -17,6 +18,7 @@ ams-svc = { path = "crates/ams-svc" }
 ams-tegra = { path = "crates/ams-tegra" }
 ams-util = { path = "crates/ams-util" }
 bitflags = "2"
+bytemuck = { version = "1", default-features = false, features = ["derive"] }
 
 [workspace.lints.rust]
 missing_debug_implementations = "warn"
