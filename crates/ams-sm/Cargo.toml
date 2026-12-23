@@ -1,0 +1,20 @@
+[package]
+name = "ams-sm"
+description = "Client of the service manager"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-svc-user.workspace = true
+bitflags = { workspace = true, features = ["bytemuck"] }
+bytemuck.workspace = true
+
+[dev-dependencies]
+ams-os.workspace = true
+
+[lints]
+workspace = true
