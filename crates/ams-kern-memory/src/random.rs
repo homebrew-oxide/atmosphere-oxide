@@ -7,6 +7,7 @@ use core::fmt;
 
 use ams_crypto::{Aes128, CtrDrbg};
 use ams_kern_base::mutex::InterruptMutex;
+use ams_util::TinyMt;
 
 type Generator = CtrDrbg<Aes128>;
 
@@ -148,6 +149,70 @@ impl Random {
 impl fmt::Debug for Random {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Random(..)")
+    }
+}
+
+/// A fast source of random bits, for the choice between free pages.
+#[derive(Debug)]
+#[doc(alias = "RandomBitGenerator")]
+pub(crate) struct BitGenerator {
+    generator: TinyMt,
+    bits: u32,
+    num_bits: u32,
+}
+
+impl BitGenerator {
+    pub fn new(seed: u32) -> Self {
+        Self {
+            generator: TinyMt::from_seed(seed),
+            bits: 0,
+            num_bits: 0,
+        }
+    }
+
+    fn next_bits(&mut self, count: u32) -> u64 {
+        let mut result = 0;
+        let mut missing = count;
+        while missing != 0 {
+            if self.num_bits == 0 {
+                self.bits = self.generator.next_u32();
+                self.num_bits = u32::BITS;
+            }
+            let count = missing.min(self.num_bits);
+            let bits = u64::from(self.bits);
+            result = result << count | bits & ((1 << count) - 1);
+            self.bits = (bits >> count) as u32;
+            self.num_bits -= count;
+            missing -= count;
+        }
+        result
+    }
+
+    /// Returns the place of a set bit. The word must not be zero.
+    #[doc(alias = "SelectRandomBit")]
+    pub fn select_bit(&mut self, word: u64) -> u32 {
+        let mut word = word;
+        let mut selected = 0;
+        let mut width = u64::BITS / 2;
+        while width != 0 {
+            let high = word >> width;
+            let low = word & ((1 << width) - 1);
+            if high != 0 && (low == 0 || self.next_bits(1) != 0) {
+                word = high;
+                selected += width;
+            } else {
+                word = low;
+            }
+            width /= 2;
+        }
+        selected
+    }
+
+    /// Returns a number that is smaller than `end`.
+    #[doc(alias = "GenerateRandom")]
+    pub fn below(&mut self, end: u64) -> u64 {
+        // One more bit than needed makes all results almost equally likely.
+        self.next_bits((1 + end.checked_ilog2().map_or(0, |log| log + 1)).min(u64::BITS)) % end
     }
 }
 
