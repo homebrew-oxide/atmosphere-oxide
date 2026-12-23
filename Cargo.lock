@@ -21,6 +21,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-dd"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-reg",
+ "ams-results",
+ "ams-svc",
+ "ams-util",
+]
+
+[[package]]
 name = "ams-reg"
 version = "0.1.0"
 

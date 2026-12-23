@@ -12,6 +12,7 @@ publish = false
 ams-common = { path = "crates/ams-common" }
 ams-crypto = { path = "crates/ams-crypto" }
 ams-crypto-arm64 = { path = "crates/ams-crypto-arm64" }
+ams-dd = { path = "crates/ams-dd" }
 ams-reg = { path = "crates/ams-reg" }
 ams-results = { path = "crates/ams-results" }
 ams-svc = { path = "crates/ams-svc" }
