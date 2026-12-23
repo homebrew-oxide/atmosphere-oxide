@@ -143,8 +143,10 @@ version = "0.1.0"
 dependencies = [
  "ams-kern-core",
  "ams-reg",
+ "ams-results",
  "ams-svc",
  "bitflags",
+ "bytemuck",
 ]
 
 [[package]]
@@ -154,6 +156,7 @@ dependencies = [
  "ams-kern-arch",
  "ams-kern-core",
  "ams-reg",
+ "ams-results",
  "ams-svc",
 ]
 

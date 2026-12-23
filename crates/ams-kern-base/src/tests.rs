@@ -8,17 +8,23 @@ use std::sync::atomic::Ordering::SeqCst;
 use std::sync::{Arc, Mutex};
 use std::vec::Vec;
 
+use ams_kern_arch::gic::{InterruptId, Trigger};
 use ams_kern_arch::timer;
+use ams_kern_arch::user::Fault;
+use ams_kern_core::address::ProcessAddress;
+use ams_kern_core::cpu::CoreId;
 use ams_kern_core::resource::Resource;
 use ams_kern_core::scheduler::{ParkKey, Timeout};
+use ams_results::svc;
 use ams_svc::TICKS_PER_SECOND;
 
 use crate::cell::SchedulerCell;
+use crate::interrupt::Handler;
 use crate::mutex::{InterruptMutex, LightCondvar, LightMutex, SpinMutex};
 use crate::resource_limit::{Reservation, ResourceLimit};
 use crate::simulation::Simulation;
 use crate::slab::{self, Kind, Object, Slab};
-use crate::{sched, thread};
+use crate::{cache, interrupt, sched, thread};
 
 /// What happened, in order.
 #[derive(Clone, Default)]
@@ -386,4 +392,81 @@ fn reservations_wait_for_announced_resources() {
     assert_eq!(limit.accounts().current(Resource::Threads), 0);
     drop(limit);
     slab::destroy_closed();
+}
+
+#[test]
+fn interrupts_of_devices_signal_objects() {
+    let simulation = Simulation::new();
+    let log = Log::default();
+    let id = InterruptId::new(100).unwrap();
+    let object = sched::lock().create_object().unwrap();
+    let handler = Handler::Signal(object);
+    assert_eq!(interrupt::bind(id, Trigger::Level, handler), Ok(()));
+    assert_eq!(interrupt::bind(id, Trigger::Edge, handler), Err(svc::BUSY));
+    let timer = InterruptId::PHYSICAL_TIMER;
+    assert_eq!(
+        interrupt::bind(timer, Trigger::Level, handler),
+        Err(svc::OUT_OF_RANGE)
+    );
+
+    let waiter = simulation.spawn(20, {
+        let log = log.clone();
+        move || {
+            let _ = sched::lock().wait_objects(&[object], Timeout::Forever);
+            log.add("signaled");
+        }
+    });
+    simulation.run();
+    simulation.interrupt(InterruptId::new(101).unwrap());
+    simulation.run();
+    assert!(log.take().is_empty());
+    simulation.interrupt(id);
+    assert!(!sched::lock().is_signaled(object));
+    simulation.run();
+    assert_eq!(log.take(), ["signaled"]);
+    assert!(waiter.has_ended());
+
+    sched::lock().set_signaled(object, false);
+    interrupt::clear(id);
+    simulation.interrupt(id);
+    interrupt::unbind(id);
+    sched::lock().remove_object(object);
+    simulation.run();
+}
+
+#[test]
+fn handlers_run_on_the_idle_thread() {
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    let simulation = Simulation::new();
+    let id = InterruptId::MEMORY_CONTROLLER;
+    let call = || {
+        assert!(std::ptr::eq(
+            thread::current(),
+            thread::idle_thread(CoreId::FIRST)
+        ));
+        CALLS.fetch_add(1, SeqCst);
+        interrupt::clear(InterruptId::MEMORY_CONTROLLER);
+    };
+    interrupt::bind(id, Trigger::Level, Handler::Call(call)).unwrap();
+    for calls in 1..3 {
+        simulation.interrupt(id);
+        simulation.run();
+        assert_eq!(CALLS.load(SeqCst), calls);
+    }
+    interrupt::unbind(id);
+}
+
+#[test]
+fn maintenance_works_on_whole_lines_of_the_process() {
+    let _simulation = Simulation::new();
+    let address = ProcessAddress::new;
+    assert_eq!(cache::flush_process(address(0x1010), 0x35), Ok(()));
+    assert_eq!(cache::invalidate_process(address(0x1010), 0x10), Ok(()));
+    assert_eq!(cache::invalidate_process(address(0x1010), 0x100), Ok(()));
+    assert_eq!(cache::invalidate_process(address(0x1000), 0), Ok(()));
+    assert_eq!(cache::store_process(address(u64::MAX), 2), Err(Fault));
+    let last = address((1 << 48) - 1);
+    assert_eq!(cache::store_process(last, 2), Err(Fault));
+    cache::flush_all();
+    cache::invalidate_instructions();
 }

@@ -3,7 +3,8 @@
 
 //! The parts of the kernel that depend on the processor.
 //!
-//! On the console, [`cpu`], [`context`] and [`timer`] use the processor. On any
+//! On the console, [`cpu`], [`cache`], [`context`], [`timer`] and [`user`] use the
+//! processor. On any
 //! other target they simulate one core, so everything that is built on this
 //! crate can run in tests. There each thread of the kernel is a thread of the
 //! host, but only one of them runs at a time, and the clock only moves when a
@@ -15,10 +16,14 @@
 #![cfg_attr(any(target_os = "none", target_os = "horizon"), no_std)]
 #![deny(unsafe_code)]
 
+#[allow(unsafe_code)]
+pub mod cache;
 pub mod exception;
 pub mod gic;
 #[allow(unsafe_code)]
 mod set_once;
+#[allow(unsafe_code)]
+pub mod user;
 
 #[cfg(any(target_os = "none", target_os = "horizon"))]
 #[allow(unsafe_code)]

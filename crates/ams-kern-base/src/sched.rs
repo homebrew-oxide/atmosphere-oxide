@@ -39,6 +39,7 @@ struct Core {
     /// When the core switched the last time.
     last_switch: AtomicI64,
     is_timer_due: AtomicBool,
+    has_handlers: AtomicBool,
 }
 
 static CORES: [Core; NUM_CORES] = [const {
@@ -46,6 +47,7 @@ static CORES: [Core; NUM_CORES] = [const {
         stack: AtomicU64::new(0),
         last_switch: AtomicI64::new(0),
         is_timer_due: AtomicBool::new(false),
+        has_handlers: AtomicBool::new(false),
     }
 }; NUM_CORES];
 
@@ -283,12 +285,23 @@ pub fn request_scheduling() {
 
 /// Handles the interrupt of the timer. The threads whose time is over wake up
 /// when the core runs its idle thread, which happens as soon as possible.
-pub fn on_timer_interrupt() {
+pub(crate) fn on_timer_interrupt() {
     timer::clear_deadline();
-    CORES[cpu::current_core().index()]
-        .is_timer_due
-        .store(true, Relaxed);
-    request_scheduling();
+    let core = &CORES[cpu::current_core().index()];
+    core.is_timer_due.store(true, Relaxed);
+}
+
+/// Lets the idle thread of the current core run the handlers of interrupts.
+pub(crate) fn add_handlers() {
+    let core = &CORES[cpu::current_core().index()];
+    core.has_handlers.store(true, Relaxed);
+}
+
+/// Returns whether interrupts have left something to do.
+#[doc(alias = "IsInterruptTaskRunnable")]
+fn has_interrupt_tasks(core: CoreId) -> bool {
+    let core = &CORES[core.index()];
+    core.is_timer_due.load(Relaxed) || core.has_handlers.load(Relaxed)
 }
 
 /// Runs what interrupts have left to do. Only idle threads do this.
@@ -300,6 +313,9 @@ fn run_interrupt_tasks(core: CoreId) {
         if let Some(tick) = next {
             timer::set_deadline(tick);
         }
+    }
+    if CORES[core.index()].has_handlers.swap(false, Relaxed) {
+        interrupt::run_handlers(core);
     }
 }
 
@@ -324,7 +340,7 @@ extern "C-unwind" fn choose_next() -> *const ThreadContext {
     let idle = thread::idle_thread(core);
     loop {
         let next = status.take_next();
-        if CORES[core.index()].is_timer_due.load(Relaxed) {
+        if has_interrupt_tasks(core) {
             enter(core, idle);
             run_interrupt_tasks(core);
             // Finding a thread again is part of the switch, not of the task.

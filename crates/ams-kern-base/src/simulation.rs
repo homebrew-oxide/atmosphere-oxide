@@ -11,6 +11,7 @@ use std::ptr;
 use std::sync::{Mutex, MutexGuard, Once};
 use std::vec::Vec;
 
+use ams_kern_arch::gic::InterruptId;
 use ams_kern_arch::timer;
 use ams_kern_core::address::VirtualAddress;
 use ams_kern_core::arena::Slot;
@@ -20,8 +21,8 @@ use ams_kern_core::scheduler::{
 };
 
 use crate::process::{self, ProcessControl};
-use crate::sched;
 use crate::thread::{self, NUM_BOOT_THREADS, Start, ThreadControl};
+use crate::{interrupt, sched};
 
 /// The number of threads that can exist at once.
 pub const NUM_THREADS: usize = 64;
@@ -93,11 +94,17 @@ impl Simulation {
         let end = timer::tick() + ticks;
         while let Some(deadline) = timer::deadline().filter(|&deadline| deadline <= end) {
             if timer::advance_to(deadline) {
-                sched::on_timer_interrupt();
+                interrupt::handle(InterruptId::PHYSICAL_TIMER);
             }
             self.run();
         }
         timer::advance_to(end);
+    }
+
+    /// Lets an interrupt arrive. Its handler runs with the next call of
+    /// [`Simulation::run`].
+    pub fn interrupt(&self, id: InterruptId) {
+        interrupt::handle(id);
     }
 
     /// Starts a thread of the kernel. It runs with the next call of

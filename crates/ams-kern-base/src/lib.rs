@@ -55,8 +55,9 @@
 #![deny(unsafe_code)]
 
 #[allow(unsafe_code)]
-pub mod cell;
+pub mod cache;
 #[allow(unsafe_code)]
+pub mod cell;
 pub mod interrupt;
 #[allow(unsafe_code)]
 pub mod mutex;
