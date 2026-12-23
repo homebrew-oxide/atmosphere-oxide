@@ -62,6 +62,7 @@ ams-kern-memory = { path = "crates/ams-kern-memory" }
 ams-lmem = { path = "crates/ams-lmem" }
 ams-mem = { path = "crates/ams-mem" }
 ams-os = { path = "crates/ams-os" }
+ams-pinmux = { path = "crates/ams-pinmux" }
 ams-reg = { path = "crates/ams-reg" }
 ams-results = { path = "crates/ams-results" }
 ams-runtime = { path = "crates/ams-runtime" }

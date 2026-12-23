@@ -49,6 +49,7 @@ dependencies = [
  "ams-os",
  "ams-reg",
  "ams-results",
+ "ams-smc",
  "ams-svc",
  "ams-svc-user",
 ]
@@ -191,9 +192,9 @@ dependencies = [
  "ams-dd-user",
  "ams-ddsf",
  "ams-exo-mock",
- "ams-exo-soc",
  "ams-reg",
  "ams-results",
+ "ams-smc",
  "ams-tegra",
  "ams-wec",
 ]
@@ -313,6 +314,17 @@ dependencies = [
  "lz4_flex",
  "nx-format",
  "serde_json",
+]
+
+[[package]]
+name = "ams-pinmux"
+version = "0.1.0"
+dependencies = [
+ "ams-dd-user",
+ "ams-exo-mock",
+ "ams-reg",
+ "ams-smc",
+ "ams-tegra",
 ]
 
 [[package]]
