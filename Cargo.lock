@@ -41,6 +41,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-ddsf"
+version = "0.1.0"
+dependencies = [
+ "ams-dd",
+ "ams-os",
+ "ams-results",
+ "ams-svc-user",
+ "ams-util",
+ "bitflags",
+]
+
+[[package]]
 name = "ams-display"
 version = "0.1.0"
 dependencies = [
