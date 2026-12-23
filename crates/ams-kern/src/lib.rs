@@ -27,7 +27,7 @@ pub mod event;
 #[allow(unsafe_code)]
 pub mod exception;
 pub mod kernel;
-mod memory;
+pub mod memory;
 pub mod object;
 pub mod process;
 #[cfg(not(any(target_os = "none", target_os = "horizon")))]

@@ -10,6 +10,7 @@ use ams_kern_core::resource::Resource;
 use ams_kern_core::scheduler::SyncKey;
 use ams_results::{Result, svc};
 
+use crate::kernel;
 use crate::process::Process;
 
 /// An event that stays signaled until a thread resets it.
@@ -49,9 +50,8 @@ impl Object for Event {
 impl Event {
     /// Creates an event that counts for the limit of `owner`.
     pub fn new(owner: &KRef<Process>) -> Result<KRef<Self>> {
-        let reservation = Reservation::new(owner.resource_limit(), Resource::Events, 1)
-            .ok_or(svc::LIMIT_REACHED)?;
-        let mut event = Self::slab().allocate().ok_or(svc::OUT_OF_RESOURCE)?;
+        let (mut event, reservation) =
+            kernel::allocate::<Self>(owner.resource_limit(), Resource::Events)?;
         event.reservation = Some(reservation);
         event.owner = Some(owner.clone());
         let key = sched::lock().create_object().ok_or(svc::OUT_OF_RESOURCE)?;

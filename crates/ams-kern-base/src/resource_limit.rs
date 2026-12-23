@@ -19,6 +19,10 @@ use crate::thread;
 /// This is ten seconds.
 const DEFAULT_TIMEOUT: i64 = 10 * ams_svc::TICKS_PER_SECOND;
 
+fn default_timeout() -> Timeout {
+    Timeout::At(timer::tick() + DEFAULT_TIMEOUT)
+}
+
 /// Resources that several processes share up to a limit.
 ///
 /// Its lock can be taken while any other [`LightMutex`] is held.
@@ -83,8 +87,7 @@ impl ResourceLimit {
     /// that itself.
     #[must_use]
     pub fn reserve(&self, which: Resource, value: i64) -> bool {
-        let timeout = Timeout::At(timer::tick() + DEFAULT_TIMEOUT);
-        self.reserve_until(which, value, timeout)
+        self.reserve_until(which, value, default_timeout())
     }
 
     #[must_use]
@@ -147,7 +150,28 @@ impl Reservation {
     /// Returns `None` if there is not enough, see [`ResourceLimit::reserve`]. Zero
     /// is always enough.
     pub fn new(limit: &KRef<ResourceLimit>, which: Resource, value: i64) -> Option<Self> {
-        (value == 0 || limit.reserve(which, value)).then(|| Self {
+        Self::new_until(limit, which, value, default_timeout())
+    }
+
+    /// Adds something to the limit that is already in use.
+    pub fn with_new_limit(limit: &KRef<ResourceLimit>, which: Resource, value: i64) -> Self {
+        limit.add(which, value);
+        Self {
+            limit: limit.clone(),
+            which,
+            value,
+            is_announced: AtomicBool::new(false),
+        }
+    }
+
+    /// Waits until `timeout` at most.
+    pub fn new_until(
+        limit: &KRef<ResourceLimit>,
+        which: Resource,
+        value: i64,
+        timeout: Timeout,
+    ) -> Option<Self> {
+        (value == 0 || limit.reserve_until(which, value, timeout)).then(|| Self {
             limit: limit.clone(),
             which,
             value,

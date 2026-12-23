@@ -32,6 +32,8 @@ mod physical;
 mod pieces;
 mod process;
 mod query;
+#[cfg(not(any(target_os = "none", target_os = "horizon")))]
+mod simulated;
 mod space;
 mod stack;
 #[cfg(test)]

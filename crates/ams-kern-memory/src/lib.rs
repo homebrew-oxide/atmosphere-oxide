@@ -33,6 +33,6 @@ pub mod random;
 pub mod resource;
 pub mod secure;
 pub mod tables;
-#[cfg(test)]
-mod testing;
+#[cfg(not(any(target_os = "none", target_os = "horizon")))]
+pub mod testing;
 pub mod unsafe_memory;

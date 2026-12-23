@@ -13,7 +13,7 @@ use core::sync::atomic::{AtomicI32, AtomicU32, AtomicUsize};
 use ams_kern_arch::cpu;
 use ams_kern_arch::exception::ThreadFlags;
 use ams_kern_base::cell::{SchedulerCell, Token};
-use ams_kern_base::mutex::{LightMutex, SpinMutex};
+use ams_kern_base::mutex::{LightMutex, LightMutexGuard, SpinMutex};
 use ams_kern_base::process::ProcessControl;
 use ams_kern_base::resource_limit::{Reservation, ResourceLimit};
 use ams_kern_base::sched;
@@ -23,38 +23,39 @@ use ams_kern_core::address::ProcessAddress;
 use ams_kern_core::capabilities::{Capabilities, SvcSet};
 use ams_kern_core::cpu::{CoreId, CoreMask, NUM_CORES, Priority};
 use ams_kern_core::handle_table::{self, HandleTable};
+use ams_kern_core::memory::{Permission, State};
 use ams_kern_core::resource::Resource;
 use ams_kern_core::scheduler::{
     ProcessKey, RunState, Scheduler, Suspension, SyncKey, ThreadKey, Waiting,
 };
+use ams_kern_memory::pages::manager::Pool;
+use ams_kern_memory::resource::SystemResource;
+use ams_kern_memory::tables::{ProcessPageTable, ThreadLocalPages};
 use ams_results::{Result, svc};
 use ams_svc::{
-    CreateProcessParameter, CreateProcessParameterFlag, DebugException, Handle, MemoryState,
-    ProcessActivity, ProcessExitReason, ProcessState, ThreadLocalRegion,
+    CreateProcessParameter, CreateProcessParameterFlag, DebugException, Handle, ProcessActivity,
+    ProcessExitReason, ProcessState, ThreadLocalRegion,
 };
 
 use self::debugger::Debugger;
+use crate::current;
 use crate::debug::Event;
 use crate::exception::permissions;
-use crate::memory::{ProcessPageTable, ThreadLocalPage};
+use crate::memory;
 use crate::object::{FromObject, KernelObject};
 use crate::thread::{Thread, UserStart};
 use crate::worker::{self, Ending};
-use crate::{NUM_THREADS, current};
 
-#[cfg(not(any(target_os = "none", target_os = "horizon")))]
+#[allow(unsafe_code)]
 mod creation;
 mod debugger;
+
+pub use creation::INITIAL_IDS;
 
 /// The number of random values that a process can ask for.
 const NUM_ENTROPY: usize = 4;
 
 const PAGE_SIZE: usize = ams_kern_core::address::PAGE_SIZE;
-
-/// The most pages with thread local regions, if all threads are in one process.
-/// The process has one region itself.
-const NUM_LOCAL_PAGES: usize =
-    (NUM_THREADS + 1).div_ceil(PAGE_SIZE / size_of::<ThreadLocalRegion>());
 
 /// A process.
 #[derive(Debug)]
@@ -63,7 +64,7 @@ pub struct Process {
     /// Held while the process starts, ends or is paused.
     state_lock: LightMutex<()>,
     threads: LightMutex<ThreadList>,
-    local_pages: LightMutex<LocalPages>,
+    local_pages: ThreadLocalPages,
     page_table: ProcessPageTable,
     lifecycle: SchedulerCell<Lifecycle>,
     link: SchedulerCell<Option<KRef<Self>>>,
@@ -74,6 +75,9 @@ pub struct Process {
     program: Program,
     capabilities: Capabilities,
     resource_limit: Option<KRef<ResourceLimit>>,
+    pool: Pool,
+    /// Where the page table has its memory from.
+    resource: Option<SystemResource>,
     /// The memory for exceptions that the process handles.
     local_region: Option<(ProcessAddress, &'static ThreadLocalRegion)>,
     max_memory: usize,
@@ -110,9 +114,6 @@ struct Lifecycle {
     #[doc(alias = "GetDebugObject")]
     debugger: Option<Debugger>,
 }
-
-#[derive(Debug)]
-struct LocalPages([Option<ThreadLocalPage>; NUM_LOCAL_PAGES]);
 
 impl Program {
     const EMPTY: Self = Self {
@@ -153,7 +154,7 @@ impl Object for Process {
     const EMPTY: Self = Self {
         state_lock: LightMutex::new(()),
         threads: LightMutex::new(ThreadList::new()),
-        local_pages: LightMutex::new(LocalPages([const { None }; NUM_LOCAL_PAGES])),
+        local_pages: ThreadLocalPages::new(),
         page_table: ProcessPageTable::EMPTY,
         lifecycle: SchedulerCell::new(Lifecycle::EMPTY),
         link: SchedulerCell::new(None),
@@ -162,6 +163,8 @@ impl Object for Process {
         program: Program::EMPTY,
         capabilities: Capabilities::EMPTY,
         resource_limit: None,
+        pool: Pool::System,
+        resource: None,
         local_region: None,
         max_memory: 0,
         entropy: [0; NUM_ENTROPY],
@@ -182,9 +185,19 @@ impl Object for Process {
         if let Some((address, _)) = self.local_region.take() {
             self.free_thread_local_region(address);
         }
-        debug_assert!(self.local_pages.get_mut().0.iter().all(Option::is_none));
-        if let Some(limit) = self.resource_limit.take() {
-            let used = self.used_own_memory() as i64;
+        let limit = self.resource_limit.take();
+        let limit = limit.map(|limit| (limit, self.used_own_memory() as i64));
+        self.page_table.finalize();
+        if self
+            .resource
+            .take()
+            .is_some_and(|resource| resource.is_secure())
+            && self.names.is_some()
+        {
+            let manager = memory::get().manager();
+            manager.clear_optimized_process(self.id(), self.pool);
+        }
+        if let Some((limit, used)) = limit {
             let announced = *self.announced_memory.get_mut() as i64;
             limit.release_with_hint(Resource::PhysicalMemory, used, used - announced);
         }
@@ -199,53 +212,6 @@ impl Object for Process {
         *self.main_stack_size.get_mut() = 0;
         *self.announced_memory.get_mut() = 0;
     }
-}
-
-impl LocalPages {
-    fn reserve(
-        &mut self,
-        table: &ProcessPageTable,
-    ) -> Result<(ProcessAddress, &'static ThreadLocalRegion)> {
-        if let Some(region) = self
-            .0
-            .iter_mut()
-            .flatten()
-            .find_map(ThreadLocalPage::reserve)
-        {
-            return Ok(region);
-        }
-        let free = self.0.iter_mut().find(|page| page.is_none());
-        let page = free
-            .ok_or(svc::OUT_OF_MEMORY)?
-            .insert(ThreadLocalPage::new(table)?);
-        Ok(page.reserve().expect("a new page is free"))
-    }
-
-    fn release(&mut self, table: &ProcessPageTable, address: ProcessAddress) {
-        let slot = self
-            .0
-            .iter_mut()
-            .find(|page| page.as_ref().is_some_and(|page| page.contains(address)))
-            .expect("the region belongs to the process");
-        if let Some(page) = slot {
-            page.release(address);
-        }
-        if let Some(page) = slot.take_if(|page| page.is_free()) {
-            page.finalize(table);
-        }
-    }
-}
-
-/// Removes what the last thread has left behind.
-fn clear(region: &ThreadLocalRegion) {
-    for word in region.message_buffer.iter().chain(&region.user) {
-        word.store(0, Relaxed);
-    }
-    region.disable_count.store(0, Relaxed);
-    region.interrupt_flag.store(0, Relaxed);
-    region.cache_maintenance_flag.store(0, Relaxed);
-    region.thread_cpu_time.store(0, Relaxed);
-    region.thread_handle.store(0, Relaxed);
 }
 
 /// What a process consists of.
@@ -337,10 +303,55 @@ impl Process {
         self.main_stack_size.load(Relaxed)
     }
 
-    /// Returns the size of the memory without the one for the kernel.
+    /// Returns the size of the memory without the one for the page table.
     #[doc(alias = "GetUsedNonSystemUserPhysicalMemorySize")]
     pub fn used_own_memory(&self) -> usize {
         self.page_table.normal_memory_size() + self.program.code_size + self.main_stack_size()
+    }
+
+    /// Returns the size of the memory for the page table, as far as it counts for
+    /// the limit.
+    #[doc(alias = "GetRequiredSecureMemorySize")]
+    fn used_secure_memory(&self) -> usize {
+        match &self.resource {
+            Some(SystemResource::Secure(resource)) => resource.required_secure_memory_size(),
+            _ => 0,
+        }
+    }
+
+    #[doc(alias = "GetUsedUserPhysicalMemorySize")]
+    pub fn used_memory(&self) -> usize {
+        self.used_own_memory() + self.used_secure_memory()
+    }
+
+    /// Returns how much memory the process can have, with what it already has.
+    #[doc(alias = "GetTotalUserPhysicalMemorySize")]
+    pub fn total_memory(&self) -> usize {
+        let accounts = self.resource_limit().accounts();
+        let free = accounts.free(Resource::PhysicalMemory) as usize;
+        self.max_memory.min(self.used_memory() + free)
+    }
+
+    /// Returns the total without the memory for the page table.
+    #[doc(alias = "GetTotalNonSystemUserPhysicalMemorySize")]
+    pub fn total_own_memory(&self) -> usize {
+        self.total_memory() - self.used_secure_memory()
+    }
+
+    /// Returns the size of the memory that only the page table of this process can
+    /// use, and how much of it is in use.
+    #[doc(alias = "GetTotalSystemResourceSize")]
+    #[doc(alias = "GetUsedSystemResourceSize")]
+    pub fn system_resource_sizes(&self) -> (usize, usize) {
+        match &self.resource {
+            Some(SystemResource::Secure(resource)) => (resource.size(), resource.used_size()),
+            _ => (0, 0),
+        }
+    }
+
+    #[doc(alias = "GetMemoryPool")]
+    pub fn pool(&self) -> Pool {
+        self.pool
     }
 
     /// Finds a process by its identifier.
@@ -452,14 +463,14 @@ impl Process {
     pub(crate) fn new_thread_local_region(
         &self,
     ) -> Result<(ProcessAddress, &'static ThreadLocalRegion)> {
-        let (address, region) = self.local_pages.lock().reserve(&self.page_table)?;
-        clear(region);
-        Ok((address, region))
+        self.local_pages.create(&self.page_table)
     }
 
     #[doc(alias = "DeleteThreadLocalRegion")]
     pub(crate) fn free_thread_local_region(&self, address: ProcessAddress) {
-        self.local_pages.lock().release(&self.page_table, address);
+        self.local_pages
+            .delete(&self.page_table, address)
+            .expect("the region belongs to the process");
     }
 
     #[doc(alias = "IncrementRunningThreadCount")]
@@ -532,6 +543,12 @@ impl Process {
 
 /// Start and end.
 impl Process {
+    /// Keeps the process from starting, ending and being paused.
+    #[doc(alias = "GetStateLock")]
+    pub(crate) fn lock_state(&self) -> LightMutexGuard<'_, ()> {
+        self.state_lock.lock()
+    }
+
     #[doc(alias = "ChangeState")]
     fn change_state(&self, scheduler: &mut Scheduler, token: &mut Token, state: ProcessState) {
         let lifecycle = self.lifecycle.borrow_mut(token);
@@ -565,6 +582,7 @@ impl Process {
             ProcessState::CREATED_ATTACHED => ProcessState::RUNNING_ATTACHED,
             _ => return Err(svc::INVALID_STATE),
         };
+        let thread = Thread::reserve(this)?;
 
         let code_size = this.program.code_size;
         let total = stack_size
@@ -581,20 +599,22 @@ impl Process {
         let num_pages = stack_size / PAGE_SIZE;
         let stack = match num_pages {
             0 => None,
-            _ => Some(this.page_table.map_stack(num_pages)?),
+            _ => {
+                let permission = Permission::USER_READ_WRITE;
+                let stack = this
+                    .page_table
+                    .map_new(num_pages, State::STACK, permission)?;
+                Some(stack)
+            }
         };
         this.main_stack_size.store(stack_size, Relaxed);
-        let stack_end = stack.map_or(ProcessAddress::NULL, |start| {
-            ProcessAddress::new(start.get() + stack_size as u64)
-        });
-        let result = this
-            .page_table
-            .set_max_heap_size(this.max_memory - total)
-            .and_then(|()| Self::start_main_thread(this, priority, stack_end, state, running));
+        let stack_end = stack.map_or(ProcessAddress::NULL, |start| start + num_pages * PAGE_SIZE);
+        this.page_table.set_max_heap_size(this.max_memory - total);
+        let result = Self::start_main_thread(this, thread, priority, stack_end, state, running);
         if let Err(error) = result {
             if let Some(start) = stack {
                 this.page_table
-                    .unmap_pages(start, num_pages, MemoryState::STACK)
+                    .unmap(start, num_pages, State::STACK)
                     .expect("the stack was just mapped");
             }
             this.main_stack_size.store(0, Relaxed);
@@ -607,6 +627,7 @@ impl Process {
 
     fn start_main_thread(
         this: &KRef<Self>,
+        reservation: Reservation,
         priority: Priority,
         stack: ProcessAddress,
         state: ProcessState,
@@ -615,7 +636,7 @@ impl Process {
         let size = this.capabilities.handle_table_size();
         this.handles.lock().initialize(size as i32)?;
         let result = this
-            .create_main_thread(this, priority, stack)
+            .create_main_thread(this, reservation, priority, stack)
             .and_then(|thread| {
                 this.set_state(running);
                 Thread::run(&thread).inspect_err(|_| this.set_state(state))
@@ -633,6 +654,7 @@ impl Process {
     fn create_main_thread(
         &self,
         this: &KRef<Self>,
+        thread: Reservation,
         priority: Priority,
         stack: ProcessAddress,
     ) -> Result<KRef<Thread>> {
@@ -645,7 +667,9 @@ impl Process {
             priority,
             virtual_core: self.ideal_core() as usize,
         };
-        let thread = Thread::new_user(this, &start)?;
+        let mut thread = Thread::new_user(this, thread, &start)?;
+        thread.is_main = true;
+        let thread = Thread::publish(thread, this);
         if let Some(region) = thread.control().user_region() {
             region.thread_handle.store(handle.0, Relaxed);
         }

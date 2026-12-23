@@ -18,8 +18,8 @@ use ams_results::{Result, svc};
 use ams_svc::abi::Registers;
 use ams_svc::memory_map::arm64::MEMORY_REGION_39_SIZE;
 use ams_svc::{
-    BreakPointType, DebugException, DebugInfo, ExceptionType, SpecificException, ThreadLocalRegion,
-    aarch32, aarch64,
+    BreakPointType, DebugException, DebugInfo, ExceptionType, SpecificException, SvcId,
+    ThreadLocalRegion, aarch32, aarch64,
 };
 
 use crate::debug::Event;
@@ -229,7 +229,7 @@ fn handle_call(current: &ThreadControl, frame: &UserFrame, id: u8) -> bool {
         registers = registers.map(|value| value & u64::from(u32::MAX));
     }
     with_interrupts(|| call(&mut registers));
-    if frame.is_completed() {
+    if id == SvcId::ReturnFromException as u8 {
         // The process continues after an exception, see `return_from_exception`.
         frame.set_step(true);
         finish_work(current);
@@ -237,7 +237,10 @@ fn handle_call(current: &ThreadControl, frame: &UserFrame, id: u8) -> bool {
             .context()
             .clear_flag(ThreadFlags::CALLING_SVC | ThreadFlags::IN_USER_EXCEPTION_HANDLER);
     } else {
-        frame.finish_call(&registers);
+        // A debugger can have changed the registers during the call.
+        if !frame.is_completed() {
+            frame.finish_call(&registers);
+        }
         frame.set_step(false);
         finish_work(current);
         current.context().clear_flag(ThreadFlags::CALLING_SVC);

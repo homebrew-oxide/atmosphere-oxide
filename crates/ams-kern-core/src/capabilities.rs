@@ -230,24 +230,6 @@ impl Capabilities {
         program_type: 0,
     };
 
-    /// Returns what a process has in a test, which can use the cores for processes
-    /// and all calls in `calls`.
-    #[cfg(not(any(target_os = "none", target_os = "horizon")))]
-    pub fn simulated(kernel_version: KernelVersion, calls: &[SvcId]) -> Self {
-        let mut capabilities = Self {
-            core_mask: 0b1111,
-            physical_core_mask: CoreMask::ALL,
-            priority_mask: !0xF,
-            handle_table_size: 64,
-            kernel_version,
-            ..Self::EMPTY
-        };
-        for &id in calls {
-            capabilities.calls.set(id, true);
-        }
-        capabilities
-    }
-
     /// Reads the descriptors of a process that starts with the kernel. Such a
     /// process can use every core.
     pub fn for_initial_process(words: &[u32], environment: &mut impl Environment) -> Result<Self> {

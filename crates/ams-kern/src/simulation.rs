@@ -10,22 +10,24 @@
 
 use std::iter;
 use std::mem::MaybeUninit;
-use std::sync::atomic::AtomicU64;
-use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex, Once};
 use std::vec::Vec;
 
 use ams_kern_arch::exception::{ExceptionContext, ExceptionRegisters, ThreadFlags};
-use ams_kern_arch::{context, cpu, monitor};
+use ams_kern_arch::user::simulated::{Access, Page};
+use ams_kern_arch::{context, cpu, monitor, user};
 use ams_kern_base::resource_limit::ResourceLimit;
 use ams_kern_base::sched;
 use ams_kern_base::simulation as base;
 use ams_kern_base::slab::{self, KRef, Object};
 use ams_kern_base::thread::{self, UserFrame};
-use ams_kern_core::address::ProcessAddress;
-use ams_kern_core::capabilities::Capabilities;
+use ams_kern_core::address::{PAGE_SIZE, ProcessAddress};
 use ams_kern_core::cpu::{CoreId, Priority};
 use ams_kern_core::resource::Resource;
+use ams_kern_memory::memory::ResourceCounts;
+use ams_kern_memory::pages::manager::Pool;
+use ams_kern_memory::resource::SecureSystemResource;
+use ams_kern_memory::testing;
 use ams_svc::abi::Registers;
 use ams_svc::{CreateProcessParameter, CreateProcessParameterFlag, KernelVersion, SvcId};
 
@@ -34,13 +36,13 @@ use crate::event::Event;
 use crate::exception::{self, CallTable, Cause};
 use crate::process::Process;
 use crate::thread::Thread;
-use crate::{kernel, worker};
+use crate::{kernel, memory, worker};
 
 type Function = Arc<dyn Fn(Registers) + Send + Sync>;
 
-/// The address of the first function.
-const FIRST_FUNCTION: u64 = 0x10_0000;
-const FUNCTION_SIZE: u64 = 0x100;
+/// The address of the first function. Every address space can have code there.
+const FIRST_FUNCTION: u64 = 0x800_0000;
+const FUNCTION_SIZE: u64 = PAGE_SIZE as u64;
 
 static START: Once = Once::new();
 static FUNCTIONS: Mutex<Vec<Function>> = Mutex::new(Vec::new());
@@ -56,7 +58,28 @@ fn give_memory<T: Object>(count: usize) {
     T::slab().initialize(Vec::leak(memory.collect()));
 }
 
+/// Finds a page of the current process.
+fn find_page(address: u64, access: Access) -> Option<&'static Page> {
+    let index = thread::current().process()?.key().index();
+    let process = Process::slab().get(index)?;
+    process
+        .page_table()
+        .simulated_page(ProcessAddress::new(address), access)
+}
+
 fn start() {
+    const COUNTS: ResourceCounts = ResourceCounts {
+        application_blocks: 512,
+        system_blocks: 1024,
+        block_infos: 512,
+        page_buffers: base::NUM_THREADS + 32,
+        thread_local_pages: 32,
+        reserved_pages: 16,
+    };
+    monitor::set_handler(answer);
+    testing::initialize(memory::get(), &COUNTS);
+    user::simulated::set_table(find_page);
+    give_memory::<SecureSystemResource>(4);
     give_memory::<ResourceLimit>(16);
     give_memory::<Thread>(base::NUM_THREADS);
     give_memory::<Process>(base::NUM_PROCESSES);
@@ -65,7 +88,6 @@ fn start() {
     debug::initialize(Vec::leak((0..64).map(|_| EventSlot::VACANT).collect()));
     sched::lock().enable_idle_count();
     context::set_user_mode(run_program);
-    monitor::set_handler(answer);
     kernel::set_system_resource_limit(new_resource_limit());
     worker::start(CoreId::FIRST).expect("there are free threads");
     kernel::set_ready();
@@ -74,8 +96,10 @@ fn start() {
 /// A secure monitor that only has numbers which are not random.
 fn answer(_: u16, registers: &mut [u64; 8]) {
     const GENERATE_RANDOM_BYTES: u64 = 0xC300_0005;
+    const CONFIGURE_CARVEOUT: u64 = 0xC300_0007;
     *registers = match registers[0] {
         GENERATE_RANDOM_BYTES => [0, 1, 2, 3, 4, 5, 6, 7],
+        CONFIGURE_CARVEOUT => [0; 8],
         _ => [1, 0, 0, 0, 0, 0, 0, 0],
     };
 }
@@ -121,6 +145,25 @@ pub fn add_function(run: impl Fn(Registers) + Send + Sync + 'static) -> ProcessA
     ProcessAddress::new(FIRST_FUNCTION + index * FUNCTION_SIZE)
 }
 
+/// Returns the capabilities of a process that can use `calls` and all cores for
+/// processes.
+pub fn capabilities(calls: &[SvcId]) -> Vec<u32> {
+    const CORES_AND_PRIORITIES: u32 = 3 << 24 | 16 << 10 | 63 << 4 | 0x7;
+    const NUM_HANDLES: u32 = 64 << 16 | 0x7FFF;
+    const VERSION: u32 = KernelVersion::SUPPORTED.bits() << 15 | 0x3FFF;
+    const CALLS_PER_WORD: u32 = 24;
+    let mut masks = [0; 8];
+    for &call in calls {
+        let call = call as u32;
+        masks[(call / CALLS_PER_WORD) as usize] |= 1 << (call % CALLS_PER_WORD);
+    }
+    let masks = (0..).zip(masks).filter(|&(_, mask)| mask != 0);
+    [CORES_AND_PRIORITIES, NUM_HANDLES, VERSION]
+        .into_iter()
+        .chain(masks.map(|(index, mask): (u32, u32)| index << 29 | mask << 5 | 0xF))
+        .collect()
+}
+
 /// Creates a process that can use `calls`, and whose main thread runs `main`.
 ///
 /// # Panics
@@ -131,7 +174,6 @@ pub fn new_process(
     calls: &[SvcId],
     main: impl Fn(Registers) + Send + Sync + 'static,
 ) -> KRef<Process> {
-    static NEXT_ID: AtomicU64 = AtomicU64::new(0x51);
     let parameter = CreateProcessParameter {
         name: *b"simulation\0\0",
         version: 1,
@@ -141,10 +183,14 @@ pub fn new_process(
         flags,
         ..Default::default()
     };
-    let capabilities = Capabilities::simulated(KernelVersion::SUPPORTED, calls);
-    let id = NEXT_ID.fetch_add(1, Relaxed);
-    Process::new_simulated(&parameter, capabilities, new_resource_limit(), id)
-        .expect("there is a free process")
+    let capabilities = capabilities(calls).into_iter().map(Ok);
+    Process::new(
+        &parameter,
+        capabilities,
+        &new_resource_limit(),
+        Pool::System,
+    )
+    .expect("there is a free process")
 }
 
 /// Starts a process with the usual priority.

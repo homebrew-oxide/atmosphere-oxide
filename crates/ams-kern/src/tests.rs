@@ -13,6 +13,7 @@ use ams_kern_arch::{cpu, timer, user};
 use ams_kern_base::resource_limit::ResourceLimit;
 use ams_kern_base::simulation::set_pending_interrupt;
 use ams_kern_base::slab::{self, KRef, Object};
+use ams_kern_base::thread::UserFrame;
 use ams_kern_base::{sched, thread as control};
 use ams_kern_core::address::ProcessAddress;
 use ams_kern_core::cpu::Priority;
@@ -21,11 +22,11 @@ use ams_kern_core::scheduler::{RunState, Timeout};
 use ams_results::{Result, svc};
 use ams_svc::abi::Registers;
 use ams_svc::{
-    ArbitrationType, CreateProcessParameterFlag, ExceptionType, Handle, ProcessActivity,
-    ProcessState, SignalType, SvcId, ThreadActivity,
+    ArbitrationType, BreakReason, CreateProcessParameterFlag, ExceptionType, Handle,
+    ProcessActivity, ProcessState, SignalType, SvcId, ThreadActivity,
 };
 
-use crate::debug::Debug;
+use crate::debug::{Debug, user_break};
 use crate::event::Event;
 use crate::exception::{self, CallTable, Cause};
 use crate::kernel::{self, Settings};
@@ -38,10 +39,12 @@ use crate::thread::{self, Thread, UserStart};
 use crate::{address, current, sync};
 
 mod debug;
+mod process;
 
 const BITS_64: CreateProcessParameterFlag = CreateProcessParameterFlag::IS_64_BIT;
 const BITS_32: CreateProcessParameterFlag = CreateProcessParameterFlag::empty();
-const CALLS: [SvcId; 5] = [
+const CALLS: [SvcId; 6] = [
+    SvcId::Break,
     SvcId::ExitProcess,
     SvcId::SleepThread,
     SvcId::ReturnFromException,
@@ -76,6 +79,10 @@ static TABLE: CallTable = {
             0 => Ok(()),
             _ => Err(svc::NOT_HANDLED),
         });
+    });
+    calls[SvcId::Break as usize] = Some(|registers| {
+        user_break(BreakReason(registers[0] as u32), registers[1], registers[2]);
+        *registers = [0; 8];
     });
     calls[SvcId::GetInfo as usize] =
         Some(|registers| *registers = registers.map(|value| value + 1));
@@ -153,7 +160,7 @@ fn new_thread(priority: i32, entry: ProcessAddress, argument: u64) -> Result<KRe
         priority: Priority::new(priority).unwrap(),
         virtual_core: 0,
     };
-    Thread::new_user(&current::process(), &start)
+    Thread::create(&current::process(), &start)
 }
 
 fn wait_forever(_: Registers) {

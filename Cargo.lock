@@ -273,6 +273,7 @@ version = "0.1.0"
 name = "ams-kern"
 version = "0.1.0"
 dependencies = [
+ "ams-common",
  "ams-kern-arch",
  "ams-kern-base",
  "ams-kern-core",

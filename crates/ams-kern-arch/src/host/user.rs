@@ -3,37 +3,48 @@
 
 //! The memory of a simulated process.
 //!
-//! There is one address space. Tests map pages and look at them with the
-//! functions in [`simulated`]. Everything else is a fault.
+//! Tests can map pages with the functions in [`simulated`], which all processes
+//! see. Where the page tables of processes are simulated too, they come first.
+//! Everything else is a fault.
 
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::slice;
+use std::sync::atomic::AtomicU8;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use ams_kern_core::address::PAGE_SIZE;
 
-type Pages = BTreeMap<u64, Box<[u8; PAGE_SIZE]>>;
+use self::simulated::{Access, Page, Table};
+use crate::SetOnce;
+
+type Pages = BTreeMap<u64, &'static Page>;
 
 static PAGES: Mutex<Pages> = Mutex::new(Pages::new());
+static TABLE: SetOnce<Table> = SetOnce::new();
 
 fn pages() -> MutexGuard<'static, Pages> {
     PAGES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn split(address: u64) -> (u64, usize) {
+/// Returns the byte at an address, or `None` for a fault.
+fn byte(address: u64, access: Access) -> Option<&'static AtomicU8> {
     let offset = address % PAGE_SIZE as u64;
-    (address - offset, offset as usize)
+    let address = address - offset;
+    let page = match TABLE.get().and_then(|table| table(address, access)) {
+        Some(page) => page,
+        None => *pages().get(&address)?,
+    };
+    Some(&page[offset as usize])
 }
 
 /// Copies bytes until `stop` or a fault. Returns the number, or `None` for a
 /// fault. What was copied before a fault stays, as on the console.
-fn read(from: u64, to: &mut [u8], stop: impl Fn(u8) -> bool) -> Option<usize> {
-    let pages = pages();
-    for (index, byte) in to.iter_mut().enumerate() {
-        let (page, offset) = split(from.checked_add(index as u64)?);
-        *byte = pages.get(&page)?[offset];
-        if stop(*byte) {
+fn read(from: u64, to: &mut [u8], access: Access, stop: impl Fn(u8) -> bool) -> Option<usize> {
+    for (index, to) in to.iter_mut().enumerate() {
+        *to = byte(from.checked_add(index as u64)?, access)?.load(Relaxed);
+        if stop(*to) {
             return Some(index + 1);
         }
     }
@@ -41,10 +52,8 @@ fn read(from: u64, to: &mut [u8], stop: impl Fn(u8) -> bool) -> Option<usize> {
 }
 
 fn write(to: u64, from: &[u8]) -> Option<()> {
-    let mut pages = pages();
-    for (index, &byte) in from.iter().enumerate() {
-        let (page, offset) = split(to.checked_add(index as u64)?);
-        pages.get_mut(&page)?[offset] = byte;
+    for (index, &from) in from.iter().enumerate() {
+        byte(to.checked_add(index as u64)?, Access::Write)?.store(from, Relaxed);
     }
     Some(())
 }
@@ -53,13 +62,35 @@ fn write(to: u64, from: &[u8]) -> Option<()> {
 pub mod simulated {
     use super::*;
 
-    /// Maps pages with zeros.
+    /// The content of a page.
+    pub type Page = [AtomicU8; PAGE_SIZE];
+
+    /// Who accesses memory, and why.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Access {
+        Read,
+        Write,
+        /// The kernel reads with its own permissions.
+        PrivilegedRead,
+    }
+
+    /// Finds the page at an address in the current process. Returns `None` if there
+    /// is none, or if its permissions do not allow the access.
+    pub type Table = fn(address: u64, access: Access) -> Option<&'static Page>;
+
+    /// # Panics
+    ///
+    /// Panics if there already is one.
+    pub fn set_table(table: Table) {
+        TABLE.set(table);
+    }
+
+    /// Maps pages with zeros. They are never freed.
     pub fn map(address: u64, num_pages: usize) {
+        assert_eq!(address % PAGE_SIZE as u64, 0, "the address is not aligned");
         let addresses = (0..num_pages).map(|page| address + (page * PAGE_SIZE) as u64);
-        pages().extend(addresses.map(|address| {
-            assert_eq!(split(address).1, 0, "the address is not aligned");
-            (address, Box::new([0; PAGE_SIZE]))
-        }));
+        let new = || &*Box::leak(Box::new([const { AtomicU8::new(0) }; PAGE_SIZE]));
+        pages().extend(addresses.map(|address| (address, new())));
     }
 
     pub fn unmap(address: u64, num_pages: usize) {
@@ -72,7 +103,7 @@ pub mod simulated {
     /// Panics if the memory is not mapped.
     pub fn load(address: u64, size: usize) -> Vec<u8> {
         let mut bytes = vec![0; size];
-        read(address, &mut bytes, |_| false).expect("the memory is mapped");
+        read(address, &mut bytes, Access::Read, |_| false).expect("the memory is mapped");
         bytes
     }
 
@@ -87,12 +118,20 @@ pub mod simulated {
 /// # Safety
 ///
 /// `to` must be valid for writes of `size` bytes.
-pub unsafe fn read_raw(to: *mut u8, from: u64, size: usize) -> usize {
+unsafe fn read_with(to: *mut u8, from: u64, size: usize, access: Access) -> usize {
     let mut bytes = vec![0; size];
-    let result = read(from, &mut bytes, |_| false);
+    let result = read(from, &mut bytes, access, |_| false);
     // SAFETY: As the caller promises.
     unsafe { to.copy_from_nonoverlapping(bytes.as_ptr(), size) };
     usize::from(result.is_some())
+}
+
+/// # Safety
+///
+/// `to` must be valid for writes of `size` bytes.
+pub unsafe fn read_raw(to: *mut u8, from: u64, size: usize) -> usize {
+    // SAFETY: As the caller promises.
+    unsafe { read_with(to, from, size, Access::Read) }
 }
 
 /// # Safety
@@ -118,7 +157,7 @@ pub unsafe fn ams_kern_read_user_string(to: *mut u8, from: u64, size: usize) -> 
     // SAFETY: As the caller promises. The bytes are initialized, because only
     // slices get here.
     let to = unsafe { slice::from_raw_parts_mut(to, size) };
-    read(from, to, |byte| byte == 0).unwrap_or(0)
+    read(from, to, Access::Read, |byte| byte == 0).unwrap_or(0)
 }
 
 /// # Safety
@@ -126,12 +165,12 @@ pub unsafe fn ams_kern_read_user_string(to: *mut u8, from: u64, size: usize) -> 
 /// `to` must be valid for a write.
 pub unsafe fn ams_kern_read_privileged_word(to: *mut u32, from: u64) -> usize {
     // SAFETY: As the caller promises.
-    unsafe { read_raw(to.cast(), from, 4) }
+    unsafe { read_with(to.cast(), from, 4, Access::PrivilegedRead) }
 }
 
 fn update(address: u64, new: impl Fn(u32) -> Option<u32>) -> Option<u32> {
     let mut bytes = [0; 4];
-    read(address, &mut bytes, |_| false)?;
+    read(address, &mut bytes, Access::Read, |_| false)?;
     let old = u32::from_ne_bytes(bytes);
     if let Some(new) = new(old) {
         write(address, &new.to_ne_bytes())?;
@@ -205,7 +244,7 @@ fn copy_io(to: u64, from: u64, size: usize, width: usize, is_from_device: bool) 
     for offset in (0..size).step_by(width) {
         let mut bytes = [0xFF; 4];
         let bytes = &mut bytes[..width];
-        let is_read = read(from + offset as u64, bytes, |_| false).is_some();
+        let is_read = read(from + offset as u64, bytes, Access::Read, |_| false).is_some();
         if is_from_device && !is_read {
             bytes.fill(0xFF);
         } else if !is_read {

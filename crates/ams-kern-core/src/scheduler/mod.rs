@@ -761,6 +761,22 @@ impl Scheduler {
         )
     }
 
+    /// Returns the thread that `core` ran before the current one, if its registers
+    /// are still the last ones of the core. The result does not run before the lock
+    /// is released.
+    pub fn last_thread(&self, process: ProcessKey, core: CoreId) -> Result<ThreadKey> {
+        let last = self.core_status[core.index()].previous_thread();
+        let last = last.and_then(|key| Some((key, self.threads.get(key)?)));
+        let (key, entry) = last.ok_or(svc::NO_THREAD)?;
+        if entry.process != Some(process) {
+            return Err(svc::UNKNOWN_THREAD);
+        }
+        match self.core_running(key.position()) {
+            Some(_) => Err(svc::NO_THREAD),
+            None => Ok(key),
+        }
+    }
+
     /// Returns whether a thread still exists and is meant for a core.
     fn is_on_core(&self, thread: ThreadKey, core: CoreId) -> bool {
         let entry = self.threads.get(thread);

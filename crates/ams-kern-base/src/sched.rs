@@ -39,6 +39,8 @@ struct Core {
     stack: AtomicU64,
     /// When the core switched the last time.
     last_switch: AtomicI64,
+    /// For how long the idle thread has worked for interrupts.
+    interrupt_time: AtomicI64,
     is_timer_due: AtomicBool,
     has_handlers: AtomicBool,
 }
@@ -47,6 +49,7 @@ static CORES: [Core; NUM_CORES] = [const {
     Core {
         stack: AtomicU64::new(0),
         last_switch: AtomicI64::new(0),
+        interrupt_time: AtomicI64::new(0),
         is_timer_due: AtomicBool::new(false),
         has_handlers: AtomicBool::new(false),
     }
@@ -308,6 +311,7 @@ fn has_interrupt_tasks(core: CoreId) -> bool {
 /// Runs what interrupts have left to do. Only idle threads do this.
 #[doc(alias = "DoTasks")]
 fn run_interrupt_tasks(core: CoreId) {
+    let start = timer::tick();
     if CORES[core.index()].is_timer_due.swap(false, Relaxed) {
         let mut scheduler = lock();
         let next = scheduler.expire_timers(core, timer::tick());
@@ -318,6 +322,39 @@ fn run_interrupt_tasks(core: CoreId) {
     if CORES[core.index()].has_handlers.swap(false, Relaxed) {
         interrupt::run_handlers(core);
     }
+    let elapsed = timer::tick() - start;
+    CORES[core.index()]
+        .interrupt_time
+        .fetch_add(elapsed, Relaxed);
+}
+
+/// Returns the ticks for which a thread has run until now.
+///
+/// With a core, this is the time on that core. The kernel does not count that, so
+/// it only knows the time since the current thread got the current core.
+#[doc(alias = "GetCpuTime")]
+#[doc(alias = "GetLastContextSwitchTime")]
+pub fn cpu_time(thread: &ThreadControl, on: Option<CoreId>) -> i64 {
+    let _interrupts = cpu::disable_interrupts();
+    let core = cpu::current_core();
+    let total = match on {
+        Some(_) => 0,
+        None => thread.cpu_time(),
+    };
+    if !ptr::eq(thread, thread::current()) || on.is_some_and(|on| on != core) {
+        return total;
+    }
+    total + timer::tick() - CORES[core.index()].last_switch.load(Relaxed)
+}
+
+/// Returns the ticks for which the current core had nothing to do. Returns `None`
+/// if it is not the one in `core`.
+pub fn idle_time(core: Option<CoreId>) -> Option<i64> {
+    let _interrupts = cpu::disable_interrupts();
+    let current = cpu::current_core();
+    let interrupt_time = CORES[current.index()].interrupt_time.load(Relaxed);
+    core.is_none_or(|core| core == current)
+        .then(|| thread::idle_thread(current).cpu_time() - interrupt_time)
 }
 
 /// Leaves the current thread, unless it is still the best one.

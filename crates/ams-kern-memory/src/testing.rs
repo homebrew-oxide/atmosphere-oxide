@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-//! A small system for tests, with real page tables in simulated memory.
+//! A small system for tests on the host, with real page tables in simulated memory.
 
 use std::boxed::Box;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Once;
 
 use ams_kern_base::resource_limit::ResourceLimit;
+use ams_kern_base::simulation::NUM_PROCESSES;
 use ams_kern_base::slab::{self, KRef, Object};
 use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress, ProcessAddress};
 use ams_kern_core::resource::Resource;
@@ -22,11 +23,11 @@ use crate::secure::APPLET_MEMORY_SIZE;
 use crate::tables::Region;
 
 pub const START: PhysicalAddress = PhysicalAddress::new(0x8000_0000);
+/// For what is in [`ResourceCounts`].
 const RESOURCE_SIZE: usize = 2 * MIB;
 const MANAGEMENT_SIZE: usize = MIB;
 /// For the first levels of the page tables of the kernel and of processes.
 const ROOTS_SIZE: usize = 64 * KIB;
-pub const NUM_PROCESSES: usize = 4;
 /// The applet pool has two ranges, and one of the system is between them.
 const POOLS: [(RegionType, usize); 5] = [
     (RegionType::DRAM_APPLET_POOL, 4 * MIB),
@@ -68,6 +69,16 @@ pub fn memory_with(counts: &ResourceCounts) -> &'static KernelMemory {
         entropy: |buffer| buffer.fill(3),
         protect_memory: |_, _| {},
     })));
+    initialize(memory, counts);
+    memory
+}
+
+/// Gives a system its memory.
+///
+/// # Panics
+///
+/// Panics if it already has some, or if there is not enough for `counts`.
+pub fn initialize(memory: &'static KernelMemory, counts: &ResourceCounts) {
     let pool_size: usize = POOLS.iter().map(|(_, size)| size).sum();
     let size = POOL_START - START + pool_size + APPLET_MEMORY_SIZE;
     let linear = memory.set_linear_map(LinearMap::simulated(START, size));
@@ -104,7 +115,6 @@ pub fn memory_with(counts: &ResourceCounts) -> &'static KernelMemory {
     );
     assert_eq!(memory.manager().free_size(), pool_size);
     assert_eq!(memory.manager().pool_size(Pool::Applet), 8 * MIB);
-    memory
 }
 
 /// Returns whether `run` panics. The simulation of the test stays usable.

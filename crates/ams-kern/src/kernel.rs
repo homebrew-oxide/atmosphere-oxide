@@ -6,11 +6,14 @@
 use core::sync::atomic::Ordering::Relaxed;
 use core::sync::atomic::{AtomicBool, AtomicU32};
 
+use ams_common::TargetFirmware;
 use ams_kern_arch::SetOnce;
-use ams_kern_base::resource_limit::ResourceLimit;
+use ams_kern_base::resource_limit::{Reservation, ResourceLimit};
 use ams_kern_base::sched;
-use ams_kern_base::slab::KRef;
+use ams_kern_base::slab::{KRef, Object, UniqueRef};
+use ams_kern_core::resource::Resource;
 use ams_kern_core::scheduler::Suspension;
+use ams_results::{Result, svc};
 use bitflags::bitflags;
 
 bitflags! {
@@ -34,6 +37,7 @@ bitflags! {
 }
 
 static SETTINGS: AtomicU32 = AtomicU32::new(0);
+static TARGET_FIRMWARE: AtomicU32 = AtomicU32::new(TargetFirmware::CURRENT.raw());
 
 static IS_READY: AtomicBool = AtomicBool::new(false);
 static SYSTEM_RESOURCE_LIMIT: SetOnce<KRef<ResourceLimit>> = SetOnce::new();
@@ -45,6 +49,17 @@ pub fn settings() -> Settings {
 
 pub fn set_settings(settings: Settings) {
     SETTINGS.store(settings.bits(), Relaxed);
+}
+
+/// Returns the version of the system that the kernel runs. It is the newest one
+/// until [`set_target_firmware`].
+#[doc(alias = "GetTargetFirmware")]
+pub fn target_firmware() -> TargetFirmware {
+    TargetFirmware::from_raw(TARGET_FIRMWARE.load(Relaxed))
+}
+
+pub fn set_target_firmware(firmware: TargetFirmware) {
+    TARGET_FIRMWARE.store(firmware.raw(), Relaxed);
 }
 
 /// Returns whether the kernel is ready to run threads of processes.
@@ -75,4 +90,26 @@ pub fn system_resource_limit() -> &'static KRef<ResourceLimit> {
 
 pub fn set_system_resource_limit(limit: KRef<ResourceLimit>) {
     SYSTEM_RESOURCE_LIMIT.set(limit);
+}
+
+/// Takes an object that counts for a limit.
+///
+/// There can be more objects than the system resource limit allows at first. With
+/// [`Settings::DYNAMIC_RESOURCE_LIMITS`], it grows when they are needed.
+#[doc(alias = "CreateFromUnusedSlabMemory")]
+pub(crate) fn allocate<T: Object>(
+    limit: &KRef<ResourceLimit>,
+    which: Resource,
+) -> Result<(UniqueRef<T>, Reservation)> {
+    if let Some(reservation) = Reservation::new(limit, which, 1) {
+        let object = T::slab().allocate().ok_or(svc::OUT_OF_RESOURCE)?;
+        return Ok((object, reservation));
+    }
+    let can_grow = settings().contains(Settings::DYNAMIC_RESOURCE_LIMITS)
+        && core::ptr::eq(&**limit, &**system_resource_limit());
+    if !can_grow {
+        return Err(svc::LIMIT_REACHED);
+    }
+    let object = T::slab().allocate().ok_or(svc::LIMIT_REACHED)?;
+    Ok((object, Reservation::with_new_limit(limit, which, 1)))
 }

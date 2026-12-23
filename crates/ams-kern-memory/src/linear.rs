@@ -69,6 +69,14 @@ impl LinearMap {
         unsafe { Self::new(start, memory, size) }
     }
 
+    /// Returns the bytes of a page.
+    #[cfg(not(any(target_os = "none", target_os = "horizon")))]
+    pub fn simulated_page(&self, page: PhysicalAddress) -> &ams_kern_arch::user::simulated::Page {
+        let bytes = self.pointer(page, PAGE_SIZE);
+        // SAFETY: The pointer is valid, and all accesses are atomic.
+        unsafe { &*bytes.cast() }
+    }
+
     pub const fn start(&self) -> PhysicalAddress {
         self.start
     }

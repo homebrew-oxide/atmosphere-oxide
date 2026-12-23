@@ -2,6 +2,7 @@
 // Copyright (c) Atmosphère-NX
 
 use ams_kern_arch::debug as registers;
+use ams_kern_arch::exception::ExceptionContext;
 use ams_kern_core::scheduler::Suspension;
 use ams_svc::{
     BreakPointType, BreakReason, ContinueFlag, DebugEventFlag, DebugException, DebugInfo,
@@ -266,6 +267,18 @@ fn processes_stop_themselves() {
             log.add("told");
             debug::user_break(BreakReason::PANIC, 0x30, 0x40);
             log.add("survived");
+            let call = Cause::Synchronous(ExceptionRegisters {
+                esr: 0x15 << 26 | SvcId::Break as u64,
+                ..Default::default()
+            });
+            let next = raise(call, |registers| {
+                registers.pc = 0x7004;
+                registers.psr |= ExceptionContext::PSR_STEP;
+                registers.x[..3].copy_from_slice(&[0, 0x50, 0x60]);
+            });
+            // The next step ends before the repeated instruction.
+            assert_eq!(next.psr & ExceptionContext::PSR_STEP, 0);
+            log.add(format!("repeats {:#x} with {:#x}", next.pc, next.x[1]));
         };
         let process = new_process(BITS_64, &CALLS, main.clone());
         assert_eq!(run_to_end(&process), -1);
@@ -287,8 +300,11 @@ fn processes_stop_themselves() {
             }
             let _ = debug.continue_process(CONTINUE, &[]);
         }
-        assert_eq!(reasons, [0x10, 0x30]);
-        assert_eq!(written.take(), ["told", "survived"]);
+        assert_eq!(reasons, [0x10, 0x30, 0x50]);
+        assert_eq!(
+            written.take(),
+            ["told", "survived", "repeats 0x7000 with 0x50"]
+        );
     });
 }
 

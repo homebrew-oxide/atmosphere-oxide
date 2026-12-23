@@ -191,11 +191,18 @@ fn time_belongs_to_the_thread_that_ran() {
         timer::advance_to(timer::tick() + 700);
         let _ = sched::lock().sleep(Timeout::At(timer::tick() + 50));
         timer::advance_to(timer::tick() + 30);
+        let time_on = |core| sched::cpu_time(thread::current(), core);
+        assert_eq!(time_on(None), 730);
+        assert_eq!(time_on(Some(CoreId::FIRST)), 30);
+        assert_eq!(time_on(CoreId::new(1)), 0);
+        assert_eq!(sched::idle_time(CoreId::new(1)), None);
     });
+    let idle_time = sched::idle_time(None).unwrap();
     simulation.run();
     assert_eq!(busy.control().cpu_time(), 700);
     simulation.advance(60);
     assert_eq!(busy.control().cpu_time(), 730);
+    assert_eq!(sched::idle_time(Some(CoreId::FIRST)), Some(idle_time + 50));
     assert!(busy.has_ended());
 }
 
