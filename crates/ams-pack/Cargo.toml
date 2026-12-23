@@ -1,0 +1,18 @@
+[package]
+name = "ams-pack"
+description = "Turns the built programs into the files of the SD card, on the host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-common.workspace = true
+ams-crypto.workspace = true
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
+nx-format = { path = "../../../libnx-oxide/crates/nx-format" }
+bytemuck.workspace = true
+serde_json = "1"
+
+[lints]
+workspace = true

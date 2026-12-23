@@ -1,6 +1,33 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "emummc/*", "exosphere/*", "mesosphere/*", "fusee/*", "stratosphere/*", "examples/*"]
+# Folders that have the description of a program but no crate yet. Remove the
+# line of a folder when you add its crate.
+exclude = [
+    "stratosphere/LogManager",
+    "stratosphere/TioServer",
+    "stratosphere/ams_mitm",
+    "stratosphere/boot",
+    "stratosphere/boot2",
+    "stratosphere/creport",
+    "stratosphere/cs",
+    "stratosphere/dmnt",
+    "stratosphere/dmnt.gen2",
+    "stratosphere/eclct.stub",
+    "stratosphere/erpt",
+    "stratosphere/fatal",
+    "stratosphere/fs",
+    "stratosphere/htc",
+    "stratosphere/jpegdec",
+    "stratosphere/loader",
+    "stratosphere/memlet",
+    "stratosphere/ncm",
+    "stratosphere/pgl",
+    "stratosphere/pm",
+    "stratosphere/ro",
+    "stratosphere/sm",
+    "stratosphere/spl",
+]
 
 [workspace.package]
 version = "0.1.0"
