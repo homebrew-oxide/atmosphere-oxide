@@ -9,7 +9,7 @@ use core::sync::atomic::AtomicU32;
 use core::sync::atomic::Ordering::Relaxed;
 
 use ams_kern_arch::exception::{ExceptionContext, ExceptionRegisters, ThreadFlags};
-use ams_kern_arch::{SetOnce, cpu, user};
+use ams_kern_arch::{SetOnce, cpu, debug as steps, user};
 use ams_kern_base::thread::{self, ThreadControl, UserFrame};
 use ams_kern_base::{interrupt, sched, slab};
 use ams_kern_core::address::ProcessAddress;
@@ -18,9 +18,11 @@ use ams_results::{Result, svc};
 use ams_svc::abi::Registers;
 use ams_svc::memory_map::arm64::MEMORY_REGION_39_SIZE;
 use ams_svc::{
-    BreakPointType, DebugEvent, DebugException, ExceptionType, ThreadLocalRegion, aarch32, aarch64,
+    BreakPointType, DebugException, DebugInfo, ExceptionType, SpecificException, ThreadLocalRegion,
+    aarch32, aarch64,
 };
 
+use crate::debug::Event;
 use crate::kernel::{self, Settings};
 use crate::process::Process;
 use crate::thread::Thread;
@@ -148,6 +150,7 @@ fn finish_work(current: &ThreadControl) {
 /// Prepares the first step of a new thread into its process. Interrupts are
 /// disabled.
 pub(crate) fn enter_user_mode_first() {
+    with_interrupts(debug::report_thread_start);
     let current = thread::current();
     finish_work(current);
     current
@@ -298,52 +301,47 @@ impl Fault {
         }
     }
 
-    /// Returns the exception and its parameters for a debugger.
-    fn debug_exception(&self) -> (DebugException, [u64; 2]) {
-        let instruction = u64::from(self.instruction);
-        let break_point = |kind: BreakPointType| {
-            let parameters = [self.far, u64::from(kind.0)];
-            (DebugException::BREAK_POINT, parameters)
-        };
-        match self.class() {
+    /// Returns the event for a debugger.
+    fn event(&self) -> Event {
+        let break_point = |kind| SpecificException::BreakPoint { kind, address: 0 };
+        let other = |kind| SpecificException::Other { kind, raw: 0 };
+        let specific = match self.class() {
             class::UNKNOWN
             | class::ILLEGAL_EXECUTION
             | class::SVE_ZEN
             | class::BKPT_INSTRUCTION
-            | class::BRK_INSTRUCTION => (
-                DebugException::UNDEFINED_INSTRUCTION,
-                [self.far, instruction],
-            ),
+            | class::BRK_INSTRUCTION => SpecificException::UndefinedInstruction {
+                instruction: self.instruction,
+            },
             class::PC_ALIGNMENT_FAULT | class::SP_ALIGNMENT_FAULT => {
-                (DebugException::ALIGNMENT_FAULT, [self.far, 0])
+                other(DebugException::ALIGNMENT_FAULT)
             }
-            class::SVC_32 | class::SVC_64 => (
-                DebugException::UNDEFINED_SYSTEM_CALL,
-                [self.far, self.esr & 0xFF],
-            ),
+            class::SVC_32 | class::SVC_64 => SpecificException::UndefinedSystemCall {
+                id: self.esr as u32 & 0xFF,
+            },
             class::BREAK_POINT_EL0 | class::SOFTWARE_STEP_EL0 => {
                 break_point(BreakPointType::HARDWARE_INSTRUCTION)
             }
             class::WATCH_POINT_EL0 => break_point(BreakPointType::HARDWARE_DATA),
-            class::SERROR => (DebugException::MEMORY_SYSTEM_ERROR, [self.far, 0]),
-            class::INSTRUCTION_ABORT_EL0 => (DebugException::INSTRUCTION_ABORT, [self.far, 0]),
-            _ => (DebugException::DATA_ABORT, [self.far, 0]),
-        }
+            class::SERROR => other(DebugException::MEMORY_SYSTEM_ERROR),
+            class::INSTRUCTION_ABORT_EL0 => other(DebugException::INSTRUCTION_ABORT),
+            _ => other(DebugException::DATA_ABORT),
+        };
+        let address = match self.class() {
+            class::SERROR => 0,
+            _ => self.far,
+        };
+        Event::of_current(DebugInfo::Exception { address, specific })
     }
 
     /// Tells a debugger about the exception, or stops the process until there is
     /// one. Returns the answer if the process has to end, and `None` if it
     /// continues.
     fn report(&self, process: &Process) -> Option<Result> {
-        let (exception, [address, extra]) = self.debug_exception();
-        let result = debug::report_exception(exception, [address, extra]);
+        let event = self.event();
+        let result = process.report_event(event);
         let is_handled = result == Err(svc::STOP_PROCESSING_EXCEPTION)
-            || result != Err(svc::NOT_HANDLED)
-                && process.enter_jit_debug(
-                    DebugEvent::EXCEPTION,
-                    exception,
-                    [address, extra, 0, 0],
-                );
+            || result != Err(svc::NOT_HANDLED) && process.enter_jit_debug(event);
         (!is_handled).then_some(result)
     }
 }
@@ -374,7 +372,7 @@ fn handle_exception(
         }
         class::SVC_32 | class::SVC_64 => {
             // The process stays at the instruction that it cannot use.
-            context.pc -= if context.is_thumb() { 2 } else { 4 };
+            context.pc -= context.call_size();
             fault.far = context.pc;
             frame.write(&context);
         }
@@ -460,6 +458,7 @@ fn handle_user_exception(frame: &UserFrame, mut context: ExceptionContext, raw: 
         return;
     }
 
+    stop_stepping(thread::current(), &fault);
     if fault.report(&process).is_none() {
         return;
     }
@@ -468,6 +467,17 @@ fn handle_user_exception(frame: &UserFrame, mut context: ExceptionContext, raw: 
     }
     drop(process);
     Process::exit_current(-1);
+}
+
+/// Lets the process run again until its debugger wants another step.
+fn stop_stepping(current: &ThreadControl, fault: &Fault) {
+    const STEP: ThreadFlags = ThreadFlags::HARDWARE_SINGLE_STEP;
+    let context = current.context();
+    // Without the flag, the debugger is gone but the core still makes steps.
+    if context.flags().contains(STEP) || fault.class() == class::SOFTWARE_STEP_EL0 {
+        context.clear_flag(STEP);
+        steps::set_single_step(false);
+    }
 }
 
 /// Stores the exception in the memory of the process, and returns the registers

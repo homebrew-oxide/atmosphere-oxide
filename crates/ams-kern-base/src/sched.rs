@@ -18,8 +18,9 @@ use core::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 use core::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64};
 
 use ams_kern_arch::context::{self, ThreadContext};
+use ams_kern_arch::exception::ThreadFlags;
 use ams_kern_arch::gic::Ipi;
-use ams_kern_arch::{SetOnce, cpu, timer};
+use ams_kern_arch::{SetOnce, cpu, debug, timer};
 use ams_kern_core::address::VirtualAddress;
 use ams_kern_core::cpu::{CoreId, NUM_CORES, Priority};
 use ams_kern_core::scheduler::{
@@ -421,6 +422,8 @@ fn enter(core: CoreId, next: &'static ThreadControl) {
         // SAFETY: `Translation::set` got the value with this promise.
         unsafe { cpu::switch_address_space(ttbr, id) };
     }
+    let flags = next.context().flags();
+    debug::set_single_step(flags.contains(ThreadFlags::HARDWARE_SINGLE_STEP));
     // SAFETY: This is the switch.
     unsafe { thread::set_current(next) };
     status.switch_to(next.key(), kept);

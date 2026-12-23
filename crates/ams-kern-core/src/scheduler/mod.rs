@@ -31,7 +31,7 @@ use core::sync::atomic::{
     AtomicBool, AtomicI32, AtomicI64, AtomicU8, AtomicU16, AtomicU32, AtomicU64, fence,
 };
 
-use ams_results::{Error, Result};
+use ams_results::{Error, Result, svc};
 use bitflags::bitflags;
 
 use crate::arena::{Arena, Id, Index, Link, Slot, Table};
@@ -724,6 +724,47 @@ impl Scheduler {
         self.processes
             .at(self.processes.locate(process))
             .running_threads
+    }
+
+    /// Returns the thread of a process that a core runs, or the last one before the
+    /// core became idle. Only known in debug mode.
+    pub fn active_thread(&self, process: ProcessKey, core: CoreId) -> Result<ThreadKey> {
+        let running = self.running_threads(process)[core.index()];
+        if running.idle_count != self.core_status[core.index()].idle_count() {
+            return Err(svc::NO_THREAD);
+        }
+        running
+            .thread
+            .filter(|&key| self.is_on_core(key, core))
+            .ok_or(svc::UNKNOWN_THREAD)
+    }
+
+    /// Returns the thread that `core` ran right before the current one, if it
+    /// belongs to the process. The current thread must run on that core. The
+    /// result does not run before the lock is released. Only known in debug mode.
+    pub fn interrupted_thread(&self, process: ProcessKey, core: CoreId) -> Result<ThreadKey> {
+        let running = self.running_threads(process)[core.index()];
+        let switch_count = self.cores[core.index()].switch_count;
+        if let Some(key) = running.thread
+            && running.switch_count + 1 == switch_count
+            && self.is_on_core(key, core)
+            && self.core_running(key.position()).is_none()
+        {
+            return Ok(key);
+        }
+        Err(
+            if self.core_status[core.index()].idle_count() + 1 == switch_count {
+                svc::NO_THREAD
+            } else {
+                svc::UNKNOWN_THREAD
+            },
+        )
+    }
+
+    /// Returns whether a thread still exists and is meant for a core.
+    fn is_on_core(&self, thread: ThreadKey, core: CoreId) -> bool {
+        let entry = self.threads.get(thread);
+        entry.is_some_and(|entry| entry.core == Some(core))
     }
 
     fn process_of(&mut self, thread: Index) -> Option<&mut ProcessEntry> {

@@ -4,6 +4,7 @@
 pub mod cache;
 pub mod context;
 pub mod cpu;
+pub mod debug;
 pub mod monitor;
 mod registers;
 pub mod timer;

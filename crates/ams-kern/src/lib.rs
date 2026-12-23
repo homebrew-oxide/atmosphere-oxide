@@ -21,6 +21,7 @@
 
 pub mod address;
 pub mod current;
+#[allow(unsafe_code)]
 pub mod debug;
 pub mod event;
 #[allow(unsafe_code)]

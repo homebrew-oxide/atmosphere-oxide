@@ -25,6 +25,7 @@ use ams_svc::{
     ProcessState, SignalType, SvcId, ThreadActivity,
 };
 
+use crate::debug::Debug;
 use crate::event::Event;
 use crate::exception::{self, CallTable, Cause};
 use crate::kernel::{self, Settings};
@@ -35,6 +36,8 @@ use crate::simulation::{
 };
 use crate::thread::{self, Thread, UserStart};
 use crate::{address, current, sync};
+
+mod debug;
 
 const BITS_64: CreateProcessParameterFlag = CreateProcessParameterFlag::IS_64_BIT;
 const BITS_32: CreateProcessParameterFlag = CreateProcessParameterFlag::empty();
@@ -90,8 +93,9 @@ static TABLE: CallTable = {
     }
 };
 
-fn free_objects() -> [usize; 4] {
+fn free_objects() -> [usize; 5] {
     [
+        Debug::slab().free(),
         Thread::slab().free(),
         Process::slab().free(),
         Event::slab().free(),
@@ -102,7 +106,7 @@ fn free_objects() -> [usize; 4] {
 /// The simulation for one test, which has to leave no object behind.
 struct Kernel {
     simulation: Simulation,
-    free: [usize; 4],
+    free: [usize; 5],
 }
 
 impl Kernel {

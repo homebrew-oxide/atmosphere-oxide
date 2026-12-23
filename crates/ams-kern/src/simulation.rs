@@ -18,6 +18,7 @@ use std::vec::Vec;
 use ams_kern_arch::exception::{ExceptionContext, ExceptionRegisters, ThreadFlags};
 use ams_kern_arch::{context, cpu, monitor};
 use ams_kern_base::resource_limit::ResourceLimit;
+use ams_kern_base::sched;
 use ams_kern_base::simulation as base;
 use ams_kern_base::slab::{self, KRef, Object};
 use ams_kern_base::thread::{self, UserFrame};
@@ -28,6 +29,7 @@ use ams_kern_core::resource::Resource;
 use ams_svc::abi::Registers;
 use ams_svc::{CreateProcessParameter, CreateProcessParameterFlag, KernelVersion, SvcId};
 
+use crate::debug::{self, Debug, EventSlot};
 use crate::event::Event;
 use crate::exception::{self, CallTable, Cause};
 use crate::process::Process;
@@ -59,6 +61,9 @@ fn start() {
     give_memory::<Thread>(base::NUM_THREADS);
     give_memory::<Process>(base::NUM_PROCESSES);
     give_memory::<Event>(16);
+    give_memory::<Debug>(4);
+    debug::initialize(Vec::leak((0..64).map(|_| EventSlot::VACANT).collect()));
+    sched::lock().enable_idle_count();
     context::set_user_mode(run_program);
     monitor::set_handler(answer);
     kernel::set_system_resource_limit(new_resource_limit());

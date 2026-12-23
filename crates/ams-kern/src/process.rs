@@ -11,6 +11,7 @@ use core::sync::atomic::Ordering::Relaxed;
 use core::sync::atomic::{AtomicI32, AtomicU32, AtomicUsize};
 
 use ams_kern_arch::cpu;
+use ams_kern_arch::exception::ThreadFlags;
 use ams_kern_base::cell::{SchedulerCell, Token};
 use ams_kern_base::mutex::{LightMutex, SpinMutex};
 use ams_kern_base::process::ProcessControl;
@@ -20,7 +21,7 @@ use ams_kern_base::slab::{KRef, Kind, Object, Slab};
 use ams_kern_base::thread::{self, NUM_BOOT_THREADS, ThreadList};
 use ams_kern_core::address::ProcessAddress;
 use ams_kern_core::capabilities::{Capabilities, SvcSet};
-use ams_kern_core::cpu::{CoreMask, Priority};
+use ams_kern_core::cpu::{CoreId, CoreMask, NUM_CORES, Priority};
 use ams_kern_core::handle_table::{self, HandleTable};
 use ams_kern_core::resource::Resource;
 use ams_kern_core::scheduler::{
@@ -28,10 +29,12 @@ use ams_kern_core::scheduler::{
 };
 use ams_results::{Result, svc};
 use ams_svc::{
-    CreateProcessParameter, CreateProcessParameterFlag, DebugEvent, DebugException, Handle,
-    MemoryState, ProcessActivity, ProcessState, ThreadLocalRegion,
+    CreateProcessParameter, CreateProcessParameterFlag, DebugException, Handle, MemoryState,
+    ProcessActivity, ProcessExitReason, ProcessState, ThreadLocalRegion,
 };
 
+use self::debugger::Debugger;
+use crate::debug::Event;
 use crate::exception::permissions;
 use crate::memory::{ProcessPageTable, ThreadLocalPage};
 use crate::object::{FromObject, KernelObject};
@@ -41,6 +44,7 @@ use crate::{NUM_THREADS, current};
 
 #[cfg(not(any(target_os = "none", target_os = "horizon")))]
 mod creation;
+mod debugger;
 
 /// The number of random values that a process can ask for.
 const NUM_ENTROPY: usize = 4;
@@ -99,17 +103,12 @@ struct Lifecycle {
     state: ProcessState,
     exit_tag: i64,
     is_suspended: bool,
-    jit_debug: Option<JitDebug>,
-}
-
-/// The event that a debugger gets when it attaches to a process that has crashed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[doc(alias = "GetJitDebugInfo")]
-pub struct JitDebug {
-    pub event: DebugEvent,
-    pub exception: DebugException,
-    pub parameters: [u64; 4],
-    pub thread_id: u64,
+    /// The event that a debugger gets when it attaches to a process that has
+    /// crashed.
+    #[doc(alias = "GetJitDebugInfo")]
+    jit_debug: Option<Event>,
+    #[doc(alias = "GetDebugObject")]
+    debugger: Option<Debugger>,
 }
 
 #[derive(Debug)]
@@ -145,6 +144,7 @@ impl Lifecycle {
         exit_tag: -1,
         is_suspended: false,
         jit_debug: None,
+        debugger: None,
     };
 }
 
@@ -343,11 +343,6 @@ impl Process {
         self.page_table.normal_memory_size() + self.program.code_size + self.main_stack_size()
     }
 
-    /// Nothing can attach a debugger yet.
-    pub fn is_attached_to_debugger(&self) -> bool {
-        false
-    }
-
     /// Finds a process by its identifier.
     #[doc(alias = "GetProcessFromId")]
     pub fn from_id(id: u64) -> Option<KRef<Self>> {
@@ -543,6 +538,9 @@ impl Process {
         if lifecycle.state != state {
             lifecycle.state = state;
             scheduler.set_signaled(self.object(), true);
+            if state == ProcessState::TERMINATED {
+                self.signal_debugger(scheduler, token);
+            }
         }
     }
 
@@ -747,6 +745,7 @@ impl Process {
         };
         if is_first {
             self.end_threads().inspect_err(|_| self.end_later())?;
+            self.report_end(ProcessExitReason::TERMINATE_PROCESS);
             self.finish_end();
         }
         Ok(())
@@ -826,57 +825,6 @@ impl Process {
     pub fn leave_user_exception(&self) -> bool {
         sched::lock().release_user_exception(self.key(), thread::current().key())
     }
-
-    /// Stops the process until a debugger attaches, if it wants that. Returns
-    /// false if it shall end instead.
-    #[doc(alias = "EnterJitDebug")]
-    pub fn enter_jit_debug(
-        &self,
-        event: DebugEvent,
-        exception: DebugException,
-        parameters: [u64; 4],
-    ) -> bool {
-        let flag = CreateProcessParameterFlag::ENABLE_JIT_DEBUG;
-        if !self.program.flags.contains(flag) {
-            return false;
-        }
-        let this = thread::current();
-        loop {
-            let _state = self.state_lock.lock();
-            let threads = self.threads.lock();
-            let mut guard = sched::lock();
-            let (scheduler, token) = guard.split();
-            if this.status().is_termination_requested() {
-                return false;
-            }
-            let state = self.lifecycle.borrow(token).state;
-            if state != ProcessState::RUNNING && state != ProcessState::CRASHED {
-                return false;
-            }
-            if scheduler.is_suspended(this.key()) {
-                continue;
-            }
-            for thread in threads.iter() {
-                scheduler.request_suspend(thread.key(), Suspension::DEBUG);
-            }
-            self.change_state(scheduler, token, ProcessState::CRASHED);
-            self.lifecycle.borrow_mut(token).jit_debug = Some(JitDebug {
-                event,
-                exception,
-                parameters,
-                thread_id: current::thread().id(),
-            });
-            break;
-        }
-        // The thread stops above, so this is what happened in the meantime.
-        matches!(
-            self.state(),
-            ProcessState::RUNNING
-                | ProcessState::RUNNING_ATTACHED
-                | ProcessState::CRASHED
-                | ProcessState::DEBUG_BREAK
-        )
-    }
 }
 
 impl Ending for Process {
@@ -891,6 +839,7 @@ impl Ending for Process {
         if !object.is_immortal {
             object.close_handles();
         }
+        object.report_end(ProcessExitReason::EXIT_PROCESS);
         object.finish_end();
     }
 }

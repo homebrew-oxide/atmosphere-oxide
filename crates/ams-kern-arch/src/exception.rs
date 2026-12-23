@@ -6,6 +6,7 @@
 use ams_kern_core::address::ProcessAddress;
 use ams_svc::aarch64::ThreadContext;
 use ams_svc::lp64::LastThreadContext;
+use ams_svc::{SvcId, ThreadContextFlag};
 use bitflags::bitflags;
 
 use crate::context::FpuRegisters;
@@ -126,12 +127,12 @@ impl ExceptionContext {
         !self.is_64_bit() && self.psr & Self::PSR_THUMB != 0
     }
 
-    /// Returns what a debugger sees of a thread that does not run.
+    /// Returns what a process sees of its own thread that does not run.
     ///
     /// During a supervisor call, a process only knows that the registers are the
-    /// same afterwards which the C ABI preserves, and a debugger gets no others.
+    /// same afterwards which the C ABI preserves, and it gets no others.
     #[doc(alias = "GetUserContext")]
-    pub fn debug_context(&self, flags: ThreadFlags, fpu: &FpuRegisters) -> ThreadContext {
+    pub fn paused_context(&self, flags: ThreadFlags, fpu: &FpuRegisters) -> ThreadContext {
         let is_call = flags.contains(ThreadFlags::CALLING_SVC);
         // The call has not returned yet, so the thread is still at its instruction.
         let is_at_call = is_call && self.write == 0;
@@ -151,7 +152,7 @@ impl ExceptionContext {
             let first = if is_call { 19 } else { 0 };
             out.r[first..].copy_from_slice(&self.x[first..29]);
             if is_at_call {
-                out.pc -= 4;
+                out.pc -= self.call_size();
             }
             if has_all_fpu { 0..32 } else { 8..16 }
         } else {
@@ -162,12 +163,124 @@ impl ExceptionContext {
                 *out = value & u64::from(u32::MAX);
             }
             if is_at_call {
-                out.pc -= if self.is_thumb() { 2 } else { 4 };
+                out.pc -= self.call_size();
             }
             if has_all_fpu { 0..16 } else { 4..8 }
         };
         out.v[fpu_registers.clone()].copy_from_slice(&fpu.v[fpu_registers]);
         out
+    }
+
+    /// Returns the size of the instruction that makes a supervisor call.
+    pub const fn call_size(&self) -> u64 {
+        if self.is_thumb() { 2 } else { 4 }
+    }
+
+    /// Returns what a debugger sees of a thread that does not run, but is in `call`
+    /// if there is one.
+    #[doc(alias = "GetThreadContextImpl")]
+    pub fn debug_context(
+        &self,
+        fpu: &FpuRegisters,
+        parts: ThreadContextFlag,
+        call: Option<u8>,
+    ) -> ThreadContext {
+        let mask = if self.is_64_bit() {
+            u64::MAX
+        } else {
+            u64::from(u32::MAX)
+        };
+        let mut out = ThreadContext::default();
+        if parts.contains(ThreadContextFlag::GENERAL) {
+            // During a call only its arguments are known.
+            let count = match call {
+                Some(id) if id != SvcId::ReturnFromException as u8 => 8,
+                _ if self.is_64_bit() => 29,
+                _ => 13,
+            };
+            for (out, value) in out.r.iter_mut().zip(&self.x[..count]) {
+                *out = value & mask;
+            }
+        }
+        if parts.contains(ThreadContextFlag::CONTROL) {
+            if self.is_64_bit() {
+                out.fp = self.x[29];
+                out.lr = self.x[30];
+                out.sp = self.sp;
+                out.pstate = self.psr & Self::PSR_MASK_64;
+            } else {
+                for index in [11, 13, 14] {
+                    out.r[index] = self.x[index] & mask;
+                }
+                out.pstate = self.psr & Self::PSR_MASK_32;
+            }
+            out.pc = self.pc;
+            if self.write == 0 && call.is_some() {
+                out.pc -= self.call_size();
+            }
+            out.tpidr = self.tpidr & mask;
+        }
+        if parts.contains(ThreadContextFlag::FPU_CONTROL) {
+            out.fpcr = fpu.fpcr;
+            out.fpsr = fpu.fpsr;
+        }
+        if parts.contains(ThreadContextFlag::FPU) {
+            let count = self.num_fpu_registers();
+            out.v[..count].copy_from_slice(&fpu.v[..count]);
+        }
+        out
+    }
+
+    /// Changes the registers as a debugger wants. The process keeps its state and
+    /// its rights.
+    #[doc(alias = "SetThreadContextImpl")]
+    pub fn set_debug_context(
+        &mut self,
+        fpu: &mut FpuRegisters,
+        context: &ThreadContext,
+        parts: ThreadContextFlag,
+    ) {
+        let low = |value: u64| value & u64::from(u32::MAX);
+        if parts.contains(ThreadContextFlag::GENERAL) {
+            if self.is_64_bit() {
+                self.x[..29].copy_from_slice(&context.r);
+            } else {
+                for (value, new) in self.x[..13].iter_mut().zip(context.r) {
+                    *value = low(new);
+                }
+            }
+        }
+        if parts.contains(ThreadContextFlag::CONTROL) {
+            self.write = 1;
+            let mask = if self.is_64_bit() {
+                self.x[29] = context.fp;
+                self.x[30] = context.lr;
+                self.sp = context.sp;
+                self.pc = context.pc;
+                Self::PSR_MASK_64
+            } else {
+                self.x[13] = low(context.r[13]);
+                self.x[14] = low(context.r[14]);
+                self.x[30] = 0;
+                self.sp = 0;
+                self.pc = low(context.pc);
+                Self::PSR_MASK_32
+            };
+            self.psr = context.pstate & mask | self.psr & !mask;
+            self.tpidr = context.tpidr;
+        }
+        if parts.contains(ThreadContextFlag::FPU_CONTROL) {
+            fpu.fpcr = context.fpcr;
+            fpu.fpsr = context.fpsr;
+        }
+        if parts.contains(ThreadContextFlag::FPU) {
+            let count = self.num_fpu_registers();
+            fpu.v[..count].copy_from_slice(&context.v[..count]);
+        }
+    }
+
+    const fn num_fpu_registers(&self) -> usize {
+        if self.is_64_bit() { 32 } else { 16 }
     }
 
     #[doc(alias = "GetSvcThreadContext")]
@@ -205,7 +318,7 @@ mod tests {
     }
 
     #[test]
-    fn debuggers_only_see_preserved_registers_during_a_call() {
+    fn processes_only_see_preserved_registers_during_a_call() {
         let fpu = FpuRegisters {
             v: core::array::from_fn(|index| index as u128 + 100),
             fpcr: 1,
@@ -217,7 +330,7 @@ mod tests {
             psr: 0x8020_0000,
             ..ExceptionContext::EMPTY
         };
-        let context = frame.debug_context(ThreadFlags::CALLING_SVC, &fpu);
+        let context = frame.paused_context(ThreadFlags::CALLING_SVC, &fpu);
         assert_eq!((context.r[18], context.r[19], context.fp), (0, 20, 30));
         assert_eq!((context.pc, context.pstate), (0x1000, 0x8000_0000));
         assert_eq!(
@@ -227,14 +340,72 @@ mod tests {
 
         frame.write = 1;
         let handler = ThreadFlags::CALLING_SVC | ThreadFlags::IN_USER_EXCEPTION_HANDLER;
-        let context = frame.debug_context(handler, &fpu);
+        let context = frame.paused_context(handler, &fpu);
         assert_eq!((context.pc, context.v[31]), (0x1004, 131));
-        assert_eq!(frame.debug_context(ThreadFlags::empty(), &fpu).r[0], 1);
+        assert_eq!(frame.paused_context(ThreadFlags::empty(), &fpu).r[0], 1);
 
         frame.psr = 0x30;
         frame.write = 0;
-        let context = frame.debug_context(ThreadFlags::CALLING_SVC, &fpu);
+        let context = frame.paused_context(ThreadFlags::CALLING_SVC, &fpu);
         assert_eq!((context.pc, context.r[14], context.r[15]), (0x1002, 15, 0));
         assert_eq!(context.v[3..9], [0, 104, 105, 106, 107, 0]);
+    }
+
+    #[test]
+    fn debuggers_get_the_parts_that_they_ask_for() {
+        let mut fpu = FpuRegisters {
+            v: core::array::from_fn(|index| index as u128 + 100),
+            fpcr: 1,
+            fpsr: 2,
+        };
+        let mut frame = ExceptionContext {
+            x: core::array::from_fn(|index| (7 << 32) + index as u64),
+            pc: 0x1004,
+            psr: 0x8000_0000,
+            tpidr: 0x50,
+            ..ExceptionContext::EMPTY
+        };
+        let sleep = Some(SvcId::SleepThread as u8);
+        let general = frame.debug_context(&fpu, ThreadContextFlag::GENERAL, sleep);
+        assert_eq!((general.r[7], general.r[8]), ((7 << 32) + 7, 0));
+        assert_eq!((general.pc, general.fpcr, general.v[0]), (0, 0, 0));
+        let handler = Some(SvcId::ReturnFromException as u8);
+        let general = frame.debug_context(&fpu, ThreadContextFlag::GENERAL, handler);
+        assert_eq!(general.r[28], (7 << 32) + 28);
+        let control = frame.debug_context(&fpu, ThreadContextFlag::CONTROL, sleep);
+        assert_eq!((control.pc, control.lr), (0x1000, (7 << 32) + 30));
+        let control = frame.debug_context(&fpu, ThreadContextFlag::CONTROL, None);
+        assert_eq!((control.pc, control.tpidr), (0x1004, 0x50));
+
+        frame.psr = 0x8000_0030;
+        let all = frame.debug_context(&fpu, ThreadContextFlag::ALL, sleep);
+        assert_eq!((all.pc, all.pstate), (0x1002, 0x8000_0020));
+        assert_eq!(
+            [all.r[7], all.r[8], all.r[11], all.r[12], all.r[14], all.lr],
+            [7, 0, 11, 0, 14, 0]
+        );
+        assert_eq!((all.v[15], all.v[16], all.fpsr), (115, 0, 2));
+
+        // A debugger cannot change the state or the rights of the process.
+        let change = ThreadContext {
+            r: [u64::MAX; 29],
+            pc: 0x2000,
+            pstate: 0x4000_000F,
+            v: [5; 32],
+            ..Default::default()
+        };
+        frame.set_debug_context(&mut fpu, &change, ThreadContextFlag::ALL);
+        assert_eq!((frame.psr, frame.pc, frame.write), (0x4000_0010, 0x2000, 1));
+        assert_eq!((frame.x[12], frame.x[13]), (0xFFFF_FFFF, 0xFFFF_FFFF));
+        assert_eq!((frame.x[15], frame.x[30]), ((7 << 32) + 15, 0));
+        assert_eq!((fpu.v[15], fpu.v[16], fpu.fpcr), (5, 116, 0));
+
+        frame.psr = 0;
+        frame.set_debug_context(&mut fpu, &change, ThreadContextFlag::CONTROL);
+        assert_eq!(
+            (frame.psr, frame.x[29], frame.x[28]),
+            (0x4000_0000, 0, (7 << 32) + 28)
+        );
+        assert_eq!(fpu.v[16], 116);
     }
 }

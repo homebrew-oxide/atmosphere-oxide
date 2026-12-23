@@ -144,9 +144,10 @@ pub struct Reservation {
 }
 
 impl Reservation {
-    /// Returns `None` if there is not enough, see [`ResourceLimit::reserve`].
+    /// Returns `None` if there is not enough, see [`ResourceLimit::reserve`]. Zero
+    /// is always enough.
     pub fn new(limit: &KRef<ResourceLimit>, which: Resource, value: i64) -> Option<Self> {
-        limit.reserve(which, value).then(|| Self {
+        (value == 0 || limit.reserve(which, value)).then(|| Self {
             limit: limit.clone(),
             which,
             value,

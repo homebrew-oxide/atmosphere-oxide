@@ -151,6 +151,7 @@ pub fn spawn(
         .add_thread(index, parameters)
         .expect("there is an object left");
     let start = Start {
+        id: key.index() as u64,
         stack: VirtualAddress::NULL,
         process,
         user_region: None,

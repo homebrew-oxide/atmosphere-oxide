@@ -3,12 +3,12 @@
 
 //! The parts of the kernel that depend on the processor.
 //!
-//! On the console, [`cpu`], [`cache`], [`context`], [`monitor`], [`timer`] and
-//! [`user`] use the processor. On any other target they simulate one core, so
-//! everything that is built on this crate can run in tests. There each thread of
-//! the kernel is a thread of the host, but only one of them runs at a time, and
-//! the clock only moves when a test moves it. That makes tests of blocking code
-//! deterministic.
+//! On the console, [`cpu`], [`cache`], [`context`], [`debug`], [`monitor`],
+//! [`timer`] and [`user`] use the processor. On any other target they simulate one
+//! core, so everything that is built on this crate can run in tests. There each
+//! thread of the kernel is a thread of the host, but only one of them runs at a
+//! time, and the clock only moves when a test moves it. That makes tests of
+//! blocking code deterministic.
 //!
 //! The kernel does not use floating point registers. They belong to the process
 //! that ran last until [`context`] saves them.
@@ -37,5 +37,5 @@ mod host;
 #[cfg(not(any(target_os = "none", target_os = "horizon")))]
 use host as imp;
 
-pub use imp::{context, cpu, monitor, timer};
+pub use imp::{context, cpu, debug, monitor, timer};
 pub use set_once::SetOnce;

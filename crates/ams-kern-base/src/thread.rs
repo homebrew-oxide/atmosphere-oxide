@@ -6,17 +6,18 @@
 use core::marker::PhantomData;
 use core::ptr;
 use core::sync::atomic::Ordering::Relaxed;
-use core::sync::atomic::{AtomicI64, AtomicPtr, AtomicU8, AtomicU32, AtomicU64};
+use core::sync::atomic::{AtomicBool, AtomicI64, AtomicPtr, AtomicU8, AtomicU32, AtomicU64};
 
-use ams_kern_arch::context::ThreadContext;
+use ams_kern_arch::context::{FpuRegisters, ThreadContext};
 use ams_kern_arch::exception::{ExceptionContext, ThreadFlags};
 use ams_kern_arch::{SetOnce, cpu};
 use ams_kern_core::address::{ProcessAddress, VirtualAddress};
 use ams_kern_core::capabilities::SvcSet;
 use ams_kern_core::cpu::{CoreId, NUM_CORES};
 use ams_kern_core::scheduler::{ProcessKey, ThreadKey, ThreadStatus};
-use ams_svc::ThreadLocalRegion;
 use ams_svc::abi::Registers;
+use ams_svc::lp64::LastThreadContext;
+use ams_svc::{ThreadContextFlag, ThreadLocalRegion};
 
 use crate::process::{self, ProcessControl};
 
@@ -33,6 +34,9 @@ pub const NUM_BOOT_THREADS: usize = 2 * NUM_CORES;
 pub struct ThreadControl {
     context: ThreadContext,
     status: ThreadStatus,
+    id: AtomicU64,
+    /// What the debugger of the process and the thread tell each other.
+    pub debugger: DebuggerState,
     key: AtomicU32,
     /// One more than the index of the process, or zero.
     process: AtomicU32,
@@ -52,6 +56,16 @@ pub struct ThreadControl {
 }
 
 const _: () = assert!(core::mem::offset_of!(ThreadControl, context) == 0);
+
+#[derive(Debug)]
+pub struct DebuggerState {
+    /// Whether the debugger knows the thread.
+    #[doc(alias = "m_debug_attached")]
+    pub is_attached: AtomicBool,
+    /// Whether the debugger has handled the last exception of the thread.
+    #[doc(alias = "m_debug_exception_result")]
+    pub is_exception_handled: AtomicBool,
+}
 
 static BOOT_THREADS: [ThreadControl; NUM_BOOT_THREADS] =
     [const { ThreadControl::new() }; NUM_BOOT_THREADS];
@@ -117,6 +131,11 @@ impl ThreadControl {
         Self {
             context: ThreadContext::new(),
             status: ThreadStatus::new(CoreId::FIRST),
+            id: AtomicU64::new(0),
+            debugger: DebuggerState {
+                is_attached: AtomicBool::new(false),
+                is_exception_handled: AtomicBool::new(false),
+            },
             key: AtomicU32::new(0),
             process: AtomicU32::new(0),
             dispatch_disables: AtomicU32::new(0),
@@ -147,6 +166,12 @@ impl ThreadControl {
 
     pub fn status(&self) -> &ThreadStatus {
         &self.status
+    }
+
+    /// Returns the number that no other thread ever had.
+    #[doc(alias = "GetId")]
+    pub fn id(&self) -> u64 {
+        self.id.load(Relaxed)
     }
 
     /// Returns the name of the thread in the scheduler.
@@ -206,12 +231,6 @@ impl ThreadControl {
         }
     }
 
-    /// Returns the number of the last supervisor call.
-    #[doc(alias = "GetSvcId")]
-    pub fn call(&self) -> u8 {
-        self.call.load(Relaxed)
-    }
-
     pub fn set_call(&self, id: u8) {
         self.call.store(id, Relaxed);
     }
@@ -225,20 +244,77 @@ impl ThreadControl {
         self.context.frame(self.stack())
     }
 
-    /// Returns what a debugger sees of the thread.
+    /// Returns the registers that the process knows, for another thread of it.
     ///
     /// # Safety
     ///
     /// The thread must belong to a process, and it must not run before this
     /// returns.
-    pub unsafe fn debug_context(&self) -> ams_svc::aarch64::ThreadContext {
-        // SAFETY: The caller promises that the thread does not access its frame.
-        let frame = unsafe { &*self.frame() };
+    pub unsafe fn paused_context(&self) -> ams_svc::aarch64::ThreadContext {
+        // SAFETY: As the caller promises.
+        let (frame, fpu) = unsafe { self.registers() };
+        frame.paused_context(self.context.flags(), fpu)
+    }
+
+    /// Returns the registers of the process for its debugger.
+    ///
+    /// # Safety
+    ///
+    /// As for [`paused_context`](Self::paused_context).
+    pub unsafe fn debug_context(
+        &self,
+        parts: ThreadContextFlag,
+    ) -> ams_svc::aarch64::ThreadContext {
+        // SAFETY: As the caller promises.
+        let (frame, fpu) = unsafe { self.registers() };
+        frame.debug_context(fpu, parts, self.current_call())
+    }
+
+    /// Returns where the process was.
+    ///
+    /// # Safety
+    ///
+    /// As for [`paused_context`](Self::paused_context).
+    pub unsafe fn last_context(&self) -> LastThreadContext {
+        // SAFETY: As the caller promises.
+        unsafe { self.registers() }.0.last_thread_context()
+    }
+
+    /// Changes the registers of the process.
+    ///
+    /// # Safety
+    ///
+    /// As for [`paused_context`](Self::paused_context).
+    pub unsafe fn set_debug_context(
+        &self,
+        context: &ams_svc::aarch64::ThreadContext,
+        parts: ThreadContextFlag,
+    ) {
+        // SAFETY: As the caller promises.
+        let (frame, fpu) = unsafe { self.registers() };
+        frame.set_debug_context(fpu, context, parts);
+    }
+
+    /// Returns the number of the supervisor call in which the thread is.
+    #[doc(alias = "IsCallingSvc")]
+    #[doc(alias = "GetSvcId")]
+    pub fn current_call(&self) -> Option<u8> {
+        let is_call = self.context.flags().contains(ThreadFlags::CALLING_SVC);
+        is_call.then(|| self.call.load(Relaxed))
+    }
+
+    /// # Safety
+    ///
+    /// As for [`paused_context`](Self::paused_context), and there must be no other
+    /// reference to the registers.
+    #[allow(clippy::mut_from_ref)]
+    unsafe fn registers(&self) -> (&mut ExceptionContext, &mut FpuRegisters) {
+        // SAFETY: The caller promises that nobody else accesses the frame.
+        let frame = unsafe { &mut *self.frame() };
         // SAFETY: As above.
         let fpu = unsafe { self.context.fpu() };
         // SAFETY: As above.
-        let fpu = unsafe { &*fpu };
-        frame.debug_context(self.context.flags(), fpu)
+        (frame, unsafe { &mut *fpu })
     }
 
     fn reset(&self, key: ThreadKey, start: &Start) {
@@ -259,6 +335,9 @@ impl ThreadControl {
         };
         self.region_address.store(address.get(), Relaxed);
         self.region.store(region, Relaxed);
+        self.id.store(start.id, Relaxed);
+        self.debugger.is_attached.store(false, Relaxed);
+        self.debugger.is_exception_handled.store(false, Relaxed);
         self.set_allowed_calls(SvcSet::EMPTY);
         self.call.store(0, Relaxed);
     }
@@ -268,6 +347,7 @@ impl ThreadControl {
         self.reset(
             key,
             &Start {
+                id: key.index() as u64,
                 stack: VirtualAddress::NULL,
                 process: None,
                 user_region: None,
@@ -279,6 +359,7 @@ impl ThreadControl {
     /// Gives an idle thread its key. Its context is not used on the console.
     pub(crate) fn initialize_idle(&self, key: ThreadKey) {
         self.key.store(key.to_raw(), Relaxed);
+        self.id.store(key.index() as u64, Relaxed);
         self.dispatch_disables.store(1, Relaxed);
     }
 
@@ -393,6 +474,18 @@ impl UserFrame {
         frame.write = 1;
     }
 
+    /// Lets the process make the call again when it continues, unless the registers
+    /// are already complete.
+    #[doc(alias = "SetPreviousProgramCounter")]
+    pub fn repeat_call(&self) {
+        // SAFETY: As above, and the reference ends with this function.
+        let frame = unsafe { &mut *self.frame };
+        if frame.write == 0 {
+            frame.pc -= frame.call_size();
+            frame.write = 1;
+        }
+    }
+
     /// Returns whether the registers already have the results of the call.
     pub fn is_completed(&self) -> bool {
         // SAFETY: As above.
@@ -465,6 +558,8 @@ impl ThreadList {
 /// What a new thread runs with.
 #[derive(Clone, Copy, Debug)]
 pub struct Start {
+    /// A number that no other thread ever had.
+    pub id: u64,
     /// The end of a stack that only the thread uses until it has ended.
     pub stack: VirtualAddress,
     pub process: Option<ProcessKey>,

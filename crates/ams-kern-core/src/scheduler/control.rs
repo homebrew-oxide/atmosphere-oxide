@@ -136,6 +136,13 @@ impl Scheduler {
         })
     }
 
+    /// Returns whether a thread has stopped and cannot continue before the lock is
+    /// released.
+    pub fn is_stopped(&self, thread: ThreadKey) -> bool {
+        let index = self.threads.locate(thread);
+        !self.is_runnable(index) && self.core_running(index).is_none()
+    }
+
     /// Checks whether a thread runs on a core that is not in its affinity mask
     /// anymore. If it is pinned there, the current thread waits until it is not.
     pub fn wait_migrated(&mut self, thread: ThreadKey, affinity: CoreMask) -> Result<Progress> {

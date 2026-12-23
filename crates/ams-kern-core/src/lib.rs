@@ -23,6 +23,7 @@ pub mod handle_table;
 pub mod memory;
 pub mod page_table;
 mod priority_queue;
+pub mod queue;
 pub mod resource;
 pub mod scheduler;
 mod tree;

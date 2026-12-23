@@ -30,13 +30,12 @@ use crate::exception::{self, permissions};
 use crate::memory::KernelStack;
 use crate::process::Process;
 use crate::worker::{self, Ending};
-use crate::{current, kernel, sync};
+use crate::{current, debug, kernel, sync};
 
 /// A thread.
 #[derive(Debug)]
 #[doc(alias = "KThread")]
 pub struct Thread {
-    id: u64,
     /// The names in the scheduler.
     names: Option<(ThreadKey, SyncKey)>,
     process: Option<KRef<Process>>,
@@ -77,7 +76,6 @@ pub struct UserStart {
 impl Object for Thread {
     const KIND: Kind = Kind::Thread;
     const EMPTY: Self = Self {
-        id: 0,
         names: None,
         process: None,
         stack: None,
@@ -182,7 +180,6 @@ impl Thread {
         let mut thread = Self::slab().allocate().ok_or(svc::OUT_OF_RESOURCE)?;
         thread.reservation = Some(reservation);
         thread.stack = Some(KernelStack::new()?);
-        thread.id = NEXT_ID.fetch_add(1, Relaxed);
         Ok(thread)
     }
 
@@ -209,6 +206,7 @@ impl Thread {
         drop(scheduler);
         let stack = thread.stack.as_ref().expect("the thread has a stack");
         let start = Start {
+            id: NEXT_ID.fetch_add(1, Relaxed),
             stack: stack.end(),
             process,
             user_region,
@@ -218,7 +216,7 @@ impl Thread {
 
     #[doc(alias = "GetThreadId")]
     pub fn id(&self) -> u64 {
-        self.id
+        self.control().id()
     }
 
     /// Returns the name in the scheduler.
@@ -248,7 +246,7 @@ impl Thread {
     /// Finds a thread by its identifier.
     #[doc(alias = "GetThreadFromId")]
     pub fn from_id(id: u64) -> Option<KRef<Self>> {
-        Self::slab().iter().find(|thread| thread.id == id)
+        Self::slab().iter().find(|thread| thread.id() == id)
     }
 
     /// Lets a new thread run.
@@ -278,6 +276,7 @@ impl Thread {
     pub fn exit_current() -> ! {
         let this = current::thread();
         if let Some(process) = &this.process {
+            debug::report_thread_exit(process);
             if let Some(reservation) = &this.reservation {
                 reservation.announce_release();
             }
@@ -342,7 +341,7 @@ impl Thread {
         }
         // SAFETY: The thread is paused, so it does not run while the scheduler is
         // locked. `set_activity` has waited for that with the same lock.
-        Ok(unsafe { self.control().debug_context() })
+        Ok(unsafe { self.control().paused_context() })
     }
 
     /// Remembers an exception that the process handles itself.
