@@ -108,11 +108,13 @@ ams-svc = { path = "crates/ams-svc" }
 ams-svc-user = { path = "crates/ams-svc-user" }
 ams-tegra = { path = "crates/ams-tegra" }
 ams-time = { path = "crates/ams-time" }
+ams-truetype = { path = "crates/ams-truetype" }
 ams-usb = { path = "crates/ams-usb" }
 ams-util = { path = "crates/ams-util" }
 ams-wec = { path = "crates/ams-wec" }
 bitflags = "2"
 bytemuck = { version = "1", default-features = false, features = ["derive", "min_const_generics"] }
+libm = "0.2"
 nx-sys = { path = "../libnx-oxide/crates/nx-sys" }
 
 [workspace.lints.rust]
