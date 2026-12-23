@@ -8,7 +8,7 @@ use std::vec::Vec;
 use std::{format, vec};
 
 use ams_kern_arch::exception::ExceptionRegisters;
-use ams_kern_arch::gic::InterruptId;
+use ams_kern_arch::gic::{InterruptId, Trigger};
 use ams_kern_arch::{cpu, timer, user};
 use ams_kern_base::resource_limit::ResourceLimit;
 use ams_kern_base::simulation::set_pending_interrupt;
@@ -29,9 +29,13 @@ use ams_svc::{
 use crate::debug::{Debug, user_break};
 use crate::event::Event;
 use crate::exception::{self, CallTable, Cause};
+use crate::interrupt_event::InterruptEvent;
 use crate::kernel::{self, Settings};
+use crate::light_session::LightSession;
 use crate::object::{KernelObject, ReadableEvent, Waitable, WritableEvent};
+use crate::port::Port;
 use crate::process::Process;
+use crate::session::{MoreMappings, Session};
 use crate::simulation::{
     Simulation, add_function, new_process, raise, run_process, supervisor_call,
 };
@@ -39,7 +43,9 @@ use crate::thread::{self, Thread, UserStart};
 use crate::{address, current, sync};
 
 mod debug;
+mod port;
 mod process;
+mod session;
 
 const BITS_64: CreateProcessParameterFlag = CreateProcessParameterFlag::IS_64_BIT;
 const BITS_32: CreateProcessParameterFlag = CreateProcessParameterFlag::empty();
@@ -100,8 +106,13 @@ static TABLE: CallTable = {
     }
 };
 
-fn free_objects() -> [usize; 5] {
+fn free_objects() -> [usize; 10] {
     [
+        Port::slab().free(),
+        Session::slab().free(),
+        LightSession::slab().free(),
+        MoreMappings::slab().free(),
+        InterruptEvent::slab().free(),
         Debug::slab().free(),
         Thread::slab().free(),
         Process::slab().free(),
@@ -113,7 +124,7 @@ fn free_objects() -> [usize; 5] {
 /// The simulation for one test, which has to leave no object behind.
 struct Kernel {
     simulation: Simulation,
-    free: [usize; 5],
+    free: [usize; 10],
 }
 
 impl Kernel {
@@ -167,7 +178,7 @@ fn wait_forever(_: Registers) {
     let process = current::process();
     let event = Event::new(&process).unwrap();
     let result = sync::wait(&[event.key()], Timeout::Forever);
-    assert_eq!(result, Err(svc::TERMINATION_REQUESTED));
+    assert_eq!(result, Err(svc::TERMINATION_REQUESTED.into()));
 }
 
 #[test]
@@ -321,7 +332,7 @@ fn handles_name_objects_by_type() {
             let waitable: Waitable = process.get(readable).unwrap();
             let wait = |timeout| sync::wait(&[process.object(), waitable.key()], timeout);
             let _ = process.reset();
-            assert_eq!(wait(Timeout::Poll), Err(svc::TIMED_OUT));
+            assert_eq!(wait(Timeout::Poll), Err(svc::TIMED_OUT.into()));
             process.get::<WritableEvent>(writable).unwrap().0.signal();
             assert_eq!(wait(Timeout::Poll), Ok(1));
             let event = process.get::<ReadableEvent>(readable).unwrap().0;
@@ -332,7 +343,7 @@ fn handles_name_objects_by_type() {
             process.remove_handle(writable).unwrap();
             process.remove_handle(readable).unwrap();
             none(process.remove_handle(readable));
-            assert_eq!(wait(Timeout::Poll), Err(svc::TIMED_OUT));
+            assert_eq!(wait(Timeout::Poll), Err(svc::TIMED_OUT.into()));
 
             let thread: KRef<Thread> = process.get(Handle::CURRENT_THREAD).unwrap();
             assert!(thread.is(&current::thread()));
@@ -345,6 +356,41 @@ fn handles_name_objects_by_type() {
             none(without.map(drop));
         });
         assert_eq!(run_to_end(&process), -1);
+    });
+}
+
+#[test]
+fn interrupts_signal_their_event_once() {
+    let kernel = Kernel::new();
+    let new = |id| InterruptEvent::new(id, Trigger::Level);
+    let event = kernel.run(move || {
+        for id in [3, 30, 1023, usize::MAX] {
+            assert_eq!(new(id).err(), Some(svc::OUT_OF_RANGE));
+            slab::destroy_closed();
+        }
+        let event = new(50).unwrap();
+        assert_eq!(new(50).err(), Some(svc::BUSY));
+        slab::destroy_closed();
+        assert_eq!(event.reset(), Err(svc::INVALID_STATE));
+        event
+    });
+    for _ in 0..2 {
+        kernel
+            .simulation
+            .base
+            .interrupt(InterruptId::new(50).unwrap());
+        let event = event.clone();
+        kernel.run(move || {
+            assert_eq!(sync::wait(&[event.key()], Timeout::Poll), Ok(0));
+            assert_eq!(event.reset(), Ok(()));
+            let poll = sync::wait(&[event.key()], Timeout::Poll);
+            assert_eq!(poll, Err(svc::TIMED_OUT.into()));
+        });
+    }
+    kernel.run(move || {
+        drop(event);
+        slab::destroy_closed();
+        drop(new(50).unwrap());
     });
 }
 

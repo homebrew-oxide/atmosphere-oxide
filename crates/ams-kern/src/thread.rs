@@ -35,7 +35,7 @@ use crate::exception::{self, permissions};
 use crate::memory;
 use crate::process::Process;
 use crate::worker::{self, Ending};
-use crate::{current, debug, kernel, sync};
+use crate::{current, debug, kernel, light_session, sync};
 
 /// A thread.
 #[derive(Debug)]
@@ -54,6 +54,9 @@ pub struct Thread {
     #[doc(alias = "m_activity_pause_lock")]
     activity: LightMutex<()>,
     link: SchedulerCell<Option<KRef<Self>>>,
+    /// What the thread sends over a light session, and then the reply.
+    #[doc(alias = "SetLightSessionData")]
+    pub(crate) light_message: SchedulerCell<light_session::Message>,
     fault: Fault,
 }
 
@@ -93,6 +96,7 @@ impl Object for Thread {
         reservation: None,
         activity: LightMutex::new(()),
         link: SchedulerCell::new(None),
+        light_message: SchedulerCell::new([0; _]),
         fault: Fault {
             esr: AtomicU64::new(0),
             far: AtomicU64::new(0),
@@ -312,6 +316,11 @@ impl Thread {
     #[doc(alias = "GetThreadFromId")]
     pub fn from_id(id: u64) -> Option<KRef<Self>> {
         Self::slab().iter().find(|thread| thread.id() == id)
+    }
+
+    /// Finds a thread by its name in the scheduler.
+    pub(crate) fn from_key(key: ThreadKey) -> Option<KRef<Self>> {
+        Self::slab().get(key.index().checked_sub(NUM_BOOT_THREADS)?)
     }
 
     /// Lets a new thread run.

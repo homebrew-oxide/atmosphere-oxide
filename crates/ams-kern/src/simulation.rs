@@ -32,9 +32,14 @@ use ams_svc::abi::Registers;
 use ams_svc::{CreateProcessParameter, CreateProcessParameterFlag, KernelVersion, SvcId};
 
 use crate::debug::{self, Debug, EventSlot};
+use crate::ends::{ClientEnd, ServerEnd, TwoEnded};
 use crate::event::Event;
 use crate::exception::{self, CallTable, Cause};
+use crate::interrupt_event::InterruptEvent;
+use crate::light_session::LightSession;
+use crate::port::{self, Port, SessionSlot};
 use crate::process::Process;
+use crate::session::{self, MoreMappings, RequestSlot, Session};
 use crate::thread::Thread;
 use crate::{kernel, memory, worker};
 
@@ -56,6 +61,12 @@ pub struct Simulation {
 fn give_memory<T: Object>(count: usize) {
     let memory = iter::repeat_with(MaybeUninit::uninit).take(count);
     T::slab().initialize(Vec::leak(memory.collect()));
+}
+
+fn give_memory_for_ends<T: TwoEnded>(count: usize) {
+    give_memory::<T>(count);
+    give_memory::<ServerEnd<T>>(count);
+    give_memory::<ClientEnd<T>>(count);
 }
 
 /// Finds a page of the current process.
@@ -85,6 +96,13 @@ fn start() {
     give_memory::<Process>(base::NUM_PROCESSES);
     give_memory::<Event>(16);
     give_memory::<Debug>(4);
+    give_memory::<InterruptEvent>(4);
+    give_memory_for_ends::<Port>(4);
+    give_memory_for_ends::<Session>(8);
+    give_memory_for_ends::<LightSession>(8);
+    give_memory::<MoreMappings>(2);
+    session::initialize(Vec::leak((0..16).map(|_| RequestSlot::VACANT).collect()));
+    port::initialize(Vec::leak((0..16).map(|_| SessionSlot::VACANT).collect()));
     debug::initialize(Vec::leak((0..64).map(|_| EventSlot::VACANT).collect()));
     sched::lock().enable_idle_count();
     context::set_user_mode(run_program);
@@ -271,12 +289,13 @@ impl Simulation {
     pub fn test<R: Send + 'static>(&self, run: impl FnOnce() -> R + Send + 'static) -> R {
         let result = Arc::new(Mutex::new(None));
         let end = result.clone();
-        self.base.spawn(20, move || {
+        let thread = self.base.spawn(20, move || {
             let result = run();
             slab::destroy_closed();
             *end.lock().unwrap() = Some(result);
         });
         self.base.run();
+        drop(thread);
         let result = result.lock().unwrap().take();
         result.expect("the test waits forever")
     }

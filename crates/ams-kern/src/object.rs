@@ -9,7 +9,11 @@ use ams_kern_core::scheduler::SyncKey;
 
 use crate::debug::Debug;
 use crate::event::Event;
+use crate::interrupt_event::InterruptEvent;
+use crate::light_session::{LightClientSession, LightServerSession};
+use crate::port::{ClientPort, ServerPort};
 use crate::process::Process;
+use crate::session::{ClientSession, ServerSession};
 use crate::thread::Thread;
 
 /// An object behind a handle.
@@ -20,6 +24,13 @@ pub enum KernelObject {
     Process(KRef<Process>),
     WritableEvent(KRef<Event>),
     ReadableEvent(KRef<Event>),
+    InterruptEvent(KRef<InterruptEvent>),
+    ServerPort(KRef<ServerPort>),
+    ClientPort(KRef<ClientPort>),
+    ServerSession(KRef<ServerSession>),
+    ClientSession(KRef<ClientSession>),
+    LightServerSession(KRef<LightServerSession>),
+    LightClientSession(KRef<LightClientSession>),
     Debug(KRef<Debug>),
     ResourceLimit(KRef<ResourceLimit>),
 }
@@ -71,40 +82,31 @@ impl FromObject for KRef<Process> {
     }
 }
 
-impl FromObject for WritableEvent {
-    fn from_object(object: &KernelObject) -> Option<Self> {
-        match object {
-            KernelObject::WritableEvent(event) => Some(Self(event.clone())),
-            _ => None,
+macro_rules! impl_from_object {
+    ($($variant:ident => $type:ty, $object:ident => $value:expr;)+) => {$(
+        impl FromObject for $type {
+            fn from_object(object: &KernelObject) -> Option<Self> {
+                match object {
+                    KernelObject::$variant($object) => Some($value),
+                    _ => None,
+                }
+            }
         }
-    }
+    )+};
 }
 
-impl FromObject for ReadableEvent {
-    fn from_object(object: &KernelObject) -> Option<Self> {
-        match object {
-            KernelObject::ReadableEvent(event) => Some(Self(event.clone())),
-            _ => None,
-        }
-    }
-}
-
-impl FromObject for KRef<Debug> {
-    fn from_object(object: &KernelObject) -> Option<Self> {
-        match object {
-            KernelObject::Debug(debug) => Some(debug.clone()),
-            _ => None,
-        }
-    }
-}
-
-impl FromObject for KRef<ResourceLimit> {
-    fn from_object(object: &KernelObject) -> Option<Self> {
-        match object {
-            KernelObject::ResourceLimit(limit) => Some(limit.clone()),
-            _ => None,
-        }
-    }
+impl_from_object! {
+    WritableEvent => WritableEvent, event => Self(event.clone());
+    ReadableEvent => ReadableEvent, event => Self(event.clone());
+    InterruptEvent => KRef<InterruptEvent>, event => event.clone();
+    ServerPort => KRef<ServerPort>, port => port.clone();
+    ClientPort => KRef<ClientPort>, port => port.clone();
+    ServerSession => KRef<ServerSession>, session => session.clone();
+    ClientSession => KRef<ClientSession>, session => session.clone();
+    LightServerSession => KRef<LightServerSession>, session => session.clone();
+    LightClientSession => KRef<LightClientSession>, session => session.clone();
+    Debug => KRef<Debug>, debug => debug.clone();
+    ResourceLimit => KRef<ResourceLimit>, limit => limit.clone();
 }
 
 /// Any object that threads can wait for.
@@ -112,13 +114,17 @@ impl FromObject for KRef<ResourceLimit> {
 #[doc(alias = "KSynchronizationObject")]
 pub struct Waitable {
     /// Keeps the key valid.
-    _object: KernelObject,
+    object: KernelObject,
     key: SyncKey,
 }
 
 impl Waitable {
     pub fn key(&self) -> SyncKey {
         self.key
+    }
+
+    pub fn object(&self) -> &KernelObject {
+        &self.object
     }
 }
 
@@ -128,11 +134,19 @@ impl FromObject for Waitable {
             KernelObject::Thread(thread) => thread.object(),
             KernelObject::Process(process) => process.object(),
             KernelObject::ReadableEvent(event) => event.key(),
+            KernelObject::InterruptEvent(event) => event.key(),
+            KernelObject::ServerPort(port) => port.key(),
+            KernelObject::ClientPort(port) => port.key(),
+            KernelObject::ServerSession(session) => session.key(),
             KernelObject::Debug(debug) => debug.key(),
-            KernelObject::WritableEvent(_) | KernelObject::ResourceLimit(_) => return None,
+            KernelObject::WritableEvent(_)
+            | KernelObject::ClientSession(_)
+            | KernelObject::LightServerSession(_)
+            | KernelObject::LightClientSession(_)
+            | KernelObject::ResourceLimit(_) => return None,
         };
         Some(Self {
-            _object: object.clone(),
+            object: object.clone(),
             key,
         })
     }

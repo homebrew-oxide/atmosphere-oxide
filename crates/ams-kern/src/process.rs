@@ -382,6 +382,17 @@ impl Process {
             .ok_or(svc::INVALID_HANDLE)
     }
 
+    /// Returns an object that the process can send to another one. Events for
+    /// interrupts stay where they are.
+    #[doc(alias = "GetObjectForIpcWithoutPseudoHandle")]
+    pub(crate) fn get_for_message(&self, handle: Handle) -> Result<KernelObject> {
+        let handles = self.handles.lock();
+        match handles.get(handle) {
+            None | Some(KernelObject::InterruptEvent(_)) => Err(svc::INVALID_HANDLE),
+            Some(object) => Ok(object.clone()),
+        }
+    }
+
     pub fn add_handle(&self, object: KernelObject) -> Result<Handle> {
         self.handles.lock().add(object)
     }

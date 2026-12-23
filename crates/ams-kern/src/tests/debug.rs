@@ -77,7 +77,7 @@ fn debuggers_follow_a_process_from_its_start() {
         assert_eq!(debug.next_event(), Err(svc::NO_EVENT));
         assert_eq!(debug.continue_process(CONTINUE, &[]), Ok(()));
         let ready = sync::wait(&[debug.key()], Timeout::Poll);
-        assert_eq!(ready, Err(svc::TIMED_OUT));
+        assert_eq!(ready, Err(svc::TIMED_OUT.into()));
 
         // The first thread stops before it is in the process.
         run_process(&process);

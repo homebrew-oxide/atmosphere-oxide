@@ -729,6 +729,19 @@ fn objects_wake_every_waiter() {
 }
 
 #[test]
+fn closed_objects_fail_only_for_threads_that_wait() {
+    let mut m = Machine::new();
+    let a = m.thread(None, 30, 0);
+    let [x, y] = [(); 2].map(|()| m.scheduler.create_object().unwrap());
+    let wait = |m: &mut Machine| m.with(a, |s| s.wait_objects(&[x, y], Timeout::Forever));
+    assert_eq!(wait(&mut m), Ok(None));
+    m.with(m.idle[1], |s| s.signal_closed(y, svc::SESSION_CLOSED));
+    assert_eq!(m.result(a), Err(svc::SESSION_CLOSED));
+    assert_eq!(m.status(a).synced_index(), Some(1));
+    assert_eq!(wait(&mut m), Ok(Some(1)));
+}
+
+#[test]
 fn waits_for_objects_can_be_cancelled() {
     let mut m = Machine::new();
     let a = m.thread(None, 30, 0);
@@ -769,6 +782,33 @@ fn parked_threads_wake_in_order() {
     assert_eq!(error, Err(svc::TERMINATION_REQUESTED));
     m.with(m.idle[1], |s| s.unpark_all(key, Ok(())));
     assert_eq!(m.result(threads[1]), Ok(()));
+}
+
+#[test]
+fn only_some_parked_threads_can_be_cancelled() {
+    let mut m = Machine::new();
+    let [a, b] = [0, 1].map(|core| m.thread(None, 30, core));
+    let key = ParkKey::of(&1_u8);
+    let forever = Timeout::Forever;
+    assert_eq!(m.scheduler.first_parked(key), None);
+    let _ = m.with(a, |s| s.park(key, forever, false)).unwrap();
+    let _ = m.with(b, |s| s.park_cancellable(key, forever)).unwrap();
+    assert_eq!(m.scheduler.first_parked(key), Some(a));
+    for thread in [a, b] {
+        m.with(m.idle[2], |s| s.cancel_synchronization(thread));
+    }
+    assert!(m.is_waiting(a));
+    assert_eq!(m.result(b), Err(svc::CANCELLED));
+
+    // The first one is cancelled with its next wait that allows it.
+    m.with(m.idle[2], |s| s.unpark_all(key, Ok(())));
+    let parked = m.with(a, |s| s.park_cancellable(key, forever));
+    assert_eq!(parked, Err(svc::CANCELLED));
+    let parked = m.with(a, |s| s.park_cancellable(key, forever));
+    assert_eq!(parked, Ok(Waiting::Parked));
+    m.with(m.idle[2], |s| s.request_terminate(a));
+    let parked = m.with(a, |s| s.park_cancellable(key, forever));
+    assert_eq!(parked, Err(svc::TERMINATION_REQUESTED));
 }
 
 #[test]

@@ -202,6 +202,7 @@ impl Scheduler {
             .wait_result
             .store(Error::raw_result(result), super::Relaxed);
         thread.wait = Wait::None;
+        thread.cancellable = false;
         self.set_state(index, RunState::Runnable);
         self.cancel_timer(index);
     }
@@ -372,6 +373,19 @@ impl Scheduler {
         Ok(self.begin_wait(wait, timeout))
     }
 
+    /// Like [`Scheduler::park`], but [`Scheduler::cancel_synchronization`] also
+    /// ends the wait.
+    pub fn park_cancellable(&mut self, key: ParkKey, timeout: Timeout) -> Result<Waiting> {
+        let current = self.current();
+        self.check_not_terminating(current)?;
+        if core::mem::take(&mut self.threads.at_mut(current).wait_cancelled) {
+            return Err(svc::CANCELLED);
+        }
+        let waiting = self.park(key, timeout, false)?;
+        self.threads.at_mut(current).cancellable = true;
+        Ok(waiting)
+    }
+
     /// Lets the thread continue that waits for `key` for the longest time.
     pub fn unpark_one(&mut self, key: ParkKey, result: Result) -> Option<ThreadKey> {
         let index = self.first_waiter(WaitGroup::Parked, key.0)?;
@@ -386,9 +400,15 @@ impl Scheduler {
         while self.unpark_one(key, result).is_some() {}
     }
 
+    /// Returns the thread that waits for `key` for the longest time.
+    pub fn first_parked(&mut self, key: ParkKey) -> Option<ThreadKey> {
+        let index = self.first_waiter(WaitGroup::Parked, key.0)?;
+        Some(self.threads.id(index))
+    }
+
     /// Returns whether a thread waits for `key`.
     pub fn has_parked(&mut self, key: ParkKey) -> bool {
-        self.first_waiter(WaitGroup::Parked, key.0).is_some()
+        self.first_parked(key).is_some()
     }
 
     // Objects.
@@ -425,6 +445,14 @@ impl Scheduler {
         if is_signaled {
             self.wake_object(index, Ok(()));
         }
+    }
+
+    /// Signals an object whose other end is gone. The threads that already wait
+    /// for it get an error, together with the index of the object.
+    pub fn signal_closed(&mut self, object: SyncKey, error: Error) {
+        let index = self.objects.locate(object);
+        self.objects.at_mut(index).is_signaled = true;
+        self.wake_object(index, Err(error));
     }
 
     pub(super) fn wake_object(&mut self, object: Index, result: Result) {
@@ -513,7 +541,6 @@ impl Scheduler {
                 None => self.objects.at_mut(object).last = prev,
             }
         }
-        self.threads.at_mut(thread).cancellable = false;
     }
 
     // Waiting together with the other threads of a process.
