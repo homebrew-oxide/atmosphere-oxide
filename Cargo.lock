@@ -3,6 +3,17 @@
 version = 4
 
 [[package]]
+name = "ams-crypto"
+version = "0.1.0"
+
+[[package]]
+name = "ams-crypto-arm64"
+version = "0.1.0"
+dependencies = [
+ "ams-crypto",
+]
+
+[[package]]
 name = "ams-results"
 version = "0.1.0"
 

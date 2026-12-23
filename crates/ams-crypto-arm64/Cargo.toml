@@ -1,0 +1,13 @@
+[package]
+name = "ams-crypto-arm64"
+description = "AES, SHA-1 and SHA-256 with the ARMv8 cryptography instructions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_arch = "aarch64")'.dependencies]
+ams-crypto.workspace = true
+
+[lints]
+workspace = true
