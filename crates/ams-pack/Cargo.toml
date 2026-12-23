@@ -6,7 +6,15 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[dependencies]
+[features]
+# The command line program. Without it, builds for the console skip the program.
+cli = []
+
+[[bin]]
+name = "ams-pack"
+required-features = ["cli"]
+
+[target.'cfg(not(any(target_os = "horizon", target_os = "none")))'.dependencies]
 ams-common.workspace = true
 ams-crypto.workspace = true
 lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode"] }

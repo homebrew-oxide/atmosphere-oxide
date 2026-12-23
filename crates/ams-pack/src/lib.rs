@@ -6,7 +6,11 @@
 //!
 //! Everything works on byte slices. Only [`dist`] and the command line program
 //! touch files.
+//!
+//! It is empty in builds for the console, which have no `std`.
 
+#![cfg_attr(any(target_os = "horizon", target_os = "none"), no_std)]
+#![cfg(not(any(target_os = "horizon", target_os = "none")))]
 #![forbid(unsafe_code)]
 
 pub mod blz;
