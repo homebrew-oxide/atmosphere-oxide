@@ -5,7 +5,7 @@
 
 use ams_kern_base::resource_limit::Reservation;
 use ams_kern_base::sched;
-use ams_kern_base::slab::{KRef, Kind, Object, Slab};
+use ams_kern_base::slab::{KRef, Kind, Object, Slab, UniqueRef};
 use ams_kern_core::resource::Resource;
 use ams_kern_core::scheduler::SyncKey;
 use ams_results::{Result, svc};
@@ -48,10 +48,27 @@ impl Object for Event {
 }
 
 impl Event {
-    /// Creates an event that counts for the limit of `owner`.
+    /// Creates an event that counts for the limit of `owner`, which can grow if it is
+    /// the one of the system.
     pub fn new(owner: &KRef<Process>) -> Result<KRef<Self>> {
-        let (mut event, reservation) =
-            kernel::allocate::<Self>(owner.resource_limit(), Resource::Events)?;
+        let limit = owner.resource_limit();
+        let (event, reservation) = kernel::allocate::<Self>(limit, Resource::Events)?;
+        Self::finish(event, reservation, owner)
+    }
+
+    /// Like [`Event::new`], but the limit cannot grow.
+    pub fn new_within_limit(owner: &KRef<Process>) -> Result<KRef<Self>> {
+        let reservation = Reservation::new(owner.resource_limit(), Resource::Events, 1);
+        let reservation = reservation.ok_or(svc::LIMIT_REACHED)?;
+        let event = Self::slab().allocate().ok_or(svc::OUT_OF_RESOURCE)?;
+        Self::finish(event, reservation, owner)
+    }
+
+    fn finish(
+        mut event: UniqueRef<Self>,
+        reservation: Reservation,
+        owner: &KRef<Process>,
+    ) -> Result<KRef<Self>> {
         event.reservation = Some(reservation);
         event.owner = Some(owner.clone());
         let key = sched::lock().create_object().ok_or(svc::OUT_OF_RESOURCE)?;

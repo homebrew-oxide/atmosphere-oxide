@@ -14,8 +14,10 @@ use ams_kern_base::cell::SchedulerCell;
 use ams_kern_base::sched::{self, SchedulerGuard};
 use ams_kern_base::slab::{KRef, Kind, Object, Slab};
 use ams_kern_base::thread::{self, ThreadControl, UserFrame};
+use ams_kern_core::address::ProcessAddress;
 use ams_kern_core::arena::Slot;
 use ams_kern_core::capabilities::DebugPermission;
+use ams_kern_core::memory::{Info, State};
 use ams_kern_core::queue::{Node, QueuePool};
 use ams_kern_core::scheduler::{RunState, Suspension, SyncKey, Timeout};
 use ams_results::{Result, svc};
@@ -23,7 +25,7 @@ use ams_svc::aarch64::ThreadContext;
 use ams_svc::lp64::LastThreadContext;
 use ams_svc::{
     BreakReason, ContinueFlag, DebugEventFlag, DebugInfo, Handle, HardwareBreakPointRegisterName,
-    SpecificException, SvcId, ThreadContextFlag, ThreadExitReason,
+    MemoryState, SpecificException, SvcId, ThreadContextFlag, ThreadExitReason,
 };
 
 use crate::current;
@@ -313,6 +315,75 @@ impl Debug {
         // SAFETY: The thread belongs to the process. It does not run while the
         // scheduler is locked.
         Ok((unsafe { thread.last_context() }, thread.id()))
+    }
+
+    /// Returns the memory block of the process at an address.
+    #[doc(alias = "QueryMemoryInfo")]
+    pub fn query_memory(&self, address: ProcessAddress) -> Result<Info> {
+        self.process().has_production_debugger()?;
+        self.process().page_table().query(address)
+    }
+
+    /// Copies memory of the process to the current one.
+    pub fn read_memory(&self, to: ProcessAddress, from: ProcessAddress, size: usize) -> Result {
+        let is_production = self.process().has_production_debugger()?;
+        let current = current::process();
+        let (current, target) = (current.page_table(), self.process().page_table());
+        self.for_each_block(to, from, size, |offset, size, state| {
+            let (to, from) = (to + offset, from + offset);
+            if state.user_state() != MemoryState::IO {
+                target.read_for_debugger(to, from, size, is_production)
+            } else if is_production {
+                Err(svc::INVALID_CURRENT_MEMORY)
+            } else {
+                target.read_io_for_debugger(current, to, from, size, state)
+            }
+        })
+    }
+
+    /// Copies memory of the current process to the one with the debugger.
+    pub fn write_memory(&self, to: ProcessAddress, from: ProcessAddress, size: usize) -> Result {
+        self.process().has_production_debugger()?;
+        let current = current::process();
+        let (current, target) = (current.page_table(), self.process().page_table());
+        self.for_each_block(from, to, size, |offset, size, state| {
+            let (to, from) = (to + offset, from + offset);
+            if state.user_state() == MemoryState::IO {
+                target.write_io_for_debugger(current, to, from, size, state)
+            } else {
+                target.write_for_debugger(to, from, size)
+            }
+        })
+    }
+
+    /// Calls `copy` with the offset, the size and the state of each memory block in
+    /// a range of the process. `buffer` is where the current process has the data.
+    fn for_each_block(
+        &self,
+        buffer: ProcessAddress,
+        address: ProcessAddress,
+        size: usize,
+        mut copy: impl FnMut(usize, usize, State) -> Result,
+    ) -> Result {
+        let table = self.process().page_table();
+        let current = current::process();
+        if !table.contains(address, size)
+            || !current.page_table().is_safe_user_pointer(buffer, size)
+        {
+            return Err(svc::INVALID_CURRENT_MEMORY);
+        }
+        let mut offset = 0;
+        while offset < size {
+            let next = address + offset;
+            let block = table.query(next)?;
+            if block.state == State::INACCESSIBLE {
+                return Err(svc::INVALID_ADDRESS);
+            }
+            let part = (size - offset).min(block.end_address() - next);
+            copy(offset, part, block.state)?;
+            offset += part;
+        }
+        Ok(())
     }
 }
 

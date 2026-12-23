@@ -125,11 +125,17 @@ fn prepare(
     Ok(())
 }
 
+/// The first version of the kernel in which devices cannot use code.
+const FIRST_WITH_PRIVATE_CODE: u32 = 26;
+
 /// Finishes a process whose memory is ready. Nobody can see it before this.
 fn finish(process: &mut UniqueRef<Process>, parameter: &CreateProcessParameter, id: u64) -> Result {
     let version = process.capabilities.kernel_version();
     if !(KernelVersion::REQUIRED..=KernelVersion::SUPPORTED).contains(&version) {
         return Err(svc::INVALID_COMBINATION);
+    }
+    if version.major() < FIRST_WITH_PRIVATE_CODE {
+        process.page_table.share_code_with_devices();
     }
     let region = process.local_pages.create(&process.page_table)?;
     process.local_region = Some(region);

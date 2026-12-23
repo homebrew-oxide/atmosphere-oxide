@@ -29,6 +29,20 @@ fn is_stopped(scheduler: &Scheduler, thread: ThreadKey) -> bool {
 }
 
 impl Process {
+    /// Returns whether the debugger only has the rights for production, if the
+    /// process has not ended.
+    #[doc(alias = "IsForceDebugProd")]
+    pub(crate) fn has_production_debugger(&self) -> Result<bool> {
+        let mut guard = sched::lock();
+        let lifecycle = self.lifecycle.borrow(guard.split().1);
+        match &lifecycle.debugger {
+            Some(debugger) if lifecycle.state != ProcessState::TERMINATED => {
+                Ok(debugger.has_production_rights)
+            }
+            _ => Err(svc::PROCESS_TERMINATED),
+        }
+    }
+
     pub fn is_attached_to_debugger(&self) -> bool {
         let mut guard = sched::lock();
         self.lifecycle.borrow(guard.split().1).debugger.is_some()

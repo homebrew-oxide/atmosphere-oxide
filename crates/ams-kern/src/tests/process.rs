@@ -282,6 +282,8 @@ fn the_system_limit_grows_with_its_events() {
             let first = Event::new(&process).unwrap();
             assert_eq!(Event::new(&process).unwrap_err(), svc::LIMIT_REACHED);
             kernel::set_settings(Settings::DYNAMIC_RESOURCE_LIMITS);
+            let fixed = Event::new_within_limit(&process);
+            assert_eq!(fixed.unwrap_err(), svc::LIMIT_REACHED);
             let second = Event::new(&process).unwrap();
             kernel::set_settings(Settings::empty());
             let accounts = process.resource_limit().accounts();

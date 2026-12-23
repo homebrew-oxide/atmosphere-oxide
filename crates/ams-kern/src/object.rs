@@ -6,10 +6,13 @@
 use ams_kern_base::resource_limit::ResourceLimit;
 use ams_kern_base::slab::KRef;
 use ams_kern_core::scheduler::SyncKey;
+use ams_kern_memory::shared::SharedMemory;
 
 use crate::debug::Debug;
 use crate::event::Event;
 use crate::interrupt_event::InterruptEvent;
+use crate::io::{IoPool, IoRegion};
+use crate::lent_memory::{CodeMemory, TransferMemory};
 use crate::light_session::{LightClientSession, LightServerSession};
 use crate::port::{ClientPort, ServerPort};
 use crate::process::Process;
@@ -31,6 +34,11 @@ pub enum KernelObject {
     ClientSession(KRef<ClientSession>),
     LightServerSession(KRef<LightServerSession>),
     LightClientSession(KRef<LightClientSession>),
+    SharedMemory(KRef<SharedMemory>),
+    TransferMemory(KRef<TransferMemory>),
+    CodeMemory(KRef<CodeMemory>),
+    IoPool(KRef<IoPool>),
+    IoRegion(KRef<IoRegion>),
     Debug(KRef<Debug>),
     ResourceLimit(KRef<ResourceLimit>),
 }
@@ -105,6 +113,11 @@ impl_from_object! {
     ClientSession => KRef<ClientSession>, session => session.clone();
     LightServerSession => KRef<LightServerSession>, session => session.clone();
     LightClientSession => KRef<LightClientSession>, session => session.clone();
+    SharedMemory => KRef<SharedMemory>, memory => memory.clone();
+    TransferMemory => KRef<TransferMemory>, memory => memory.clone();
+    CodeMemory => KRef<CodeMemory>, memory => memory.clone();
+    IoPool => KRef<IoPool>, pool => pool.clone();
+    IoRegion => KRef<IoRegion>, region => region.clone();
     Debug => KRef<Debug>, debug => debug.clone();
     ResourceLimit => KRef<ResourceLimit>, limit => limit.clone();
 }
@@ -143,6 +156,11 @@ impl FromObject for Waitable {
             | KernelObject::ClientSession(_)
             | KernelObject::LightServerSession(_)
             | KernelObject::LightClientSession(_)
+            | KernelObject::SharedMemory(_)
+            | KernelObject::TransferMemory(_)
+            | KernelObject::CodeMemory(_)
+            | KernelObject::IoPool(_)
+            | KernelObject::IoRegion(_)
             | KernelObject::ResourceLimit(_) => return None,
         };
         Some(Self {

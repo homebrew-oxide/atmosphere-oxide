@@ -19,6 +19,7 @@ use ams_kern_core::address::ProcessAddress;
 use ams_kern_core::cpu::Priority;
 use ams_kern_core::resource::Resource;
 use ams_kern_core::scheduler::{RunState, Timeout};
+use ams_kern_memory::shared::SharedMemory;
 use ams_results::{Result, svc};
 use ams_svc::abi::Registers;
 use ams_svc::{
@@ -30,7 +31,9 @@ use crate::debug::{Debug, user_break};
 use crate::event::Event;
 use crate::exception::{self, CallTable, Cause};
 use crate::interrupt_event::InterruptEvent;
+use crate::io::{IoPool, IoRegion};
 use crate::kernel::{self, Settings};
+use crate::lent_memory::{CodeMemory, TransferMemory};
 use crate::light_session::LightSession;
 use crate::object::{KernelObject, ReadableEvent, Waitable, WritableEvent};
 use crate::port::Port;
@@ -43,12 +46,17 @@ use crate::thread::{self, Thread, UserStart};
 use crate::{address, current, sync};
 
 mod debug;
+mod memory;
 mod port;
 mod process;
 mod session;
 
 const BITS_64: CreateProcessParameterFlag = CreateProcessParameterFlag::IS_64_BIT;
 const BITS_32: CreateProcessParameterFlag = CreateProcessParameterFlag::empty();
+/// The flags of a process with [`heap`].
+const WITH_HEAP: CreateProcessParameterFlag =
+    BITS_64.union(CreateProcessParameterFlag::ADDRESS_SPACE_64_BIT_39);
+const HEAP_SIZE: usize = 0x20_0000;
 const CALLS: [SvcId; 6] = [
     SvcId::Break,
     SvcId::ExitProcess,
@@ -106,8 +114,13 @@ static TABLE: CallTable = {
     }
 };
 
-fn free_objects() -> [usize; 10] {
+fn free_objects() -> [usize; 15] {
     [
+        SharedMemory::slab().free(),
+        TransferMemory::slab().free(),
+        CodeMemory::slab().free(),
+        IoPool::slab().free(),
+        IoRegion::slab().free(),
         Port::slab().free(),
         Session::slab().free(),
         LightSession::slab().free(),
@@ -124,7 +137,7 @@ fn free_objects() -> [usize; 10] {
 /// The simulation for one test, which has to leave no object behind.
 struct Kernel {
     simulation: Simulation,
-    free: [usize; 10],
+    free: [usize; 15],
 }
 
 impl Kernel {
@@ -179,6 +192,22 @@ fn wait_forever(_: Registers) {
     let event = Event::new(&process).unwrap();
     let result = sync::wait(&[event.key()], Timeout::Forever);
     assert_eq!(result, Err(svc::TERMINATION_REQUESTED.into()));
+}
+
+/// Gives the current process a heap.
+fn heap() -> ProcessAddress {
+    let process = current::process();
+    process.page_table().set_heap_size(HEAP_SIZE).unwrap()
+}
+
+fn write_user(address: ProcessAddress, words: impl IntoIterator<Item = u32>) {
+    for (index, word) in words.into_iter().enumerate() {
+        user::write(address + index * 4, &word).unwrap();
+    }
+}
+
+fn read_user(address: ProcessAddress) -> u32 {
+    user::read(address).unwrap()
 }
 
 #[test]

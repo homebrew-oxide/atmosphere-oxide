@@ -79,6 +79,43 @@ impl<T> QueuePool<T> {
         }
         Some(node.value)
     }
+
+    /// Returns the first value for which `test` is true.
+    pub fn find(&mut self, queue: &Queue, test: impl Fn(&T) -> bool) -> Option<&mut T> {
+        let mut next = queue.first;
+        while let Some(index) = next.get() {
+            let node = self.nodes.at(index);
+            if test(&node.value) {
+                return Some(&mut self.nodes.at_mut(index).value);
+            }
+            next = node.next;
+        }
+        None
+    }
+
+    /// Takes the first value for which `test` is true.
+    pub fn remove(&mut self, queue: &mut Queue, test: impl Fn(&T) -> bool) -> Option<T> {
+        let mut previous = Link::NONE;
+        let mut next = queue.first;
+        while let Some(index) = next.get() {
+            let node = self.nodes.at(index);
+            if !test(&node.value) {
+                previous = next;
+                next = node.next;
+                continue;
+            }
+            let node = self.nodes.remove(index);
+            match previous.get() {
+                Some(previous) => self.nodes.at_mut(previous).next = node.next,
+                None => queue.first = node.next,
+            }
+            if node.next.get().is_none() {
+                queue.last = previous;
+            }
+            return Some(node.value);
+        }
+        None
+    }
 }
 
 #[cfg(test)]
@@ -104,5 +141,26 @@ mod tests {
         assert_eq!(pool.pop(&mut a), Some(2));
         assert!(a.is_empty());
         assert_eq!(pool.pop(&mut b), Some(13));
+    }
+
+    #[test]
+    fn values_leave_from_everywhere() {
+        let mut pool = QueuePool::new(leak_slots(4));
+        for removed in 0..4 {
+            let mut queue = Queue::new();
+            for value in 0..4 {
+                assert!(pool.push(&mut queue, value));
+            }
+            *pool.find(&queue, |&value| value == removed).unwrap() += 10;
+            assert_eq!(pool.find(&queue, |&value| value == removed), None);
+            let is_changed = |value: &i32| *value >= 10;
+            assert_eq!(pool.remove(&mut queue, is_changed), Some(removed + 10));
+            assert_eq!(pool.remove(&mut queue, is_changed), None);
+            assert!(pool.push(&mut queue, 4));
+            for expected in (0..5).filter(|&value| value != removed) {
+                assert_eq!(pool.pop(&mut queue), Some(expected));
+            }
+            assert!(queue.is_empty());
+        }
     }
 }

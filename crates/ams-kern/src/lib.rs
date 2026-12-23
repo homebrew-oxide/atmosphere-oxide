@@ -28,7 +28,9 @@ pub mod event;
 #[allow(unsafe_code)]
 pub mod exception;
 pub mod interrupt_event;
+pub mod io;
 pub mod kernel;
+pub mod lent_memory;
 pub mod light_session;
 pub mod memory;
 pub mod names;

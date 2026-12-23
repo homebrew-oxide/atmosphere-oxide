@@ -14,10 +14,7 @@ use crate::port::Port;
 use crate::session::{ClientSession, ServerSession, Session, UserBuffer};
 use crate::sync::WaitError;
 
-const FLAGS: CreateProcessParameterFlag =
-    BITS_64.union(CreateProcessParameterFlag::ADDRESS_SPACE_64_BIT_39);
 const NAME: Name = *b"test:port\0\0\0";
-const HEAP_SIZE: usize = 0x20_0000;
 
 /// Runs a server and a client in two processes, with a session between them. Both
 /// have to end. Nothing of them can be left.
@@ -28,7 +25,7 @@ fn run_pair(
 ) {
     let free = memory::get().manager().free_size();
     kernel.run(move || {
-        let server = new_process(FLAGS, &CALLS, move |_| {
+        let server = new_process(WITH_HEAP, &CALLS, move |_| {
             let (port, client_port) = Port::create(1, false, 0).unwrap();
             names::add(&NAME, &client_port).unwrap();
             drop(client_port);
@@ -42,7 +39,7 @@ fn run_pair(
             };
             server(session);
         });
-        let client = new_process(FLAGS, &CALLS, move |_| {
+        let client = new_process(WITH_HEAP, &CALLS, move |_| {
             let port = names::find(&NAME).unwrap();
             let session = port.connect(current::process().resource_limit());
             drop(port);
@@ -61,11 +58,6 @@ fn run_pair(
 
 fn message() -> MessageBuffer<'static> {
     control::current().user_region().unwrap().message_buffer()
-}
-
-fn heap() -> ProcessAddress {
-    let process = current::process();
-    process.page_table().set_heap_size(HEAP_SIZE).unwrap()
 }
 
 fn wait(session: &ServerSession) -> Result<usize, WaitError> {
@@ -109,16 +101,6 @@ fn read_words<const N: usize>() -> [u32; N] {
         &mut words,
     );
     words
-}
-
-fn write_user(address: ProcessAddress, words: impl IntoIterator<Item = u32>) {
-    for (index, word) in words.into_iter().enumerate() {
-        user::write(address + index * 4, &word).unwrap();
-    }
-}
-
-fn read_user(address: ProcessAddress) -> u32 {
-    user::read(address).unwrap()
 }
 
 #[test]

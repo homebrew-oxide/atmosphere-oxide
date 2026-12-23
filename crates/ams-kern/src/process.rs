@@ -24,6 +24,7 @@ use ams_kern_core::capabilities::{Capabilities, SvcSet};
 use ams_kern_core::cpu::{CoreId, CoreMask, NUM_CORES, Priority};
 use ams_kern_core::handle_table::{self, HandleTable};
 use ams_kern_core::memory::{Permission, State};
+use ams_kern_core::queue::Queue;
 use ams_kern_core::resource::Resource;
 use ams_kern_core::scheduler::{
     ProcessKey, RunState, Scheduler, Suspension, SyncKey, ThreadKey, Waiting,
@@ -49,6 +50,7 @@ use crate::worker::{self, Ending};
 #[allow(unsafe_code)]
 mod creation;
 mod debugger;
+pub mod mapped;
 
 pub use creation::INITIAL_IDS;
 
@@ -69,6 +71,7 @@ pub struct Process {
     lifecycle: SchedulerCell<Lifecycle>,
     link: SchedulerCell<Option<KRef<Self>>>,
     handles: SpinMutex<HandleTable<KernelObject>>,
+    mapped: LightMutex<Queue>,
 
     /// The names in the scheduler.
     names: Option<(ProcessKey, SyncKey)>,
@@ -159,6 +162,7 @@ impl Object for Process {
         lifecycle: SchedulerCell::new(Lifecycle::EMPTY),
         link: SchedulerCell::new(None),
         handles: SpinMutex::new(HandleTable::new()),
+        mapped: LightMutex::new(Queue::new()),
         names: None,
         program: Program::EMPTY,
         capabilities: Capabilities::EMPTY,
@@ -197,6 +201,7 @@ impl Object for Process {
             let manager = memory::get().manager();
             manager.clear_optimized_process(self.id(), self.pool);
         }
+        self.release_all_mapped();
         if let Some((limit, used)) = limit {
             let announced = *self.announced_memory.get_mut() as i64;
             limit.release_with_hint(Resource::PhysicalMemory, used, used - announced);
