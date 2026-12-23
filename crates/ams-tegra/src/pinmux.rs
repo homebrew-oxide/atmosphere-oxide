@@ -54,14 +54,21 @@ registers! {
 fields! {
     Pinmux:
 
+    /// The function of a pad, as a number.
+    AUX_PM = 0, 2;
     AUX_PUPD: AuxPupd = 2;
     AUX_TRISTATE: AuxTristate = 4;
     AUX_PARK: AuxPark = 5;
     AUX_E_INPUT: Switch = 6;
     AUX_LOCK: Switch = 7;
     AUX_E_LPDR: Switch = 8;
+    AUX_E_HSM: Switch = 9;
+    AUX_E_IO_HV: Switch = 10;
     AUX_E_OD: Switch = 11;
     AUX_E_SCHMT: Switch = 12;
+    AUX_DRV_TYPE = 13, 2;
+    AUX_PREEMP: Switch = 15;
+    AUX_IO_RESET: Switch = 16;
 
     AUX_SDMMC1_CLK_PM: Sdmmc1Function = 0;
     AUX_SDMMC1_CMD_PM: Sdmmc1Function = 0;
@@ -86,6 +93,14 @@ fields! {
     AUX_GPIO_PA6_PM: AuxGpioPa6Pm = 0;
     AUX_GPIO_PE6_PM: AuxGpioPe6Pm = 0;
     AUX_GPIO_PH6_PM: AuxGpioPh6Pm = 0;
+
+    DRIVE_DRVDN = 12, 5;
+    DRIVE_DRVUP = 20, 5;
+    /// Some pads have wider fields for their strength.
+    DRIVE_CZ_DRVDN = 12, 7;
+    DRIVE_CZ_DRVUP = 20, 7;
+    DRIVE_SLWR = 28, 2;
+    DRIVE_SLWF = 30, 2;
 }
 
 values! {
