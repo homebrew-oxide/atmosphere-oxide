@@ -11,6 +11,7 @@
 extern crate alloc;
 
 use alloc::boxed::Box;
+use alloc::vec;
 use alloc::vec::Vec;
 use core::alloc::Layout;
 use core::fmt::{self, Write};
@@ -18,7 +19,7 @@ use core::fmt::{self, Write};
 use ams_common::{FatalErrorContext, TargetFirmware};
 use ams_mem::{StandardAllocator, StaticHeap, StaticMemory};
 use ams_os::memory::MEMORY_BLOCK_UNIT_SIZE;
-use ams_os::thread::{self, ThreadLocalSlot, ThreadOptions, ThreadStorage};
+use ams_os::thread::{self, IdealCore, JoinHandle, ThreadLocalSlot, ThreadOptions, ThreadStorage};
 use ams_os::{
     ClearMode, ConditionVariable, Event, MemoryBlock, MessageQueue, MultiWaitHolder, Mutex,
     SystemEvent, TimerEvent, TransferMemory, expect_success, flush_data_cache, reply_and_receive,
@@ -36,7 +37,7 @@ use ams_svc_user::{
 use ams_util::TimeSpan;
 
 #[cfg_attr(target_os = "horizon", global_allocator)]
-static HEAP: StaticHeap<0x8000> = StaticHeap::new();
+static HEAP: StaticHeap<0x1_0000> = StaticHeap::new();
 
 static WORKERS: [ThreadStorage<0x4000>; 2] = [const { ThreadStorage::new() }; 2];
 
@@ -105,6 +106,34 @@ fn check_threads() {
     for thread in threads {
         thread.join();
     }
+}
+
+/// Threads on all cores take the lock of the heap as the first thing they do, and at the same time.
+fn check_new_threads_on_the_heap() {
+    const COUNT: usize = 8;
+    static THREADS: [ThreadStorage<0x2000>; COUNT] = [const { ThreadStorage::new() }; COUNT];
+
+    let free = HEAP.total_free_size();
+    let cores = thread::available_cores();
+    let cores = (0..64).filter(|core| cores >> core & 1 != 0).cycle();
+    for round in 0..50 {
+        let mut threads = Vec::new();
+        for ((number, storage), core) in THREADS.iter().enumerate().zip(cores.clone()) {
+            let mark = (round * COUNT + number) as u8;
+            let options = ThreadOptions::new("allocator", PRIORITY).on_core(IdealCore::Core(core));
+            let thread = storage.create(&options, move || {
+                let mut blocks = Vec::new();
+                for size in (0x10..0x100).step_by(0x10) {
+                    blocks.push(vec![mark; size]);
+                }
+                assert!(blocks.iter().flatten().all(|&byte| byte == mark));
+            });
+            threads.push(expect_success(thread));
+        }
+        threads.iter().for_each(JoinHandle::start);
+        threads.into_iter().for_each(JoinHandle::join);
+    }
+    assert_eq!(HEAP.total_free_size(), free);
 }
 
 fn check_thread_local_storage() {
@@ -280,9 +309,10 @@ fn check_standard_allocator() {
     assert_eq!(BLOCKS.total_free_size(), free);
 }
 
-const CHECKS: [(&str, fn()); 9] = [
+const CHECKS: [(&str, fn()); 10] = [
     ("heap", check_heap),
     ("threads", check_threads),
+    ("new threads on the heap", check_new_threads_on_the_heap),
     ("thread-local storage", check_thread_local_storage),
     ("time", check_time),
     ("events and queues", check_events_and_queues),
