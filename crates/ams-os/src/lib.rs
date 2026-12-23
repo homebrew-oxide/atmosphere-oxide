@@ -64,7 +64,7 @@ pub use process::{
     current_process_id, current_program_id, free_thread_count, idle_tick_count, program_id,
 };
 pub use queue::{LightMessageQueue, MessageQueue};
-pub use random::{fill_random, random_below, random_u64};
+pub use random::{fill_random, random_below, random_u64, random_uuid};
 pub use sync::{
     Barrier, BusyMutex, ConditionVariable, LightEvent, LightSemaphore, Mutex, MutexGuard,
     RecursiveMutex, RwBusyMutex, RwLock, Semaphore, WaitStatus,

@@ -5,7 +5,7 @@
 
 use ams_svc::{Handle, InfoType};
 use ams_svc_user::info;
-use ams_util::TinyMt;
+use ams_util::{TinyMt, Uuid};
 
 use crate::expect_success;
 use crate::sync::Mutex;
@@ -79,8 +79,35 @@ pub fn random_below(end: u64) -> u64 {
     }
 }
 
+/// Returns a new identifier. All bits are random except for the version and the variant.
+#[doc(alias = "GenerateUuid")]
+pub fn random_uuid() -> Uuid {
+    let mut bytes = [0; 16];
+    fill_random(&mut bytes);
+    bytes[6] = bytes[6] & 0x0F | 0x40;
+    // The standard has 0x80 here. Upstream's value is not the same, and other programs may see it.
+    bytes[8] = bytes[8] & 0x3F | 0x40;
+    Uuid(bytes)
+}
+
 /// Returns a random number from zero to `max`.
 #[doc(alias = "AddressSpaceAllocatorDefaultGenerateRandom")]
 pub(crate) fn random_for_address(max: u64) -> u64 {
     ADDRESSES.with(TinyMt::next_u64) % (max + 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identifiers_have_a_version_and_differ() {
+        ams_svc_user::simulation::run(|| {
+            let ids = [(); 100].map(|()| random_uuid());
+            for (index, id) in ids.iter().enumerate() {
+                assert_eq!((id.0[6] >> 4, id.0[8] >> 6), (4, 1));
+                assert!(!ids[..index].contains(id));
+            }
+        });
+    }
 }
