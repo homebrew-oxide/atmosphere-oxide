@@ -40,6 +40,18 @@ name = "ams-results"
 version = "0.1.0"
 
 [[package]]
+name = "ams-sdmmc"
+version = "0.1.0"
+dependencies = [
+ "ams-dd",
+ "ams-reg",
+ "ams-results",
+ "ams-tegra",
+ "ams-util",
+ "bitflags",
+]
+
+[[package]]
 name = "ams-svc"
 version = "0.1.0"
 dependencies = [

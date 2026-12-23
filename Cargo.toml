@@ -15,6 +15,7 @@ ams-crypto-arm64 = { path = "crates/ams-crypto-arm64" }
 ams-dd = { path = "crates/ams-dd" }
 ams-reg = { path = "crates/ams-reg" }
 ams-results = { path = "crates/ams-results" }
+ams-sdmmc = { path = "crates/ams-sdmmc" }
 ams-svc = { path = "crates/ams-svc" }
 ams-tegra = { path = "crates/ams-tegra" }
 ams-util = { path = "crates/ams-util" }
