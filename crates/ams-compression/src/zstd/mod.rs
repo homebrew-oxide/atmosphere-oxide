@@ -3,9 +3,9 @@
 
 //! Zstandard.
 //!
-//! The decoder needs a [`Workspace`] of 13 KiB and about 1 KiB of stack. It has no window
-//! buffer, because the whole output is in memory. It has no buffer for literals either: they are
-//! decoded when a sequence needs them.
+//! The decoder needs a [`Workspace`] of 13 KiB, and less than 3 KiB of stack in an optimized build.
+//! It has no window buffer, because the whole output is in memory. It has no buffer for literals
+//! either: they are decoded when a sequence needs them.
 
 mod bits;
 mod entropy;
