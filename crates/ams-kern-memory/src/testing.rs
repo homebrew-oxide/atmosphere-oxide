@@ -22,6 +22,7 @@ use crate::memory::{Hooks, KernelMemory, ResourceCounts};
 use crate::pages::manager::Pool;
 use crate::resource::SecureSystemResource;
 use crate::secure::APPLET_MEMORY_SIZE;
+use crate::shared::SharedMemory;
 use crate::tables::Region;
 
 pub const START: PhysicalAddress = PhysicalAddress::new(0x8000_0000);
@@ -149,6 +150,7 @@ pub fn limit(size: usize) -> KRef<ResourceLimit> {
     MEMORY.call_once(|| {
         ResourceLimit::slab().initialize(Box::leak(Box::new_uninit_slice(8)));
         SecureSystemResource::slab().initialize(Box::leak(Box::new_uninit_slice(8)));
+        SharedMemory::slab().initialize(Box::leak(Box::new_uninit_slice(8)));
     });
     // Those of earlier tests are still there.
     slab::destroy_closed();

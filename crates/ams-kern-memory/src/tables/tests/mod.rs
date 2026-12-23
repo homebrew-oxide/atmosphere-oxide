@@ -3,9 +3,11 @@
 
 mod aliases;
 mod copies;
+mod device_spaces;
 mod devices;
 mod lending;
 mod physical;
+mod shared;
 
 use std::iter;
 use std::vec::Vec;

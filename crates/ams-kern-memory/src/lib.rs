@@ -24,6 +24,7 @@
 
 pub mod blocks;
 pub mod boot;
+pub mod device_space;
 pub mod layout;
 #[allow(unsafe_code)]
 pub mod linear;
@@ -32,6 +33,7 @@ pub mod pages;
 pub mod random;
 pub mod resource;
 pub mod secure;
+pub mod shared;
 pub mod tables;
 #[cfg(not(any(target_os = "none", target_os = "horizon")))]
 pub mod testing;

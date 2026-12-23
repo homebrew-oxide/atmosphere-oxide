@@ -333,6 +333,10 @@ impl Table {
         }
     }
 
+    pub(crate) fn memory(&self) -> &'static KernelMemory {
+        self.memory
+    }
+
     fn is_kernel(&self) -> bool {
         self.process_space.is_none()
     }
