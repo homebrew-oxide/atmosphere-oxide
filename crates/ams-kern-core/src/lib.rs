@@ -17,6 +17,7 @@
 
 pub mod address;
 pub mod arena;
+pub mod capabilities;
 pub mod cpu;
 pub mod handle_table;
 pub mod memory;
