@@ -138,6 +138,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-haze"
+version = "0.1.0"
+
+[[package]]
+name = "ams-haze-program"
+version = "0.1.0"
+dependencies = [
+ "ams-haze",
+ "bytemuck",
+ "nx",
+]
+
+[[package]]
 name = "ams-kern-arch"
 version = "0.1.0"
 dependencies = [
@@ -223,6 +236,13 @@ dependencies = [
  "lz4_flex",
  "nx-format",
  "serde_json",
+]
+
+[[package]]
+name = "ams-reboot-to-payload"
+version = "0.1.0"
+dependencies = [
+ "nx",
 ]
 
 [[package]]
@@ -353,10 +373,59 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "nx"
+version = "0.1.0"
+dependencies = [
+ "bitflags",
+ "bytemuck",
+ "nx-crypto",
+ "nx-display",
+ "nx-format",
+ "nx-services",
+ "nx-sf",
+ "nx-sys",
+]
+
+[[package]]
+name = "nx-crypto"
+version = "0.1.0"
+
+[[package]]
+name = "nx-display"
+version = "0.1.0"
+dependencies = [
+ "bitflags",
+ "bytemuck",
+ "nx-nvidia",
+ "nx-services",
+ "nx-sf",
+]
+
+[[package]]
 name = "nx-format"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+]
+
+[[package]]
+name = "nx-nvidia"
+version = "0.1.0"
+dependencies = [
+ "bitflags",
+ "bytemuck",
+ "nx-services",
+ "nx-sf",
+]
+
+[[package]]
+name = "nx-services"
+version = "0.1.0"
+dependencies = [
+ "bitflags",
+ "bytemuck",
+ "nx-format",
+ "nx-sf",
 ]
 
 [[package]]

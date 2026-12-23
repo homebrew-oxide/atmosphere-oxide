@@ -1,0 +1,10 @@
+[package]
+name = "ams-haze"
+description = "The MTP responder of haze, over any USB transport and file system"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
