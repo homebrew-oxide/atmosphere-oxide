@@ -3,6 +3,20 @@
 version = 4
 
 [[package]]
+name = "ams-cfg"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-fs-mock",
+ "ams-ini",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-settings",
+ "ams-sm",
+]
+
+[[package]]
 name = "ams-common"
 version = "0.1.0"
 dependencies = [
@@ -214,6 +228,14 @@ dependencies = [
  "ams-svc",
  "ams-svc-user",
  "bytemuck",
+]
+
+[[package]]
+name = "ams-fs-mock"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-results",
 ]
 
 [[package]]

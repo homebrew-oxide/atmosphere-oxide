@@ -36,6 +36,7 @@ license = "GPL-2.0-only"
 publish = false
 
 [workspace.dependencies]
+ams-cfg = { path = "crates/ams-cfg" }
 ams-common = { path = "crates/ams-common" }
 ams-compression = { path = "crates/ams-compression" }
 ams-crypto = { path = "crates/ams-crypto" }
@@ -56,6 +57,7 @@ ams-exo-soc = { path = "crates/ams-exo-soc" }
 ams-fat = { path = "crates/ams-fat" }
 ams-fs = { path = "crates/ams-fs" }
 ams-fs-client = { path = "crates/ams-fs-client" }
+ams-fs-mock = { path = "crates/ams-fs-mock" }
 ams-fssrv-adapters = { path = "crates/ams-fssrv-adapters" }
 ams-fssrv-sf = { path = "crates/ams-fssrv-sf" }
 ams-fssystem = { path = "crates/ams-fssystem" }

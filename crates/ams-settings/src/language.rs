@@ -63,7 +63,11 @@ impl LanguageCode {
     /// Takes the first eight bytes of the name.
     #[doc(alias = "Encode")]
     pub const fn new(name: &str) -> Self {
-        let name = name.as_bytes();
+        Self::from_bytes(name.as_bytes())
+    }
+
+    /// Takes the first eight bytes.
+    pub const fn from_bytes(name: &[u8]) -> Self {
         let mut code = [0; 8];
         let mut i = 0;
         while i < code.len() && i < name.len() {
