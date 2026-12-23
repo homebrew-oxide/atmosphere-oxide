@@ -39,6 +39,7 @@ mod operation;
 pub mod path;
 mod read_only;
 mod report;
+pub mod rom;
 mod save_data;
 mod storage;
 mod sub_storage;
