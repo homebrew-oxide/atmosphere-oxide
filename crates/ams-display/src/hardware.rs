@@ -30,6 +30,19 @@ pub trait DisplayHardware: Timer + DataCache {
     /// Writes a register of the MAX77620 power chip. Errors are ignored.
     fn write_pmic(&self, register: u8, value: u8);
 
+    /// Writes several registers of the MAX77620, in this order. A program that has to open the chip
+    /// first can do that once for all of them.
+    fn write_pmic_registers(&self, writes: &[(u8, u8)]) {
+        for (register, value) in writes {
+            self.write_pmic(*register, *value);
+        }
+    }
+
+    /// Prepares the driver for pulse width modulation, if there is one, before
+    /// the first [`Self::set_backlight`]. Only [`Stage::System`](crate::Stage::System) calls this,
+    /// and it has connected the pin to the controller then.
+    fn prepare_backlight(&self) {}
+
     /// Changes the backlight of panels that have a pin for it, in percent.
     ///
     /// Without a driver for pulse width modulation, it is just on or off.

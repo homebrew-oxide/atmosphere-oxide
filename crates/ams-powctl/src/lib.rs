@@ -31,6 +31,7 @@ pub use percentage::{
     MIN_RAW_DEFAULT_PERCENTAGE, MIN_RAW_THRESHOLD_PERCENTAGE, display_percentage,
     display_percentage_between,
 };
+pub use retry::retry;
 pub use types::{
     BatteryTemperatureLevel, ChargeCurrentState, ChargerConfiguration, ChargerStatus, PowerState,
 };

@@ -11,7 +11,8 @@ use ams_tegra::apb_misc;
 use ams_tegra::clkrst::{self, ClkSourceDsiaLpClkSrc, ClkSourceUartFstMipiCalClkSrc, Device};
 use ams_tegra::mipi_cal::{MIPI_BIAS_PAD_CFG0, MIPI_BIAS_PAD_CFG2};
 use ams_tegra::pinmux::{
-    AUX_LCD_BL_EN, AUX_LCD_BL_PWM, AUX_LCD_RST, AUX_NFC_EN, AUX_NFC_INT, AUX_TRISTATE,
+    AUX_LCD_BL_EN, AUX_LCD_BL_PWM, AUX_LCD_BL_PWM_PM, AUX_LCD_RST, AUX_NFC_EN, AUX_NFC_INT,
+    AUX_PUPD, AUX_TRISTATE, AuxLcdBlPwmPm, AuxPupd,
 };
 use ams_tegra::pmc::{IO_DPD_REQ, IO_DPD_REQ_CODE, IO_DPD2_REQ, IO_DPD2_REQ_CODE, IoDpdCode};
 
@@ -167,6 +168,9 @@ impl<H: DisplayHardware> Display<H> {
 
         self.start_serial_interface();
         self.identify_panel();
+        if self.stage == Stage::System && self.vendor != Some(LcdVendor::AULA) {
+            self.connect_backlight();
+        }
         self.start_panel();
         self.start_video();
         self.is_initialized = true;
@@ -177,14 +181,15 @@ impl<H: DisplayHardware> Display<H> {
         const SD2_CONFIG: u8 = 0x1F;
         const LDO0_CONFIG: u8 = 0x23;
 
-        if self.is_mariko() {
-            self.hardware.write_pmic(SD2, 0x3A);
-            match self.stage {
-                Stage::BootLoader => self.hardware.write_pmic(SD2, 0x3A),
-                Stage::System => self.hardware.write_pmic(SD2_CONFIG, 0x71),
-            }
-        }
-        self.hardware.write_pmic(LDO0_CONFIG, 0xD0);
+        const LDO0_ON: (u8, u8) = (LDO0_CONFIG, 0xD0);
+        const SD2_VOLTAGE: (u8, u8) = (SD2, 0x3A);
+
+        let writes: &[_] = match self.stage {
+            _ if !self.is_mariko() => &[LDO0_ON],
+            Stage::BootLoader => &[SD2_VOLTAGE, SD2_VOLTAGE, LDO0_ON],
+            Stage::System => &[SD2_VOLTAGE, (SD2_CONFIG, 0x71), LDO0_ON],
+        };
+        self.hardware.write_pmic_registers(writes);
     }
 
     fn enable_clocks(&self) {
@@ -324,6 +329,18 @@ impl<H: DisplayHardware> Display<H> {
         let [_, _, identification] = [(); 3].map(|()| registers.read(dsi::RD_DATA));
         let vendor = LcdVendor::from_response(identification);
         self.vendor.get_or_insert(vendor);
+    }
+
+    /// Lets the controller for pulse width modulation drive the pin of the
+    /// backlight.
+    fn connect_backlight(&self) {
+        let gpio = self.hardware.gpio();
+        gpio.clear_bits(Port::V.config(), 0x1);
+        self.hardware.pinmux().write_fields(
+            AUX_LCD_BL_PWM,
+            AUX_LCD_BL_PWM_PM.value(AuxLcdBlPwmPm::Pwm0) | AUX_PUPD.value(AuxPupd::PullDown),
+        );
+        self.hardware.prepare_backlight();
     }
 
     fn start_panel(&self) {
@@ -709,6 +726,9 @@ mod tests {
             let value = u32::from(register) << 8 | u32::from(value);
             self.pmic.write(clkrst::RST_SOURCE, value);
         }
+        fn prepare_backlight(&self) {
+            self.bus.mark("prepare_backlight");
+        }
     }
 
     fn display(
@@ -821,6 +841,17 @@ mod tests {
         assert!(has(Event::Write("pmc", IO_DPD_REQ.offset(), 1 << 30)));
         let bias = MIPI_BIAS_PAD_CFG0.offset();
         assert!(!has(Event::Write("mipi_cal", bias, 1)));
+        let is_prepared = |event: &Event| *event == Event::Mark("prepare_backlight");
+        let prepared = events.iter().position(is_prepared).unwrap();
+        assert_eq!(
+            events[prepared - 2..=prepared + 1],
+            [
+                Event::Write("gpio", Port::V.config().offset(), 0x6),
+                Event::Write("apb_misc", AUX_LCD_BL_PWM.offset(), 0x5),
+                Event::Mark("prepare_backlight"),
+                Event::Write("dsi", dsi::WR_DATA.offset(), 0x1105),
+            ]
+        );
 
         let mut frames = 0..;
         display.shut_down(|| frames.next().unwrap());
