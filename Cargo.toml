@@ -17,6 +17,7 @@ ams-exo-mock = { path = "crates/ams-exo-mock" }
 ams-exo-se = { path = "crates/ams-exo-se" }
 ams-exo-se-model = { path = "crates/ams-exo-se-model" }
 ams-exo-soc = { path = "crates/ams-exo-soc" }
+ams-fat = { path = "crates/ams-fat" }
 ams-kern-core = { path = "crates/ams-kern-core" }
 ams-reg = { path = "crates/ams-reg" }
 ams-results = { path = "crates/ams-results" }

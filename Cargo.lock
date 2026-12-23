@@ -80,6 +80,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-fat"
+version = "0.1.0"
+dependencies = [
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-kern-core"
 version = "0.1.0"
 dependencies = [
