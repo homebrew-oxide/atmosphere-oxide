@@ -9,7 +9,9 @@ use ams_common::FatalErrorContext;
 use ams_diag::log;
 use ams_os::{Mutex, abort_result, current_process_id, thread};
 use ams_results::Error;
-use ams_svc_user::{synchronize_preemption_state, with_thread_local_region};
+use ams_svc_user::{
+    Handle, current_thread_handle, synchronize_preemption_state, with_thread_local_region,
+};
 
 use crate::{crash::return_addresses, memory::OwnMemory};
 
@@ -73,7 +75,9 @@ fn panic(info: &PanicInfo<'_>) -> ! {
 
     allow_preemption();
     let value = abort_result().map_or(0, Error::raw).into();
-    if ABORTING.is_locked_by_current_thread() {
+    // Without a handle the thread cannot use locks, for example before the main thread has its own.
+    let has_handle = current_thread_handle() != Handle::INVALID;
+    if !has_handle || ABORTING.is_locked_by_current_thread() {
         abort_with_value(value);
     }
     let _guard = ABORTING.lock();

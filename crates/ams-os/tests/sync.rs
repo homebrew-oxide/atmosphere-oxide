@@ -5,7 +5,10 @@
 
 mod common;
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
+use std::sync::atomic::{
+    AtomicBool, AtomicU32,
+    Ordering::{Relaxed, SeqCst},
+};
 
 use ams_os::sync::{
     Barrier, BusyMutex, ConditionVariable, LightEvent, LightSemaphore, Mutex, RecursiveMutex,
@@ -13,6 +16,7 @@ use ams_os::sync::{
 };
 use ams_os::{ClearMode, thread};
 use ams_svc_user::simulation::{now, run, run_shuffled};
+use ams_svc_user::{THREAD_HANDLE_WORD, with_thread_local_region};
 use ams_util::TimeSpan;
 
 use common::{Log, join_all, ms, shared, spawn};
@@ -350,4 +354,25 @@ fn barrier_opens_for_everybody() {
             join_all(threads);
         });
     }
+}
+
+#[test]
+fn threads_without_a_handle_cannot_lock() {
+    fn message(lock: impl FnOnce() + Send + 'static) -> &'static str {
+        let thread = std::thread::spawn(|| {
+            with_thread_local_region(|region| region.user[THREAD_HANDLE_WORD].store(0, Relaxed));
+            lock();
+        });
+        *thread.join().unwrap_err().downcast().unwrap()
+    }
+
+    // An unlocked lock and a missing handle are both zero, which must not count as a lock that the
+    // thread owns already.
+    static MUTEX: Mutex<()> = Mutex::new(());
+    static RECURSIVE: RecursiveMutex<()> = RecursiveMutex::new(());
+    let expected = "the thread has no handle";
+    assert_eq!(message(|| drop(MUTEX.lock())), expected);
+    assert_eq!(message(|| drop(MUTEX.try_lock())), expected);
+    assert_eq!(message(|| drop(RECURSIVE.lock())), expected);
+    assert_eq!(message(|| drop(RECURSIVE.try_lock())), expected);
 }

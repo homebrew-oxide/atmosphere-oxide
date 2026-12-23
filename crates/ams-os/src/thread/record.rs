@@ -492,13 +492,12 @@ mod horizon {
     pub fn current() -> &'static Thread {
         let vars = thread_vars();
         assert!(
-            vars.magic == THREAD_VARS_MAGIC && !vars.thread.is_null(),
+            vars.magic == THREAD_VARS_MAGIC && !vars.reent.is_null(),
             "the thread is not registered"
         );
-        let thread = vars.thread.wrapping_byte_sub(offset_of!(Thread, runtime));
-        // SAFETY: `set_current` is the only code that sets the pointer. It points to a field of
-        // a record that lives forever.
-        unsafe { &*thread.cast() }
+        // SAFETY: `set_current` is the only code that sets the pointer. It points to a record that
+        // lives forever.
+        unsafe { &*vars.reent.cast() }
     }
 
     #[allow(unsafe_code)]
@@ -510,7 +509,9 @@ mod horizon {
                 .cast_mut()
                 .cast::<()>()
                 .wrapping_byte_add(offset_of!(Thread, runtime)),
-            reent: ptr::null_mut(),
+            // This belongs to the C library, which programs do not have. `nx_sys` never sets it, so
+            // it tells its threads, which have another record, from the ones of this crate.
+            reent: ptr::from_ref(thread).cast_mut().cast(),
             tls_tp: ptr::null_mut(),
         };
         // SAFETY: The record has the handle of this thread, and `current` expects this pointer.

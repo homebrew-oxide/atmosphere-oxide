@@ -30,6 +30,17 @@ fn assert_can_block() {
     );
 }
 
+/// Returns the handle of the current thread, which marks it as the owner.
+///
+/// Without a handle the lock would stay free. Only threads that something else than this crate has
+/// created can be without one.
+#[inline]
+fn own_handle() -> Handle {
+    let own = current_thread_handle();
+    assert!(own != Handle::INVALID, "the thread has no handle");
+    own
+}
+
 impl CriticalSection {
     pub const fn new() -> Self {
         Self {
@@ -42,7 +53,7 @@ impl CriticalSection {
     #[inline]
     pub fn lock(&self) {
         assert_can_block();
-        let own = current_thread_handle();
+        let own = own_handle();
         let taken = self.owner.compare_exchange(0, own.0, Acquire, Relaxed);
         if let Err(owner) = taken {
             self.lock_contended(own, owner);
@@ -80,7 +91,7 @@ impl CriticalSection {
     #[inline]
     pub fn try_lock(&self) -> bool {
         assert_can_block();
-        let own = current_thread_handle();
+        let own = own_handle();
         self.owner
             .compare_exchange(0, own.0, Acquire, Relaxed)
             .is_ok()
@@ -106,7 +117,8 @@ impl CriticalSection {
 
     #[inline]
     pub fn is_locked_by_current_thread(&self) -> bool {
-        self.owner.load(Relaxed) & !Handle::WAIT_MASK == current_thread_handle().0
+        let own = current_thread_handle();
+        own != Handle::INVALID && self.owner.load(Relaxed) & !Handle::WAIT_MASK == own.0
     }
 }
 
