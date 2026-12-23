@@ -66,6 +66,7 @@ ams-kern-arch = { path = "crates/ams-kern-arch" }
 ams-kern-base = { path = "crates/ams-kern-base" }
 ams-kern-core = { path = "crates/ams-kern-core" }
 ams-kern-memory = { path = "crates/ams-kern-memory" }
+ams-key-input = { path = "crates/ams-key-input" }
 ams-ldr = { path = "crates/ams-ldr" }
 ams-lmem = { path = "crates/ams-lmem" }
 ams-mem = { path = "crates/ams-mem" }

@@ -1,0 +1,10 @@
+[package]
+name = "ams-key-input"
+description = "Gives the build scripts of programs the keys that are not in this repository"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
