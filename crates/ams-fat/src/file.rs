@@ -5,7 +5,7 @@ use bitflags::bitflags;
 
 use crate::cache::Slot;
 use crate::chain::{Chain, Cursor};
-use crate::directory::{Attributes, Location};
+use crate::directory::{Attributes, Item, Location, Search};
 use crate::{BlockDevice, Error, Format, Result, SECTOR_SIZE, Volume};
 
 bitflags! {
@@ -83,37 +83,67 @@ impl File {
     }
 }
 
+impl Item {
+    /// Checks that this is a file that can be opened with `flags`.
+    fn check_access<E>(&self, flags: OpenFlags) -> Result<(), E> {
+        let attributes = self.metadata().attributes;
+        if attributes.contains(Attributes::DIRECTORY) {
+            return Err(Error::IsDirectory);
+        }
+        let is_change = flags.intersects(OpenFlags::WRITE | OpenFlags::CREATE_ALWAYS);
+        if is_change && attributes.contains(Attributes::READ_ONLY) {
+            return Err(Error::AccessDenied);
+        }
+        Ok(())
+    }
+}
+
 impl<D: BlockDevice> Volume<'_, D> {
     #[doc(alias = "f_open")]
     pub fn open(&mut self, path: &str, flags: OpenFlags) -> Result<File, D::Error> {
-        let may_create = flags
-            .intersects(OpenFlags::CREATE_NEW | OpenFlags::CREATE_ALWAYS | OpenFlags::OPEN_ALWAYS);
-        let (mut item, existed) = self.find_or_create(path, may_create)?;
-        if existed {
-            let attributes = item.metadata().attributes;
-            if flags.contains(OpenFlags::CREATE_NEW) {
-                return Err(Error::AlreadyExists);
-            }
-            if attributes.contains(Attributes::DIRECTORY) {
-                return Err(Error::IsDirectory);
-            }
-            let is_change = flags.intersects(OpenFlags::WRITE | OpenFlags::CREATE_ALWAYS);
-            if is_change && attributes.contains(Attributes::READ_ONLY) {
-                return Err(Error::AccessDenied);
-            }
+        if !flags
+            .intersects(OpenFlags::CREATE_NEW | OpenFlags::CREATE_ALWAYS | OpenFlags::OPEN_ALWAYS)
+        {
+            return self.open_existing(path, flags);
         }
 
-        let mut chain = self.item_chain(&item.record)?;
-        if existed && flags.contains(OpenFlags::CREATE_ALWAYS) {
-            let mut old = core::mem::replace(&mut chain, Chain::EMPTY);
-            item.record.set_len(0, 0);
-            item.record.set_chain(chain);
-            item.record.set_attributes(Attributes::ARCHIVE);
-            item.record.set_modified(self.time);
-            self.write_record(&item.location, &item.record)?;
-            self.shorten(&mut old, 0)?;
-        }
+        self.with_search(|this, search| {
+            let existed = this.find_or_create(path, search)?;
+            let item = &mut search.item;
+            if existed {
+                if flags.contains(OpenFlags::CREATE_NEW) {
+                    return Err(Error::AlreadyExists);
+                }
+                item.check_access(flags)?;
+                if flags.contains(OpenFlags::CREATE_ALWAYS) {
+                    this.make_empty(item)?;
+                }
+            }
+            this.open_item(item, flags)
+        })
+    }
 
+    /// Opens a file that must exist, without the flags for creation.
+    ///
+    /// Programs that never create files get smaller and need less of the stack
+    /// with this instead of [`Self::open`].
+    pub fn open_existing(&mut self, path: &str, flags: OpenFlags) -> Result<File, D::Error> {
+        self.with_search(|this, search| this.open_existing_with(path, flags, search))
+    }
+
+    fn open_existing_with(
+        &mut self,
+        path: &str,
+        flags: OpenFlags,
+        search: &mut Search,
+    ) -> Result<File, D::Error> {
+        self.find_path(path, search)?;
+        search.item.check_access(flags)?;
+        self.open_item(&search.item, flags)
+    }
+
+    fn open_item(&self, item: &Item, flags: OpenFlags) -> Result<File, D::Error> {
+        let chain = self.item_chain(&item.record)?;
         let (len, valid_len) = item.record.lens();
         if valid_len > len {
             return Err(Error::Corrupted);
@@ -132,6 +162,16 @@ impl<D: BlockDevice> Volume<'_, D> {
             flags,
             is_dirty: false,
         })
+    }
+
+    fn make_empty(&mut self, item: &mut Item) -> Result<(), D::Error> {
+        let mut chain = self.item_chain(&item.record)?;
+        item.record.set_len(0, 0);
+        item.record.set_chain(Chain::EMPTY);
+        item.record.set_attributes(Attributes::ARCHIVE);
+        item.record.set_modified(self.time);
+        self.write_record(&item.location, &item.record)?;
+        self.shorten(&mut chain, 0)
     }
 
     /// Reads up to the end of the file and returns how much that was.

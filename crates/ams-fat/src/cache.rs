@@ -3,20 +3,32 @@
 
 use core::fmt;
 
+use crate::directory::Search;
 use crate::{BlockDevice, SECTOR_SIZE};
 
 pub(crate) type Sector = [u8; SECTOR_SIZE];
 
 #[repr(C, align(64))]
-struct AlignedSector(Sector);
+pub(crate) struct AlignedSector(Sector);
 
-/// The memory that a [`Volume`](crate::Volume) needs for sectors.
-#[repr(C)]
-pub struct Buffers([AlignedSector; 2]);
+/// The memory that a [`Volume`](crate::Volume) needs for sectors and searches. It
+/// has almost 3 KiB, so put it into a `static` if the stack is small.
+pub struct Buffers {
+    pub(crate) sectors: [AlignedSector; 2],
+    pub(crate) search: Search,
+}
 
 impl Buffers {
     pub const fn new() -> Self {
-        Self([const { AlignedSector([0; SECTOR_SIZE]) }; 2])
+        Self {
+            sectors: [const { AlignedSector([0; SECTOR_SIZE]) }; 2],
+            search: Search::EMPTY,
+        }
+    }
+
+    /// Returns memory for one sector, for other uses while there is no volume.
+    pub const fn sector(&mut self) -> &mut [u8; SECTOR_SIZE] {
+        &mut self.sectors[0].0
     }
 }
 
@@ -67,13 +79,13 @@ pub(crate) struct Mirror {
 /// Holds the last used sectors. A sector is never in both slots.
 pub(crate) struct Cache<'a, D> {
     device: D,
-    buffers: &'a mut Buffers,
+    buffers: &'a mut [AlignedSector; 2],
     states: [State; 2],
     mirror: Option<Mirror>,
 }
 
 impl<'a, D: BlockDevice> Cache<'a, D> {
-    pub fn new(device: D, buffers: &'a mut Buffers) -> Self {
+    pub fn new(device: D, buffers: &'a mut [AlignedSector; 2]) -> Self {
         Self {
             device,
             buffers,
@@ -92,13 +104,13 @@ impl<'a, D: BlockDevice> Cache<'a, D> {
 
     pub fn get(&mut self, slot: Slot, sector: u32) -> Result<&Sector, D::Error> {
         self.load(slot, sector)?;
-        Ok(&self.buffers.0[slot as usize].0)
+        Ok(&self.buffers[slot as usize].0)
     }
 
     pub fn modify(&mut self, slot: Slot, sector: u32) -> Result<&mut Sector, D::Error> {
         self.load(slot, sector)?;
         self.states[slot as usize].is_dirty = true;
-        Ok(&mut self.buffers.0[slot as usize].0)
+        Ok(&mut self.buffers[slot as usize].0)
     }
 
     /// Like [`Self::modify`], but the sector starts with zeros instead of its
@@ -110,7 +122,7 @@ impl<'a, D: BlockDevice> Cache<'a, D> {
             sector: Some(sector),
             is_dirty: true,
         };
-        let buffer = &mut self.buffers.0[slot as usize].0;
+        let buffer = &mut self.buffers[slot as usize].0;
         buffer.fill(0);
         Ok(buffer)
     }
@@ -127,7 +139,7 @@ impl<'a, D: BlockDevice> Cache<'a, D> {
 
         self.states[slot as usize] = State::default();
         self.device
-            .read(sector, &mut self.buffers.0[slot as usize].0)?;
+            .read(sector, &mut self.buffers[slot as usize].0)?;
         self.states[slot as usize].sector = Some(sector);
         Ok(())
     }
@@ -137,7 +149,7 @@ impl<'a, D: BlockDevice> Cache<'a, D> {
         let (Some(sector), true) = (state.sector, state.is_dirty) else {
             return Ok(());
         };
-        let buffer = &self.buffers.0[slot as usize].0;
+        let buffer = &self.buffers[slot as usize].0;
         self.device.write(sector, buffer)?;
         if let Some(mirror) = self.mirror
             && sector

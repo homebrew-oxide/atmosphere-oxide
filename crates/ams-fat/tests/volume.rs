@@ -99,6 +99,8 @@ fn names_do_not_depend_on_case() {
             ["B\u{e4}r \u{1f600}.txt"]
         );
         assert_eq!(list(volume, ""), ["Atmosphere"]);
+        let dir = volume.metadata("\\/atmosphere//contents\\\\").unwrap();
+        assert!(dir.is_dir());
         for flags in [OpenFlags::CREATE_NEW, OpenFlags::CREATE_NEW | RW] {
             let error = volume.open("atmosphere/contents/b\u{c4}r \u{1f600}.txt", flags);
             assert_eq!(error.unwrap_err(), Error::AlreadyExists);
@@ -108,6 +110,26 @@ fn names_do_not_depend_on_case() {
         let result = volume.metadata("I");
         // The table on the exFAT image does not map this letter.
         assert_eq!(result.is_err(), is_exfat);
+    });
+}
+
+#[test]
+fn the_longest_names_work() {
+    on_all(|volume| {
+        volume.create_dir("dir").unwrap();
+        let names = ["x".repeat(255), "x".repeat(254) + "y", "\u{e4}".repeat(255)];
+        for (name, content) in names.iter().zip([b"1", b"2", b"3"]) {
+            write(volume, &format!("dir/{name}"), content);
+        }
+        for (name, content) in names.iter().zip([b"1", b"2", b"3"]) {
+            let path = format!("DIR/{}", name.to_uppercase());
+            assert_eq!(read(volume, &path), content);
+        }
+        assert_eq!(list(volume, "dir"), names);
+
+        let too_long = "x".repeat(256);
+        let error = volume.open(&too_long, OpenFlags::CREATE_NEW | RW);
+        assert_eq!(error.unwrap_err(), Error::InvalidName);
     });
 }
 

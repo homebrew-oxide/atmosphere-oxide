@@ -5,9 +5,12 @@ use core::fmt;
 
 use crate::cache::{Cache, Slot};
 use crate::chain::{Chain, Cursor};
+use crate::directory::Search;
 use crate::layout::{self, FIRST_CLUSTER, Layout, get_u32, get_u64};
-use crate::name::{Name, rotate_add};
-use crate::{BlockDevice, Buffers, Error, Format, Result, SECTOR_SIZE, Timestamp, case};
+use crate::name::Name;
+use crate::{
+    BlockDevice, Buffers, Error, Format, MAX_NAME_LEN, Result, SECTOR_SIZE, Timestamp, case,
+};
 
 /// Where the upper case table of an exFAT volume is.
 #[derive(Clone, Copy, Debug)]
@@ -25,6 +28,8 @@ pub(crate) struct CaseTable {
 #[doc(alias = "FATFS")]
 pub struct Volume<'a, D> {
     pub(crate) cache: Cache<'a, D>,
+    /// Missing while [`Self::with_search`] lends it.
+    search: Option<&'a mut Search>,
     pub(crate) layout: Layout,
     /// The first sector of the allocation bitmap of exFAT.
     pub(crate) bitmap_start: u32,
@@ -50,11 +55,12 @@ impl<'a, D: BlockDevice> Volume<'a, D> {
     /// four primary partitions or use all of the device.
     #[doc(alias = "f_mount")]
     pub fn mount(device: D, buffers: &'a mut Buffers) -> Result<Self, D::Error> {
-        let mut cache = Cache::new(device, buffers);
+        let mut cache = Cache::new(device, &mut buffers.sectors);
         let layout = find_volume(&mut cache)?;
         cache.set_mirror(layout.mirror);
         let mut volume = Self {
             cache,
+            search: Some(&mut buffers.search),
             layout,
             bitmap_start: 0,
             case_table: None,
@@ -69,6 +75,14 @@ impl<'a, D: BlockDevice> Volume<'a, D> {
             volume.read_fs_info()?;
         }
         Ok(volume)
+    }
+
+    /// Lends the space for a search to `f`, which must not do the same again.
+    pub(crate) fn with_search<R>(&mut self, f: impl FnOnce(&mut Self, &mut Search) -> R) -> R {
+        let search = self.search.take().expect("there is one search at a time");
+        let result = f(self, search);
+        self.search = Some(search);
+        result
     }
 
     /// Writes all changes and returns the device.
@@ -160,8 +174,9 @@ impl<'a, D: BlockDevice> Volume<'a, D> {
         while !has_bitmap || self.case_table.is_none() {
             let slot = self.next_slot(&mut root)?.ok_or(Error::Corrupted)?;
             let entry = self.read_slot(slot)?;
-            let first = get_u32(&entry, 20);
-            let size = get_u64(&entry, 24);
+            let first = get_u32(entry, 20);
+            let size = get_u64(entry, 24);
+            let checksum = get_u32(entry, 4);
             match entry[0] {
                 0 => return Err(Error::Corrupted),
                 BITMAP => {
@@ -178,7 +193,7 @@ impl<'a, D: BlockDevice> Volume<'a, D> {
                     self.case_table = Some(CaseTable {
                         start: self.system_file(first, size)?,
                         size: size as u32,
-                        checksum: get_u32(&entry, 4),
+                        checksum,
                     });
                 }
                 _ => {}
@@ -221,42 +236,58 @@ impl<'a, D: BlockDevice> Volume<'a, D> {
     /// Other systems find names on exFAT through a hash of the upper case, so
     /// it has to come from the table on the volume.
     fn fold_with_table(&mut self, name: &mut Name, table: CaseTable) -> Result<(), D::Error> {
-        /// Comes before the number of characters that stay the same.
-        const SKIP: u16 = 0xFFFF;
-
-        let original = name.clone();
-        let mut checksum = 0u32;
-        let mut character = 0u32;
-        let mut is_skip = false;
+        let mut folder = Folder::default();
         let sectors = table.size.div_ceil(SECTOR_SIZE as u32);
         for index in 0..sectors {
             let size = (table.size - index * SECTOR_SIZE as u32).min(SECTOR_SIZE as u32);
             let sector = self.cache.get(Slot::Metadata, table.start + index)?;
-            let bytes = &sector[..size as usize];
-            checksum = bytes.iter().fold(checksum, |sum, &byte| {
-                sum.rotate_right(1).wrapping_add(byte.into())
-            });
-            for pair in bytes.as_chunks().0 {
-                let value = u16::from_le_bytes(*pair);
-                if is_skip {
-                    character += u32::from(value);
-                    is_skip = false;
-                } else if value == SKIP && character < u32::from(SKIP) {
-                    is_skip = true;
-                } else {
-                    for (unit, &original) in name.units_mut().iter_mut().zip(original.units()) {
-                        if u32::from(original) == character {
-                            *unit = value;
-                        }
-                    }
-                    character += 1;
-                }
-            }
+            folder.fold(name.units_mut(), &sector[..size as usize]);
         }
-        if checksum != table.checksum {
+        if folder.checksum != table.checksum {
             return Err(Error::Corrupted);
         }
         Ok(())
+    }
+}
+
+/// Changes a name while the parts of an upper case table pass by.
+#[derive(Default)]
+struct Folder {
+    checksum: u32,
+    /// What the next entry of the table is for.
+    character: u32,
+    is_skip: bool,
+    /// One bit for each unit. It changes only once, even if the result is in the
+    /// table, too.
+    is_done: [u32; MAX_NAME_LEN.div_ceil(32)],
+}
+
+impl Folder {
+    fn fold(&mut self, units: &mut [u16], table: &[u8]) {
+        /// Comes before the number of characters that stay the same.
+        const SKIP: u16 = 0xFFFF;
+
+        self.checksum = table.iter().fold(self.checksum, |sum, &byte| {
+            sum.rotate_right(1).wrapping_add(byte.into())
+        });
+        for pair in table.as_chunks().0 {
+            let value = u16::from_le_bytes(*pair);
+            if self.is_skip {
+                self.character += u32::from(value);
+                self.is_skip = false;
+            } else if value == SKIP && self.character < u32::from(SKIP) {
+                self.is_skip = true;
+            } else {
+                for (i, unit) in units.iter_mut().enumerate() {
+                    let (word, bit) = (i / 32, 1 << (i % 32));
+                    if u32::from(*unit) == self.character && self.is_done[word] & bit == 0 {
+                        *unit = value;
+                        self.is_done[word] |= bit;
+                    }
+                }
+                self.character += 1;
+            }
+        }
     }
 }
 
@@ -275,14 +306,4 @@ fn find_volume<D: BlockDevice>(cache: &mut Cache<'_, D>) -> Result<Layout, D::Er
         }
     }
     Err(Error::NoFileSystem)
-}
-
-/// Returns the checksum of the entries of a file on exFAT.
-pub(crate) fn set_checksum(entries: &[u8]) -> u16 {
-    entries
-        .iter()
-        .enumerate()
-        // The checksum itself.
-        .filter(|(index, _)| !matches!(index, 2 | 3))
-        .fold(0, |sum, (_, &byte)| rotate_add(sum, byte))
 }

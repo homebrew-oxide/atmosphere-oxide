@@ -42,9 +42,9 @@ impl Name {
         len: 0,
     };
 
-    /// Checks one part of a path. Dots and spaces at the end do not count, as
-    /// on other systems.
-    pub(crate) fn parse(part: &str) -> Option<Self> {
+    /// Takes one part of a path and returns whether it is valid. Dots and spaces
+    /// at the end do not count, as on other systems.
+    pub(crate) fn set(&mut self, part: &str) -> bool {
         let part = part.trim_end_matches(['.', ' ']);
         let is_invalid = |unit| {
             unit < 0x20
@@ -53,26 +53,28 @@ impl Name {
                     0x22 | 0x2A | 0x2F | 0x3A | 0x3C | 0x3E | 0x3F | 0x5C | 0x7C | 0x7F
                 )
         };
-        let mut name = Self::EMPTY;
-        for unit in part.encode_utf16() {
-            if is_invalid(unit) || !name.push(unit) {
-                return None;
-            }
-        }
-        (name.len != 0).then_some(name)
+        self.len = 0;
+        part.encode_utf16()
+            .all(|unit| !is_invalid(unit) && self.push(unit))
+            && self.len != 0
     }
 
-    /// Takes the units up to the first zero, or returns `None` if they do not
-    /// form a name.
-    pub(crate) fn from_units(units: &[u16]) -> Option<Self> {
-        let len = units
-            .iter()
-            .position(|&unit| unit == 0)
-            .unwrap_or(units.len());
-        let mut name = Self::EMPTY;
-        name.units.get_mut(..len)?.copy_from_slice(&units[..len]);
-        name.len = len as u8;
-        (len != 0).then_some(name)
+    /// Removes everything.
+    pub(crate) fn clear(&mut self) {
+        *self = Self::EMPTY;
+    }
+
+    /// Changes a unit of a name that is complete after [`Self::finish`].
+    /// Returns whether there is room for it.
+    pub(crate) fn set_unit(&mut self, index: usize, unit: u16) -> bool {
+        self.units.get_mut(index).map(|slot| *slot = unit).is_some()
+    }
+
+    /// Ends the name at the first zero and returns whether anything is left.
+    pub(crate) fn finish(&mut self) -> bool {
+        let len = self.units.iter().position(|&unit| unit == 0);
+        self.len = len.unwrap_or(MAX_NAME_LEN) as u8;
+        self.len != 0
     }
 
     fn push(&mut self, unit: u16) -> bool {
@@ -253,8 +255,8 @@ impl ShortName {
             .fold(0u8, |sum, &byte| sum.rotate_right(1).wrapping_add(byte))
     }
 
-    /// Returns the name as it is shown.
-    pub fn to_name(self) -> Name {
+    /// Stores the name as it is shown.
+    pub fn store(self, name: &mut Name) {
         /// Stands for 0xE5 at the start, which would mark a free entry.
         const ESCAPED_E5: u8 = 0x05;
 
@@ -263,7 +265,7 @@ impl ShortName {
             bytes[0] = 0xE5;
         }
 
-        let mut name = Name::EMPTY;
+        name.len = 0;
         let mut push_part = |part: &[u8], is_lower: bool| {
             for &byte in part {
                 let byte = if is_lower {
@@ -284,7 +286,6 @@ impl ShortName {
             push_part(b".", false);
             push_part(extension, self.case & LOWER_EXTENSION != 0);
         }
-        name
     }
 }
 
@@ -347,8 +348,19 @@ mod tests {
     use super::*;
     use std::string::ToString;
 
+    fn parse(part: &str) -> Option<Name> {
+        let mut name = Name::EMPTY;
+        name.set(part).then_some(name)
+    }
+
+    fn stored(short: ShortName) -> std::string::String {
+        let mut name = Name::EMPTY;
+        short.store(&mut name);
+        name.to_string()
+    }
+
     fn short(name: &str) -> (std::string::String, Fit) {
-        let (short, fit) = ShortName::new(&Name::parse(name).unwrap());
+        let (short, fit) = ShortName::new(&parse(name).unwrap());
         let text = std::string::String::from_utf8(short.bytes.to_vec()).unwrap();
         (text, fit)
     }
@@ -374,15 +386,15 @@ mod tests {
     #[test]
     fn lower_case_survives_in_the_flags() {
         for name in ["boot.dat", "BOOT.dat", "boot.DAT", "00", "BOOT0"] {
-            let (short, fit) = ShortName::new(&Name::parse(name).unwrap());
+            let (short, fit) = ShortName::new(&parse(name).unwrap());
             assert_eq!(fit, Fit::Exact);
-            assert_eq!(short.to_name().to_string(), name);
+            assert_eq!(stored(short), name);
         }
     }
 
     #[test]
     fn numbers_make_short_names_different() {
-        let (short, _) = ShortName::new(&Name::parse("exosphere.ini").unwrap());
+        let (short, _) = ShortName::new(&parse("exosphere.ini").unwrap());
         let mut seen = std::collections::BTreeSet::new();
         for attempt in 0..100 {
             let numbered = short.with_number(0xBEEF, attempt);
@@ -391,7 +403,7 @@ mod tests {
         }
         assert_eq!(&short.with_number(0, 0).bytes, b"EXOSPH~1INI");
         assert_eq!(&short.with_number(0xBEEF, 4).bytes, b"EXBEEF~1INI");
-        let (short, _) = ShortName::new(&Name::parse("+").unwrap());
+        let (short, _) = ShortName::new(&parse("+").unwrap());
         assert_eq!(&short.with_number(0xBEEF, 0).bytes, b"_~1        ");
         assert_eq!(&short.with_number(0xBEEF, 5).bytes, b"_BEEF~2    ");
     }
@@ -402,7 +414,7 @@ mod tests {
             bytes: *b"\x05\x84\x99     T  ",
             case: 0,
         };
-        assert_eq!(short.to_name().to_string(), "\u{d5}\u{e4}\u{d6}.T");
+        assert_eq!(stored(short), "\u{d5}\u{e4}\u{d6}.T");
     }
 
     #[test]
@@ -410,25 +422,25 @@ mod tests {
         for name in [
             "", ".", "..", " ", "a*b", "a:b", "a?b", "a\"b", "a|b", "<", ">", "a\u{1f}",
         ] {
-            assert!(Name::parse(name).is_none(), "{name:?}");
+            assert!(parse(name).is_none(), "{name:?}");
         }
-        assert!(Name::parse(&"x".repeat(256)).is_none());
-        assert_eq!(Name::parse(&"x".repeat(255)).unwrap().units().len(), 255);
-        assert_eq!(Name::parse("a. .").unwrap().to_string(), "a");
+        assert!(parse(&"x".repeat(256)).is_none());
+        assert_eq!(parse(&"x".repeat(255)).unwrap().units().len(), 255);
+        assert_eq!(parse("a. .").unwrap().to_string(), "a");
     }
 
     #[test]
     fn names_convert_to_utf8() {
-        let name = Name::parse("\u{e4}\u{1f600}x").unwrap();
+        let name = parse("\u{e4}\u{1f600}x").unwrap();
         assert_eq!(name.units().len(), 4);
         assert_eq!(name.to_str(&mut [0; 7]), Some("\u{e4}\u{1f600}x"));
         assert_eq!(name.to_str(&mut [0; 6]), None);
-        assert!(Name::parse("BOOT0").unwrap().eq_ignore_ascii_case("boot0"));
+        assert!(parse("BOOT0").unwrap().eq_ignore_ascii_case("boot0"));
     }
 
     #[test]
     fn hash_covers_both_bytes_of_every_unit() {
-        let hash = |name| Name::parse(name).unwrap().hash();
+        let hash = |name| parse(name).unwrap().hash();
         assert_eq!(hash("A"), 0x41u16.rotate_right(1));
         assert_eq!(hash("\u{100}"), 1);
     }

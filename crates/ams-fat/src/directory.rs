@@ -6,9 +6,8 @@ use bitflags::bitflags;
 use crate::cache::Slot;
 use crate::chain::{Chain, Cursor};
 use crate::layout::{ENTRY_SIZE, get_u16, get_u32, get_u64};
-use crate::name::{Fit, Name, ShortName};
-use crate::volume::set_checksum;
-use crate::{BlockDevice, Error, Format, Result, SECTOR_SIZE, Timestamp, Volume};
+use crate::name::{Fit, Name, ShortName, rotate_add};
+use crate::{BlockDevice, Error, Format, MAX_NAME_LEN, Result, SECTOR_SIZE, Timestamp, Volume};
 
 bitflags! {
     /// The attributes of a file or directory.
@@ -50,7 +49,7 @@ const NO_FAT_CHAIN: u8 = 0x02;
 const UNITS_PER_LONG_ENTRY: usize = 13;
 const UNITS_PER_NAME_ENTRY: usize = 15;
 const MAX_LONG_ENTRIES: usize = 20;
-const MAX_SET_ENTRIES: usize = 19;
+const MAX_SET_ENTRIES: u8 = 19;
 
 const MAX_FAT_DIRECTORY_SIZE: u32 = 0x20_0000;
 const MAX_EXFAT_DIRECTORY_SIZE: u32 = 0x1000_0000;
@@ -224,6 +223,48 @@ pub(crate) struct Item {
     pub record: Record,
 }
 
+impl Item {
+    const EMPTY: Self = Self {
+        location: Location::EMPTY,
+        record: Record {
+            entries: [[0; 32]; 2],
+            is_exfat: false,
+        },
+    };
+}
+
+/// The state of a search for a path. It is not on the stack, because names are
+/// large.
+#[derive(Debug)]
+pub(crate) struct Search {
+    /// The part of the path to look for.
+    part: Name,
+    /// The same in upper case.
+    folded: Name,
+    dir: Dir,
+    /// The current entry and its name.
+    pub item: Item,
+    found: Name,
+}
+
+impl Search {
+    pub const EMPTY: Self = Self {
+        part: Name::EMPTY,
+        folded: Name::EMPTY,
+        dir: Dir {
+            chain: Chain::EMPTY,
+            limit: 0,
+            has_len: false,
+            own: None,
+            cursor: Cursor::EMPTY,
+            offset: 0,
+            is_finished: false,
+        },
+        item: Item::EMPTY,
+        found: Name::EMPTY,
+    };
+}
+
 /// What a directory says about a file or directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[doc(alias = "FILINFO")]
@@ -310,13 +351,15 @@ impl Dir {
     }
 }
 
-/// Collects the entries of a long name, which come in reverse order.
+/// Follows the entries of a long name, which come in reverse order. The units
+/// go into a [`Name`].
 struct LongName {
-    units: [u16; MAX_LONG_ENTRIES * UNITS_PER_LONG_ENTRY],
     location: Location,
     checksum: u8,
     /// The entries that are still missing.
     missing: u8,
+    /// Whether there is something after the longest possible name.
+    is_too_long: bool,
 }
 
 /// The offsets of the units in an entry.
@@ -327,10 +370,10 @@ const LAST_LONG_ENTRY: u8 = 0x40;
 impl LongName {
     const fn new() -> Self {
         Self {
-            units: [0; _],
             location: Location::EMPTY,
             checksum: 0,
             missing: 0,
+            is_too_long: false,
         }
     }
 
@@ -339,12 +382,13 @@ impl LongName {
         self.missing = 0;
     }
 
-    fn push(&mut self, slot: EntrySlot, entry: &Entry) {
+    fn push(&mut self, slot: EntrySlot, entry: &Entry, name: &mut Name) {
         let mut number = entry[0];
         if number & LAST_LONG_ENTRY != 0 {
             number &= !LAST_LONG_ENTRY;
             self.reset();
-            self.units.fill(0);
+            name.clear();
+            self.is_too_long = false;
             self.checksum = entry[13];
             self.missing = number;
         }
@@ -359,69 +403,51 @@ impl LongName {
 
         self.location.push(slot);
         self.missing = number - 1;
-        let units = &mut self.units[usize::from(self.missing) * UNITS_PER_LONG_ENTRY..];
-        for (unit, offset) in units.iter_mut().zip(LONG_ENTRY_UNITS) {
-            *unit = get_u16(entry, offset);
+        let start = usize::from(self.missing) * UNITS_PER_LONG_ENTRY;
+        for (index, offset) in (start..).zip(LONG_ENTRY_UNITS) {
+            let unit = get_u16(entry, offset);
+            if !name.set_unit(index, unit) {
+                self.is_too_long |= index == MAX_NAME_LEN && unit != 0;
+            }
         }
     }
 
-    /// Returns the name if it belongs to `short`.
-    fn finish(&self, short: ShortName) -> Option<Name> {
+    /// Completes the name and returns whether it belongs to `short`.
+    fn finish(&self, short: ShortName, name: &mut Name) -> bool {
         let is_complete = self.location.count != 0 && self.missing == 0;
-        (is_complete && self.checksum == short.checksum())
-            .then(|| Name::from_units(&self.units))
-            .flatten()
+        is_complete
+            && self.checksum == short.checksum()
+            && name.finish()
+            && !(self.is_too_long && name.units().len() == MAX_NAME_LEN)
     }
 }
 
-/// The entries of one file on exFAT.
-struct EntrySet {
-    bytes: [u8; MAX_SET_ENTRIES * ENTRY_SIZE as usize],
-    count: usize,
+/// Calculates the checksum over the entries of one file on exFAT.
+#[derive(Default)]
+struct SetChecksum {
+    sum: u16,
+    is_after_main: bool,
 }
 
-impl EntrySet {
-    const fn new() -> Self {
-        Self {
-            bytes: [0; _],
-            count: 0,
-        }
-    }
-
+impl SetChecksum {
     fn push(&mut self, entry: &Entry) {
-        self.bytes[self.count * ENTRY_SIZE as usize..][..ENTRY_SIZE as usize]
-            .copy_from_slice(entry);
-        self.count += 1;
-    }
-
-    fn entries(&self) -> &[Entry] {
-        &self.bytes.as_chunks().0[..self.count]
-    }
-
-    fn entries_mut(&mut self) -> &mut [Entry] {
-        &mut self.bytes.as_chunks_mut().0[..self.count]
-    }
-
-    fn checksum(&self) -> u16 {
-        set_checksum(self.entries().as_flattened())
-    }
-
-    fn update_checksum(&mut self) {
-        let checksum = self.checksum();
-        self.bytes[2..4].copy_from_slice(&checksum.to_le_bytes());
+        let is_main = !core::mem::replace(&mut self.is_after_main, true);
+        self.sum = entry
+            .iter()
+            .enumerate()
+            // The checksum itself.
+            .filter(|(index, _)| !(is_main && matches!(index, 2 | 3)))
+            .fold(self.sum, |sum, (_, &byte)| rotate_add(sum, byte));
     }
 }
 
-/// A name to look for, in upper case.
-struct Target {
-    folded: Name,
-    hash: u16,
-}
+/// Splits a path into its first part and the rest. Empty parts do not count, so
+/// a path can start and end with a separator.
+fn split_path(path: &str) -> (&str, &str) {
+    const SEPARATORS: [char; 2] = ['/', '\\'];
 
-/// Returns the parts of a path. Empty ones do not count, so a path can start
-/// and end with a separator.
-fn components(path: &str) -> impl Iterator<Item = &str> {
-    path.split(['/', '\\']).filter(|part| !part.is_empty())
+    let path = path.trim_matches(SEPARATORS);
+    path.split_once(SEPARATORS).unwrap_or((path, ""))
 }
 
 impl<D: BlockDevice> Volume<'_, D> {
@@ -446,14 +472,16 @@ impl<D: BlockDevice> Volume<'_, D> {
     /// Opens a directory. An empty path or a single separator is the root.
     #[doc(alias = "f_opendir")]
     pub fn open_dir(&mut self, path: &str) -> Result<Dir, D::Error> {
-        if components(path).next().is_none() {
+        if split_path(path).0.is_empty() {
             return Ok(self.root());
         }
-        let item = self.find_path(path)?;
-        self.open_item(&item)
+        self.with_search(|this, search| {
+            this.find_path(path, search)?;
+            this.open_item_dir(&search.item)
+        })
     }
 
-    fn open_item(&self, item: &Item) -> Result<Dir, D::Error> {
+    fn open_item_dir(&self, item: &Item) -> Result<Dir, D::Error> {
         if !item.is_dir() {
             return Err(Error::NotDirectory);
         }
@@ -518,9 +546,10 @@ impl<D: BlockDevice> Volume<'_, D> {
     /// The entries for the directory itself and for its parent are left out.
     #[doc(alias = "f_readdir")]
     pub fn read_dir(&mut self, dir: &mut Dir) -> Result<Option<DirEntry>, D::Error> {
+        let mut item = Item::EMPTY;
         let mut name = Name::EMPTY;
-        let item = self.next_item(dir, &mut name)?;
-        Ok(item.map(|item| DirEntry {
+        let is_found = self.next_item(dir, &mut item, &mut name)?;
+        Ok(is_found.then(|| DirEntry {
             metadata: item.metadata(),
             name,
         }))
@@ -530,7 +559,10 @@ impl<D: BlockDevice> Volume<'_, D> {
     /// no metadata.
     #[doc(alias = "f_stat")]
     pub fn metadata(&mut self, path: &str) -> Result<Metadata, D::Error> {
-        Ok(self.find_path(path)?.metadata())
+        self.with_search(|this, search| {
+            this.find_path(path, search)?;
+            Ok(search.item.metadata())
+        })
     }
 
     pub(crate) fn next_slot(&mut self, dir: &mut Dir) -> Result<Option<EntrySlot>, D::Error> {
@@ -559,9 +591,9 @@ impl<D: BlockDevice> Volume<'_, D> {
         Ok(Some(slot))
     }
 
-    pub(crate) fn read_slot(&mut self, slot: EntrySlot) -> Result<Entry, D::Error> {
+    pub(crate) fn read_slot(&mut self, slot: EntrySlot) -> Result<&Entry, D::Error> {
         let sector = self.cache.get(Slot::Metadata, slot.sector)?;
-        Ok(*sector[slot.offset.into()..]
+        Ok(sector[slot.offset.into()..]
             .first_chunk()
             .expect("entries are aligned"))
     }
@@ -572,19 +604,26 @@ impl<D: BlockDevice> Volume<'_, D> {
         Ok(())
     }
 
-    /// Returns the next entry and stores its name.
-    ///
-    /// The name is not part of the result, because copies of it would take a lot
-    /// of the stack.
-    fn next_item(&mut self, dir: &mut Dir, name: &mut Name) -> Result<Option<Item>, D::Error> {
+    /// Stores the next entry and its name. Returns false at the end.
+    fn next_item(
+        &mut self,
+        dir: &mut Dir,
+        item: &mut Item,
+        name: &mut Name,
+    ) -> Result<bool, D::Error> {
         if self.layout.format == Format::ExFat {
-            self.next_set(dir, name)
+            self.next_set(dir, item, name)
         } else {
-            self.next_short(dir, name)
+            self.next_short(dir, item, name)
         }
     }
 
-    fn next_short(&mut self, dir: &mut Dir, name: &mut Name) -> Result<Option<Item>, D::Error> {
+    fn next_short(
+        &mut self,
+        dir: &mut Dir,
+        item: &mut Item,
+        name: &mut Name,
+    ) -> Result<bool, D::Error> {
         let mut long = LongName::new();
         while let Some(slot) = self.next_slot(dir)? {
             let entry = self.read_slot(slot)?;
@@ -592,163 +631,213 @@ impl<D: BlockDevice> Volume<'_, D> {
             match entry[0] {
                 0 => {
                     dir.is_finished = true;
-                    return Ok(None);
+                    return Ok(false);
                 }
                 // Only the links to the directory itself and its parent start
                 // with a dot.
                 DELETED | b'.' => long.reset(),
-                _ if attributes & LONG_NAME_MASK == LONG_NAME => long.push(slot, &entry),
+                _ if attributes & LONG_NAME_MASK == LONG_NAME => {
+                    long.push(slot, entry, name);
+                }
                 _ if attributes & VOLUME_ID != 0 => long.reset(),
                 _ => {
-                    let mut item = Item {
-                        location: long.location,
-                        record: Record {
-                            entries: [entry, [0; 32]],
-                            is_exfat: false,
-                        },
-                    };
+                    item.location = long.location;
+                    item.record.entries = [*entry, [0; 32]];
+                    item.record.is_exfat = false;
                     let short = item.short_name();
-                    *name = long.finish(short).unwrap_or_else(|| {
+                    if !long.finish(short, name) {
                         item.location = Location::EMPTY;
-                        short.to_name()
-                    });
+                        short.store(name);
+                    }
                     item.location.push(slot);
-                    return Ok(Some(item));
+                    return Ok(true);
                 }
             }
         }
-        Ok(None)
+        Ok(false)
     }
 
-    fn next_set(&mut self, dir: &mut Dir, name: &mut Name) -> Result<Option<Item>, D::Error> {
+    fn next_set(
+        &mut self,
+        dir: &mut Dir,
+        item: &mut Item,
+        name: &mut Name,
+    ) -> Result<bool, D::Error> {
         while let Some(slot) = self.next_slot(dir)? {
             let entry = self.read_slot(slot)?;
             match entry[0] {
                 0 => {
                     dir.is_finished = true;
-                    return Ok(None);
+                    return Ok(false);
                 }
-                FILE => {}
+                FILE => {
+                    item.location = Location::EMPTY;
+                    item.location.push(slot);
+                    item.record.entries[0] = *entry;
+                    item.record.is_exfat = true;
+                    self.read_set(dir, item, name)?;
+                    return Ok(true);
+                }
                 // Free entries and those of the file system itself.
-                _ => continue,
+                _ => {}
             }
-
-            let mut set = EntrySet::new();
-            let mut location = Location::EMPTY;
-            set.push(&entry);
-            location.push(slot);
-            let count = usize::from(entry[1]) + 1;
-            if !(3..=MAX_SET_ENTRIES).contains(&count) {
-                return Err(Error::Corrupted);
-            }
-            for _ in 1..count {
-                let slot = self.next_slot(dir)?.ok_or(Error::Corrupted)?;
-                set.push(&self.read_slot(slot)?);
-                location.push(slot);
-            }
-            return parse_set(&set, location, name)
-                .map(Some)
-                .ok_or(Error::Corrupted);
         }
-        Ok(None)
+        Ok(false)
     }
 
-    fn target(&mut self, name: &Name) -> Result<Target, D::Error> {
-        let mut folded = name.clone();
-        self.fold(&mut folded)?;
-        let hash = folded.hash();
-        Ok(Target { folded, hash })
-    }
-
-    /// Compares an entry with the target. This changes `name`.
-    fn is_match(
+    /// Reads the entries after the main one.
+    fn read_set(
         &mut self,
-        item: &Item,
+        dir: &mut Dir,
+        item: &mut Item,
         name: &mut Name,
-        target: &Target,
-    ) -> Result<bool, D::Error> {
+    ) -> Result<(), D::Error> {
+        let Item { location, record } = item;
+        let [main, stream] = &mut record.entries;
+        if !(2..MAX_SET_ENTRIES).contains(&main[1]) {
+            return Err(Error::Corrupted);
+        }
+        let mut checksum = SetChecksum::default();
+        checksum.push(main);
+
+        let slot = self.next_slot(dir)?.ok_or(Error::Corrupted)?;
+        *stream = *self.read_slot(slot)?;
+        location.push(slot);
+        checksum.push(stream);
+        let name_len = usize::from(stream[3]);
+        let name_entries = name_len.div_ceil(UNITS_PER_NAME_ENTRY);
+        let mut is_valid = stream[0] == STREAM && name_entries < usize::from(main[1]);
+
+        name.clear();
+        for i in 0..usize::from(main[1]) - 1 {
+            let slot = self.next_slot(dir)?.ok_or(Error::Corrupted)?;
+            let entry = self.read_slot(slot)?;
+            location.push(slot);
+            checksum.push(entry);
+            // Others can follow after the name.
+            if i < name_entries {
+                is_valid &= entry[0] == FILE_NAME;
+                let start = i * UNITS_PER_NAME_ENTRY;
+                for (index, bytes) in (start..name_len).zip(entry[2..].as_chunks().0) {
+                    name.set_unit(index, u16::from_le_bytes(*bytes));
+                }
+            }
+        }
+        if !is_valid || get_u16(main, 2) != checksum.sum || !name.finish() {
+            return Err(Error::Corrupted);
+        }
+        Ok(())
+    }
+
+    /// Returns whether the current entry has the name to look for. This changes
+    /// `found`.
+    fn is_match(&mut self, search: &mut Search) -> Result<bool, D::Error> {
+        let Search {
+            folded,
+            item,
+            found,
+            ..
+        } = search;
         let is_exfat = item.record.is_exfat;
-        let has_same_len = name.units().len() == target.folded.units().len();
-        if is_exfat && (!has_same_len || get_u16(&item.record.entries[1], 4) != target.hash) {
+        let has_same_len = found.units().len() == folded.units().len();
+        if is_exfat && (!has_same_len || get_u16(&item.record.entries[1], 4) != folded.hash()) {
             return Ok(false);
         }
         if has_same_len {
-            self.fold(name)?;
-            if *name == target.folded {
+            self.fold(found)?;
+            if found == folded {
                 return Ok(true);
             }
         }
         if is_exfat {
             return Ok(false);
         }
-        *name = item.short_name().to_name();
-        self.fold(name)?;
-        Ok(*name == target.folded)
+        item.short_name().store(found);
+        self.fold(found)?;
+        Ok(found == folded)
     }
 
-    fn find(&mut self, dir: &Dir, name: &Name) -> Result<Option<Item>, D::Error> {
-        let target = self.target(name)?;
-        let mut dir = *dir;
-        dir.rewind();
-        let mut name = Name::EMPTY;
-        while let Some(item) = self.next_item(&mut dir, &mut name)? {
-            if self.is_match(&item, &mut name, &target)? {
-                return Ok(Some(item));
+    /// Looks for `search.part` in `search.dir`. Stores the entry in
+    /// `search.item` and returns whether there is one.
+    fn find(&mut self, search: &mut Search) -> Result<bool, D::Error> {
+        search.folded.clone_from(&search.part);
+        self.fold(&mut search.folded)?;
+        search.dir.rewind();
+        while self.next_item(&mut search.dir, &mut search.item, &mut search.found)? {
+            if self.is_match(search)? {
+                return Ok(true);
             }
         }
-        Ok(None)
+        Ok(false)
     }
 
-    /// Returns the directory that contains the last part of the path, and that
-    /// part.
+    /// Stores the directory that contains the last part of the path in
+    /// `search.dir`, and that part in `search.part`.
     ///
     /// Fails if the path goes through the directory at `forbidden`.
-    fn find_parent(&mut self, path: &str, forbidden: Option<u32>) -> Result<(Dir, Name), D::Error> {
-        let mut dir = self.root();
-        let mut parts = components(path).peekable();
+    fn find_parent(
+        &mut self,
+        path: &str,
+        forbidden: Option<u32>,
+        search: &mut Search,
+    ) -> Result<(), D::Error> {
+        search.dir = self.root();
+        let mut rest = path;
         loop {
-            let part = parts.next().ok_or(Error::InvalidName)?;
-            let name = Name::parse(part).ok_or(Error::InvalidName)?;
-            if parts.peek().is_none() {
-                return Ok((dir, name));
+            let part;
+            (part, rest) = split_path(rest);
+            if part.is_empty() || !search.part.set(part) {
+                return Err(Error::InvalidName);
             }
-            let item = self.find(&dir, &name)?.ok_or(Error::PathNotFound)?;
-            dir = self.open_item(&item)?;
-            if forbidden == Some(dir.chain.first) {
+            if rest.is_empty() {
+                return Ok(());
+            }
+            if !self.find(search)? {
+                return Err(Error::PathNotFound);
+            }
+            search.dir = self.open_item_dir(&search.item)?;
+            if forbidden == Some(search.dir.chain.first) {
                 return Err(Error::InvalidName);
             }
         }
     }
 
-    fn find_path(&mut self, path: &str) -> Result<Item, D::Error> {
-        let (dir, name) = self.find_parent(path, None)?;
-        self.find(&dir, &name)?.ok_or(Error::FileNotFound)
+    /// Stores the entry of a file or directory in `search.item`.
+    pub(crate) fn find_path(&mut self, path: &str, search: &mut Search) -> Result<(), D::Error> {
+        self.find_parent(path, None, search)?;
+        if self.find(search)? {
+            Ok(())
+        } else {
+            Err(Error::FileNotFound)
+        }
     }
 
-    /// Finds a file, or creates an empty one if `create` is set. Also returns
+    /// Like [`Self::find_path`], but creates a file if there is none. Returns
     /// whether it existed before.
     pub(crate) fn find_or_create(
         &mut self,
         path: &str,
-        create: bool,
-    ) -> Result<(Item, bool), D::Error> {
-        let (mut dir, name) = self.find_parent(path, None)?;
-        if let Some(item) = self.find(&dir, &name)? {
-            return Ok((item, true));
-        }
-        if !create {
-            return Err(Error::FileNotFound);
+        search: &mut Search,
+    ) -> Result<bool, D::Error> {
+        self.find_parent(path, None, search)?;
+        if self.find(search)? {
+            return Ok(true);
         }
         let record = Record::new(self.layout.format, Attributes::ARCHIVE, self.time);
-        let location = self.insert(&mut dir, &name, &record, None)?;
-        Ok((Item { location, record }, false))
+        let location = self.insert(search, &record, None)?;
+        search.item = Item { location, record };
+        Ok(false)
     }
 
     /// Creates an empty directory.
     #[doc(alias = "f_mkdir")]
     pub fn create_dir(&mut self, path: &str) -> Result<(), D::Error> {
-        let (mut parent, name) = self.find_parent(path, None)?;
-        if self.find(&parent, &name)?.is_some() {
+        self.with_search(|this, search| this.create_dir_with(path, search))
+    }
+
+    fn create_dir_with(&mut self, path: &str, search: &mut Search) -> Result<(), D::Error> {
+        self.find_parent(path, None, search)?;
+        if self.find(search)? {
             return Err(Error::AlreadyExists);
         }
 
@@ -761,7 +850,7 @@ impl<D: BlockDevice> Volume<'_, D> {
             record.set_len(len, len);
         } else {
             let sector = self.layout.cluster_sector(cluster);
-            let parent_cluster = self.link_target(&parent);
+            let parent_cluster = self.link_target(&search.dir);
             for (index, target) in [cluster, parent_cluster].into_iter().enumerate() {
                 let mut link = record;
                 link.entries[0][..11].copy_from_slice(b".          ");
@@ -772,7 +861,7 @@ impl<D: BlockDevice> Volume<'_, D> {
             }
         }
 
-        if let Err(error) = self.insert(&mut parent, &name, &record, None) {
+        if let Err(error) = self.insert(search, &record, None) {
             self.shorten(&mut chain, 0)?;
             return Err(error);
         }
@@ -792,14 +881,18 @@ impl<D: BlockDevice> Volume<'_, D> {
     /// Deletes a file or an empty directory.
     #[doc(alias = "f_unlink")]
     pub fn remove(&mut self, path: &str) -> Result<(), D::Error> {
-        let item = self.find_path(path)?;
+        self.with_search(|this, search| this.remove_with(path, search))
+    }
+
+    fn remove_with(&mut self, path: &str, search: &mut Search) -> Result<(), D::Error> {
+        self.find_path(path, search)?;
+        let item = search.item.clone();
         if item.metadata().attributes.contains(Attributes::READ_ONLY) {
             return Err(Error::AccessDenied);
         }
         if item.is_dir() {
-            let mut dir = self.open_item(&item)?;
-            let mut name = Name::EMPTY;
-            if self.next_item(&mut dir, &mut name)?.is_some() {
+            search.dir = self.open_item_dir(&item)?;
+            if self.next_item(&mut search.dir, &mut search.item, &mut search.found)? {
                 return Err(Error::DirectoryNotEmpty);
             }
         }
@@ -812,18 +905,21 @@ impl<D: BlockDevice> Volume<'_, D> {
     /// Renames or moves a file or directory. Nothing may exist at the new path.
     #[doc(alias = "f_rename")]
     pub fn rename(&mut self, from: &str, to: &str) -> Result<(), D::Error> {
-        let item = self.find_path(from)?;
+        self.with_search(|this, search| this.rename_with(from, to, search))
+    }
+
+    fn rename_with(&mut self, from: &str, to: &str, search: &mut Search) -> Result<(), D::Error> {
+        self.find_path(from, search)?;
+        let item = search.item.clone();
         let chain = self.item_chain(&item.record)?;
         let forbidden = item.is_dir().then_some(chain.first);
-        let (mut parent, name) = self.find_parent(to, forbidden)?;
-        if let Some(existing) = self.find(&parent, &name)? {
-            // The new name can differ from the old one only in its case.
-            if existing.location.slot(0) != item.location.slot(0) {
-                return Err(Error::AlreadyExists);
-            }
+        self.find_parent(to, forbidden, search)?;
+        // The new name can differ from the old one only in its case.
+        if self.find(search)? && search.item.location.slot(0) != item.location.slot(0) {
+            return Err(Error::AlreadyExists);
         }
 
-        self.insert(&mut parent, &name, &item.record, Some(&item.location))?;
+        self.insert(search, &item.record, Some(&item.location))?;
         self.remove_entries(&item.location)?;
         if item.is_dir() && !item.record.is_exfat {
             let slot = EntrySlot {
@@ -831,11 +927,11 @@ impl<D: BlockDevice> Volume<'_, D> {
                 offset: ENTRY_SIZE as u16,
             };
             let mut link = Record {
-                entries: [self.read_slot(slot)?, [0; 32]],
+                entries: [*self.read_slot(slot)?, [0; 32]],
                 is_exfat: false,
             };
             if link.entries[0].starts_with(b"..") {
-                link.set_chain(Chain::linked(self.link_target(&parent)));
+                link.set_chain(Chain::linked(self.link_target(&search.dir)));
                 self.write_slot(slot, &link.entries[0])?;
             }
         }
@@ -844,7 +940,7 @@ impl<D: BlockDevice> Volume<'_, D> {
 
     fn remove_entries(&mut self, location: &Location) -> Result<(), D::Error> {
         for slot in location.slots() {
-            let mut entry = self.read_slot(slot)?;
+            let mut entry = *self.read_slot(slot)?;
             entry[0] = if self.layout.format == Format::ExFat {
                 entry[0] & !IN_USE
             } else {
@@ -855,51 +951,47 @@ impl<D: BlockDevice> Volume<'_, D> {
         Ok(())
     }
 
-    /// Adds a file to a directory that does not have one with this name, except
-    /// for the one at `replaced`, which the caller removes afterwards.
+    /// Adds a file after [`Self::find`] did not find its name, or only at
+    /// `replaced`, which the caller removes afterwards.
     fn insert(
         &mut self,
-        dir: &mut Dir,
-        name: &Name,
+        search: &mut Search,
         record: &Record,
         replaced: Option<&Location>,
     ) -> Result<Location, D::Error> {
         if record.is_exfat {
-            self.insert_set(dir, name, record)
+            self.insert_set(search, record)
         } else {
             let replaced = replaced.map(|location| location.slot(location.count - 1));
-            self.insert_short(dir, name, record, replaced)
+            self.insert_short(&mut search.dir, &search.part, record, replaced)
         }
     }
 
-    fn insert_set(
-        &mut self,
-        dir: &mut Dir,
-        name: &Name,
-        record: &Record,
-    ) -> Result<Location, D::Error> {
-        let hash = self.target(name)?.hash;
-        let mut set = EntrySet::new();
+    fn insert_set(&mut self, search: &mut Search, record: &Record) -> Result<Location, D::Error> {
+        let units = search.part.units();
         let [mut main, mut stream] = record.entries;
-        let name_entries = name.units().chunks(UNITS_PER_NAME_ENTRY);
-        main[1] = 1 + name_entries.len() as u8;
-        stream[3] = name.units().len() as u8;
-        stream[4..6].copy_from_slice(&hash.to_le_bytes());
-        set.push(&main);
-        set.push(&stream);
-        for units in name_entries {
+        let name_entries = units.chunks(UNITS_PER_NAME_ENTRY).map(|units| {
             let mut entry = [0; ENTRY_SIZE as usize];
             entry[0] = FILE_NAME;
             for (bytes, unit) in entry[2..].as_chunks_mut().0.iter_mut().zip(units) {
                 *bytes = unit.to_le_bytes();
             }
-            set.push(&entry);
-        }
-        set.update_checksum();
+            entry
+        });
+        main[1] = 1 + name_entries.len() as u8;
+        stream[3] = units.len() as u8;
+        stream[4..6].copy_from_slice(&search.folded.hash().to_le_bytes());
 
-        let location = self.find_free_slots(dir, set.count as u8)?;
-        for (slot, entry) in location.slots().zip(set.entries()) {
-            self.write_slot(slot, entry)?;
+        let mut checksum = SetChecksum::default();
+        checksum.push(&main);
+        checksum.push(&stream);
+        name_entries.clone().for_each(|entry| checksum.push(&entry));
+        main[2..4].copy_from_slice(&checksum.sum.to_le_bytes());
+
+        let location = self.find_free_slots(&mut search.dir, main[1] + 1)?;
+        let entries = [main, stream].into_iter().chain(name_entries);
+        for (slot, entry) in location.slots().zip(entries) {
+            self.write_slot(slot, &entry)?;
         }
         Ok(location)
     }
@@ -1025,7 +1117,7 @@ impl<D: BlockDevice> Volume<'_, D> {
         // What comes after the end of a directory can be anything, but it must
         // not become a part of it.
         if is_after_end && let Some(slot) = self.next_slot(dir)? {
-            let mut entry = self.read_slot(slot)?;
+            let mut entry = *self.read_slot(slot)?;
             if entry[0] != 0 {
                 entry[0] = 0;
                 self.write_slot(slot, &entry)?;
@@ -1061,9 +1153,9 @@ impl<D: BlockDevice> Volume<'_, D> {
     pub(crate) fn read_record(&mut self, location: &Location) -> Result<Record, D::Error> {
         let is_exfat = self.layout.format == Format::ExFat;
         let main = if is_exfat { 0 } else { location.count - 1 };
-        let mut entries = [self.read_slot(location.slot(main))?, [0; 32]];
+        let mut entries = [*self.read_slot(location.slot(main))?, [0; 32]];
         if is_exfat {
-            entries[1] = self.read_slot(location.slot(1))?;
+            entries[1] = *self.read_slot(location.slot(1))?;
         }
         Ok(Record { entries, is_exfat })
     }
@@ -1077,42 +1169,15 @@ impl<D: BlockDevice> Volume<'_, D> {
         if !record.is_exfat {
             return self.write_slot(location.slot(location.count - 1), &record.entries[0]);
         }
-        let mut set = EntrySet::new();
-        for slot in location.slots() {
-            set.push(&self.read_slot(slot)?);
+        let mut checksum = SetChecksum::default();
+        let [mut main, stream] = record.entries;
+        checksum.push(&main);
+        checksum.push(&stream);
+        for slot in location.slots().skip(2) {
+            checksum.push(self.read_slot(slot)?);
         }
-        set.entries_mut()[..2].copy_from_slice(&record.entries);
-        set.update_checksum();
-        for (slot, entry) in location.slots().zip(set.entries()).take(2) {
-            self.write_slot(slot, entry)?;
-        }
-        Ok(())
+        main[2..4].copy_from_slice(&checksum.sum.to_le_bytes());
+        self.write_slot(location.slot(0), &main)?;
+        self.write_slot(location.slot(1), &stream)
     }
-}
-
-fn parse_set(set: &EntrySet, location: Location, name: &mut Name) -> Option<Item> {
-    let entries = set.entries();
-    let (main, stream) = (entries[0], entries[1]);
-    let name_len = usize::from(stream[3]);
-    let names = entries.get(2..2 + name_len.div_ceil(UNITS_PER_NAME_ENTRY))?;
-    if get_u16(&main, 2) != set.checksum()
-        || stream[0] != STREAM
-        || names.iter().any(|entry| entry[0] != FILE_NAME)
-    {
-        return None;
-    }
-
-    let mut units = [0; crate::MAX_NAME_LEN];
-    let bytes = names.iter().flat_map(|entry| entry[2..].as_chunks().0);
-    for (unit, bytes) in units[..name_len].iter_mut().zip(bytes) {
-        *unit = u16::from_le_bytes(*bytes);
-    }
-    *name = Name::from_units(&units[..name_len])?;
-    Some(Item {
-        location,
-        record: Record {
-            entries: [main, stream],
-            is_exfat: true,
-        },
-    })
 }

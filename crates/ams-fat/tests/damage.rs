@@ -335,6 +335,7 @@ fn incomplete_entries_of_exfat_are_errors() {
     // Too few and too many entries, and one that has another type.
     assert_eq!(check(&|set| set[1] = 1, false), Err(Error::Corrupted));
     assert_eq!(check(&|set| set[1] = 200, false), Err(Error::Corrupted));
+    assert_eq!(check(&|set| set[1] = 255, false), Err(Error::Corrupted));
     assert_eq!(check(&|set| set[32] = 0xC1, true), Err(Error::Corrupted));
     assert_eq!(check(&|set| set[64] = 0xC0, true), Err(Error::Corrupted));
     // The name is longer than its entries, or empty.

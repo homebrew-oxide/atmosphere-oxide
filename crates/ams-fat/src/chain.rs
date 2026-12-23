@@ -46,6 +46,14 @@ pub(crate) struct Cursor {
 }
 
 impl Cursor {
+    /// Has only zeros, so that a `static` with it does not make programs larger.
+    pub const EMPTY: Self = Self {
+        index: 0,
+        cluster: 0,
+        anchor: 0,
+        next_anchor: 0,
+    };
+
     pub const fn new(chain: Chain) -> Self {
         Self {
             index: 0,
