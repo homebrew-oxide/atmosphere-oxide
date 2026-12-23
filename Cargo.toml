@@ -68,6 +68,8 @@ ams-runtime = { path = "crates/ams-runtime" }
 ams-sdmmc = { path = "crates/ams-sdmmc" }
 ams-sf = { path = "crates/ams-sf" }
 ams-sm = { path = "crates/ams-sm" }
+ams-smc = { path = "crates/ams-smc" }
+ams-spl = { path = "crates/ams-spl" }
 ams-svc = { path = "crates/ams-svc" }
 ams-svc-user = { path = "crates/ams-svc-user" }
 ams-tegra = { path = "crates/ams-tegra" }

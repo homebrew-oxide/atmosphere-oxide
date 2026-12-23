@@ -1,0 +1,22 @@
+[package]
+name = "ams-spl"
+description = "Interfaces and client of the secure platform services, and the calls to the secure monitor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-os.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-smc.workspace = true
+bytemuck.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-svc.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true
