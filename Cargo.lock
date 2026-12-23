@@ -32,6 +32,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-display"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-dd",
+ "ams-exo-mock",
+ "ams-exo-soc",
+ "ams-reg",
+ "ams-results",
+ "ams-tegra",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-emummc"
 version = "0.1.0"
 dependencies = [
