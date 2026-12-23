@@ -9,11 +9,13 @@ use ams_svc::ipc::{
     MessageLayout, PointerDescriptor, ReceiveListCountType, ReceiveListEntry, SpecialHeader,
 };
 use ams_svc::{
-    BreakPointType, BreakReason, CreateProcessParameterFlag, DebugEvent, DebugException, DebugInfo,
-    Handle, KernelVersion, MapDeviceAddressSpaceFlag, MapDeviceAddressSpaceOption,
-    MemoryPermission, MemoryState, SpecificException, ThreadExitReason, Tick, ilp32, lp64,
+    BreakPointType, BreakReason, CreateProcessParameter, CreateProcessParameterFlag, DebugEvent,
+    DebugException, DebugInfo, Handle, KernelVersion, MapDeviceAddressSpaceFlag,
+    MapDeviceAddressSpaceOption, MemoryInfo, MemoryPermission, MemoryState, SpecificException,
+    ThreadExitReason, Tick, aarch32, aarch64, ilp32, lp64,
 };
 use ams_util::TimeSpan;
+use bytemuck::{Pod, Zeroable};
 
 fn buffer<const N: usize>(words: [u32; N]) -> [AtomicU32; N] {
     words.map(AtomicU32::new)
@@ -227,4 +229,32 @@ fn tick() {
     assert_eq!(Tick::from(TimeSpan::from_secs(2)), Tick(38_400_000));
     assert_eq!(Tick::from(TimeSpan::from_nanos(1)), Tick(1));
     assert_eq!(Tick(5) + TimeSpan::from_millis(1) - Tick(4), Tick(19_201));
+}
+
+/// A kernel copies these from and to the memory of a process.
+#[test]
+fn types_in_process_memory_are_plain_bytes() {
+    fn is_pod<T: Pod>() {}
+    is_pod::<Handle>();
+    is_pod::<MemoryInfo>();
+    is_pod::<aarch64::ThreadContext>();
+    is_pod::<aarch64::ExceptionInfo>();
+    is_pod::<aarch64::ProcessLocalRegion>();
+    is_pod::<aarch32::ExceptionInfo>();
+    is_pod::<aarch32::ProcessLocalRegion>();
+    is_pod::<lp64::LastThreadContext>();
+    is_pod::<lp64::PhysicalMemoryInfo>();
+    is_pod::<lp64::SecureMonitorArguments>();
+    is_pod::<lp64::DebugEventInfo>();
+    is_pod::<ilp32::LastThreadContext>();
+    is_pod::<ilp32::PhysicalMemoryInfo>();
+    is_pod::<ilp32::SecureMonitorArguments>();
+    is_pod::<ilp32::DebugEventInfo>();
+
+    // Values that have no name stay as they are.
+    let mut parameter = CreateProcessParameter::zeroed();
+    bytemuck::bytes_of_mut(&mut parameter).fill(0xFF);
+    assert_eq!(parameter.flags.bits(), u32::MAX);
+    assert_eq!(parameter.resource_limit, Handle(u32::MAX));
+    assert_eq!(bytemuck::bytes_of(&parameter), [0xFF; 0x30]);
 }

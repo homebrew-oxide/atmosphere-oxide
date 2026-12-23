@@ -5,6 +5,8 @@
 
 use core::mem::offset_of;
 
+use bytemuck::{Pod, Zeroable};
+
 /// The registers of a thread under a 32-bit kernel, which debuggers can read
 /// and write.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,7 +53,7 @@ pub struct ExceptionInfoStatus64 {
 }
 
 /// What a user mode exception handler gets.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 #[repr(C)]
 pub struct ExceptionInfo {
     pub r: [u32; 8],
@@ -118,7 +120,7 @@ impl From<ExceptionInfoStatus64> for [u32; 6] {
 }
 
 /// The memory of a process that the kernel knows about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
 #[repr(C, align(8))]
 pub struct ProcessLocalRegion {
     pub data: [u32; (0x1C0 - size_of::<ExceptionInfo>()) / 4],

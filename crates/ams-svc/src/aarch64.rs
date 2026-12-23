@@ -5,10 +5,12 @@
 
 use core::mem::offset_of;
 
+use bytemuck::{Pod, Zeroable};
+
 /// The registers of a thread, which debuggers can read and write.
 ///
 /// A 64-bit kernel uses this for 32-bit threads as well.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 #[repr(C)]
 pub struct ThreadContext {
     pub r: [u64; 29],
@@ -30,7 +32,7 @@ const _: () = {
 };
 
 /// What a user mode exception handler gets.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 #[repr(C)]
 pub struct ExceptionInfo {
     pub r: [u64; 9],
@@ -47,7 +49,7 @@ pub struct ExceptionInfo {
 const _: () = assert!(size_of::<ExceptionInfo>() == 0x78);
 
 /// The memory of a process that the kernel knows about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
 #[repr(C)]
 pub struct ProcessLocalRegion {
     pub data: [u64; (0x1C0 - size_of::<ExceptionInfo>()) / 8],

@@ -4,6 +4,7 @@
 //! Types that both ABIs share.
 
 use bitflags::bitflags;
+use bytemuck::{Pod, Zeroable};
 
 use ams_util::MIB;
 
@@ -27,7 +28,9 @@ pub const SYSTEM_THREAD_PRIORITY_HIGHEST: i32 = 16;
 macro_rules! open_enums {
     ($($(#[$meta:meta])* pub struct $name:ident($type:ty) { $($(#[$value_meta:meta])* $value:ident = $number:expr,)+ })+) => {$(
         $(#[$meta])*
-        #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        #[derive(
+            Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, bytemuck::Pod, bytemuck::Zeroable,
+        )]
         #[repr(transparent)]
         pub struct $name(pub $type);
 
@@ -409,7 +412,7 @@ impl LimitableResource {
 
 bitflags! {
     /// The allowed accesses to a range of memory.
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
     #[repr(transparent)]
     pub struct MemoryPermission: u32 {
         const READ = 1 << 0;
@@ -423,7 +426,7 @@ bitflags! {
         const DONT_CARE = 1 << 28;
     }
 
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
     #[repr(transparent)]
     pub struct MemoryAttribute: u32 {
         const LOCKED = 1 << 0;
@@ -491,7 +494,7 @@ bitflags! {
     /// The address space and the pool partition are numbers with more than one
     /// bit. Compare them with [`address_space`](Self::address_space) and
     /// [`pool_partition`](Self::pool_partition).
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
     #[repr(transparent)]
     pub struct CreateProcessParameterFlag: u32 {
         const IS_64_BIT = 1 << 0;
@@ -583,7 +586,7 @@ pub struct PageInfo {
 }
 
 /// The parameters of `CreateProcess`. They are the same in both ABIs.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 #[repr(C)]
 pub struct CreateProcessParameter {
     pub name: [u8; 12],
@@ -599,7 +602,7 @@ pub struct CreateProcessParameter {
 const _: () = assert!(size_of::<CreateProcessParameter>() == 0x30);
 
 /// The result of `QueryMemory`. It is the same in both ABIs.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 #[repr(C)]
 pub struct MemoryInfo {
     pub base_address: u64,

@@ -253,6 +253,7 @@ dependencies = [
  "ams-results",
  "ams-util",
  "bitflags",
+ "bytemuck",
 ]
 
 [[package]]

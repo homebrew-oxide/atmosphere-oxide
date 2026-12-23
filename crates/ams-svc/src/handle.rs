@@ -3,6 +3,8 @@
 
 use core::fmt;
 
+use bytemuck::{Pod, Zeroable};
+
 /// The most handles that one call takes.
 pub const ARGUMENT_HANDLE_COUNT_MAX: i32 = 0x40;
 
@@ -10,7 +12,7 @@ pub const ARGUMENT_HANDLE_COUNT_MAX: i32 = 0x40;
 pub const WAIT_INFINITE: i64 = -1;
 
 /// A reference to a kernel object.
-#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Pod, Zeroable)]
 #[repr(transparent)]
 pub struct Handle(pub u32);
 

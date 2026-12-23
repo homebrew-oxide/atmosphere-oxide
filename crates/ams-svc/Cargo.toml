@@ -9,7 +9,8 @@ publish.workspace = true
 [dependencies]
 ams-results.workspace = true
 ams-util.workspace = true
-bitflags.workspace = true
+bitflags = { workspace = true, features = ["bytemuck"] }
+bytemuck = { workspace = true, features = ["min_const_generics"] }
 
 [lints]
 workspace = true
