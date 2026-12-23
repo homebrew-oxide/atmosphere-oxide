@@ -12,6 +12,7 @@ ams-dd.workspace = true
 ams-os.workspace = true
 ams-reg.workspace = true
 ams-results.workspace = true
+ams-smc.workspace = true
 ams-svc.workspace = true
 ams-svc-user.workspace = true
 

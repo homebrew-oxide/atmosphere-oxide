@@ -9,9 +9,9 @@ publish.workspace = true
 [dependencies]
 ams-dd.workspace = true
 ams-ddsf.workspace = true
-ams-exo-soc.workspace = true
 ams-reg.workspace = true
 ams-results.workspace = true
+ams-smc.workspace = true
 ams-tegra.workspace = true
 ams-wec.workspace = true
 

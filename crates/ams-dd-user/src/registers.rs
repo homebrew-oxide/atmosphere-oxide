@@ -5,7 +5,8 @@ use ams_common::TargetFirmware;
 use ams_dd::{PhysicalAddress, ProcessCalls, ProcessMapping, ProcessRegisters};
 use ams_os::target_firmware;
 use ams_reg::{Block, Mmio};
-use ams_results::{Result, spl};
+use ams_results::Result;
+use ams_smc::Function;
 use ams_svc::lp64::SecureMonitorArguments;
 use ams_svc_user::{
     call_secure_monitor, legacy_query_io_mapping, query_memory_mapping, read_write_register,
@@ -41,22 +42,17 @@ impl ProcessCalls for SystemCalls {
         mask: u32,
         value: u32,
     ) -> Result<u32> {
-        const ATMOSPHERE_READ_WRITE_REGISTER: u64 = 0xF000_0002;
-
         let mut arguments = SecureMonitorArguments { r: [0; 8] };
         arguments.r[..4].copy_from_slice(&[
-            ATMOSPHERE_READ_WRITE_REGISTER,
+            Function::ATMOSPHERE_READ_WRITE_REGISTER.0.into(),
             address,
             mask.into(),
             value.into(),
         ]);
         // SAFETY: As above. The function has no pointers.
         unsafe { call_secure_monitor(&mut arguments) };
-        match arguments.r[0] as u32 {
-            0 => Ok(arguments.r[1] as u32),
-            error @ 1..=99 => Err(spl::MODULE.error(error as u16)),
-            _ => Err(spl::UNEXPECTED_SECURE_MONITOR_RESULT),
-        }
+        ams_smc::check(arguments.r[0])?;
+        Ok(arguments.r[1] as u32)
     }
 }
 

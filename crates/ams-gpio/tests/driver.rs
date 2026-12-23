@@ -6,10 +6,10 @@
 use ams_dd::DeviceCode;
 use ams_ddsf::AccessMode;
 use ams_exo_mock::{Block, Bus, Event};
-use ams_exo_soc::fuse::HardwareType;
 use ams_gpio::driver::{Driver, PADS, set_initial_pad_config, set_initial_wake_config};
 use ams_gpio::{Direction, InterruptMode, Pad, PadName, Value, device_code};
 use ams_results::{ddsf, gpio};
+use ams_smc::HardwareType;
 use ams_tegra::gpio::{Gpio, Port};
 use ams_wec::WakeController;
 
@@ -159,11 +159,11 @@ fn initial_configurations_match_the_console() {
 type Checksum = (usize, u32);
 
 const EXPECTED: [(HardwareType, Checksum, Checksum); 5] = [
-    (HardwareType::Icosa, (143, 0x59b80f6c), (147, 0xce15e17a)),
-    (HardwareType::Hoag, (148, 0x4786f67f), (150, 0x841501f1)),
-    (HardwareType::Iowa, (141, 0xe39a4000), (147, 0xce15e17a)),
-    (HardwareType::Calcio, (79, 0xf1a6c9a6), (147, 0xf552e56)),
-    (HardwareType::Aula, (116, 0x93c3a533), (150, 0xd0dd76f1)),
+    (HardwareType::ICOSA, (143, 0x59b80f6c), (147, 0xce15e17a)),
+    (HardwareType::HOAG, (148, 0x4786f67f), (150, 0x841501f1)),
+    (HardwareType::IOWA, (141, 0xe39a4000), (147, 0xce15e17a)),
+    (HardwareType::CALCIO, (79, 0xf1a6c9a6), (147, 0xf552e56)),
+    (HardwareType::AULA, (116, 0x93c3a533), (150, 0xd0dd76f1)),
 ];
 
 fn checksum(bus: &Bus) -> Checksum {

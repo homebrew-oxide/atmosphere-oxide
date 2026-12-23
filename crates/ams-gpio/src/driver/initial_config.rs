@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-use ams_exo_soc::fuse::HardwareType;
 use ams_reg::Registers;
+use ams_smc::HardwareType;
 use ams_tegra::gpio::Gpio;
 use ams_tegra::pmc::Pmc;
 use ams_wec::WakeController;
@@ -13,14 +13,12 @@ use crate::Direction;
 
 fn tables(hardware_type: HardwareType) -> (&'static [PadConfig], &'static [WakeConfig]) {
     match hardware_type {
-        HardwareType::Icosa => (ICOSA_PADS, ICOSA_WAKE_EVENTS),
-        HardwareType::Hoag => (HOAG_PADS, HOAG_WAKE_EVENTS),
-        HardwareType::Iowa => (IOWA_PADS, IOWA_WAKE_EVENTS),
-        HardwareType::Calcio => (CALCIO_PADS, CALCIO_WAKE_EVENTS),
-        HardwareType::Aula => (AULA_PADS, AULA_WAKE_EVENTS),
-        HardwareType::Copper | HardwareType::Undefined => {
-            panic!("no pads for {hardware_type:?}")
-        }
+        HardwareType::ICOSA => (ICOSA_PADS, ICOSA_WAKE_EVENTS),
+        HardwareType::HOAG => (HOAG_PADS, HOAG_WAKE_EVENTS),
+        HardwareType::IOWA => (IOWA_PADS, IOWA_WAKE_EVENTS),
+        HardwareType::CALCIO => (CALCIO_PADS, CALCIO_WAKE_EVENTS),
+        HardwareType::AULA => (AULA_PADS, AULA_WAKE_EVENTS),
+        _ => panic!("no pads for {hardware_type:?}"),
     }
 }
 
