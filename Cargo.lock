@@ -656,6 +656,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-pwm"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-dd",
+ "ams-dd-user",
+ "ams-ddsf",
+ "ams-exo-mock",
+ "ams-os",
+ "ams-pcv",
+ "ams-reg",
+ "ams-results",
+ "ams-sf",
+ "ams-svc-user",
+ "ams-tegra",
+ "ams-util",
+]
+
+[[package]]
 name = "ams-reboot-to-payload"
 version = "0.1.0"
 dependencies = [
