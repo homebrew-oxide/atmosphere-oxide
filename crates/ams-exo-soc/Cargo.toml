@@ -1,0 +1,21 @@
+[package]
+name = "ams-exo-soc"
+description = "Drivers for the parts of the Tegra X1 that the boot programs use"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-common.workspace = true
+ams-dd.workspace = true
+ams-reg.workspace = true
+ams-tegra.workspace = true
+ams-util.workspace = true
+bitflags.workspace = true
+
+[dev-dependencies]
+ams-exo-mock.workspace = true
+
+[lints]
+workspace = true

@@ -32,6 +32,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-exo-mock"
+version = "0.1.0"
+dependencies = [
+ "ams-reg",
+ "ams-util",
+]
+
+[[package]]
+name = "ams-exo-soc"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-dd",
+ "ams-exo-mock",
+ "ams-reg",
+ "ams-tegra",
+ "ams-util",
+ "bitflags",
+]
+
+[[package]]
 name = "ams-reg"
 version = "0.1.0"
 
