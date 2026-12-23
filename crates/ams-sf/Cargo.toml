@@ -1,0 +1,18 @@
+[package]
+name = "ams-sf"
+description = "Interfaces, servers and clients for inter-process communication"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-common.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-svc.workspace = true
+ams-svc-user.workspace = true
+bytemuck.workspace = true
+
+[lints]
+workspace = true

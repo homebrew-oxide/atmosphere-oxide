@@ -317,6 +317,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-sf"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-os",
+ "ams-results",
+ "ams-svc",
+ "ams-svc-user",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-svc"
 version = "0.1.0"
 dependencies = [

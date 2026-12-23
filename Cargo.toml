@@ -63,12 +63,13 @@ ams-reg = { path = "crates/ams-reg" }
 ams-results = { path = "crates/ams-results" }
 ams-runtime = { path = "crates/ams-runtime" }
 ams-sdmmc = { path = "crates/ams-sdmmc" }
+ams-sf = { path = "crates/ams-sf" }
 ams-svc = { path = "crates/ams-svc" }
 ams-svc-user = { path = "crates/ams-svc-user" }
 ams-tegra = { path = "crates/ams-tegra" }
 ams-util = { path = "crates/ams-util" }
 bitflags = "2"
-bytemuck = { version = "1", default-features = false, features = ["derive"] }
+bytemuck = { version = "1", default-features = false, features = ["derive", "min_const_generics"] }
 nx-sys = { path = "../libnx-oxide/crates/nx-sys" }
 
 [workspace.lints.rust]

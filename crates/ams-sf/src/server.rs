@@ -1,0 +1,444 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (c) Atmosphère-NX
+
+//! Servers for CMIF.
+
+use core::cell::UnsafeCell;
+use core::fmt;
+
+use ams_os::{Mutex, abort_with, expect_success};
+use ams_results::{Result, sf, svc};
+use ams_svc::Handle;
+use ams_svc_user::{OwnedHandle, accept_session, create_session};
+
+use crate::buffer::RawBuffer;
+use crate::cmif::command_type;
+use crate::cmif::domain::{DomainId, Domains};
+use crate::cmif::{Call, Closing, Host, Reception, Target};
+use crate::interface::{Cmif, Interface};
+use crate::message::Message;
+use crate::object::{AnyObject, Object};
+use crate::wait_set::{self, SavedMessage, WaitSet, receive, reply};
+
+/// Memory of one session for pointer descriptors.
+#[repr(C, align(16))]
+struct PointerBuffer<const N: usize>(UnsafeCell<[u8; N]>);
+
+// SAFETY: Only the thread that has the session of the buffer uses the memory.
+#[allow(unsafe_code)]
+unsafe impl<const N: usize> Sync for PointerBuffer<N> {}
+
+/// Makes the object for a new session.
+///
+/// The client gets no answer until this returns. An error ends the program, as upstream does.
+pub type Factory = fn() -> Result<AnyObject<Cmif>>;
+
+enum Acceptor {
+    /// Every session gets the same object.
+    Object(AnyObject<Cmif>),
+    Factory(Factory),
+}
+
+#[derive(Debug)]
+struct ServerSession {
+    handle: OwnedHandle,
+    target: Target,
+}
+
+impl wait_set::Session for ServerSession {
+    fn handle(&self) -> Handle {
+        self.handle.raw()
+    }
+}
+
+/// A port with a new client or a session with a request, for [`ServerManager::process`].
+///
+/// The server does not wait for the port or the session until then.
+#[derive(Debug)]
+#[must_use]
+pub struct Signaled(wait_set::Signaled<ServerSession>);
+
+/// A request that a command could not answer yet, for [`ServerManager::resume`].
+///
+/// The client waits until the request is done. Use [`ServerManager::abandon`] to give up on it.
+#[must_use]
+pub struct DeferredRequest {
+    index: usize,
+    session: ServerSession,
+    message: SavedMessage,
+}
+
+impl fmt::Debug for DeferredRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DeferredRequest")
+            .field("session", &self.session)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Serves up to `PORTS` ports with up to `SESSIONS` sessions in total.
+///
+/// All memory is in the value, so it usually is a `static`. The other numbers are
+/// - `POINTER_BUFFER`: the memory of each session for [`Pointer`](crate::Pointer) and
+///   [`AutoSelect`](crate::AutoSelect) buffers in bytes,
+/// - `DOMAINS`: the number of sessions that can become domains,
+/// - `OBJECTS`: the number of objects in all domains together.
+///
+/// Any number of threads can call [`Self::run`] or [`Self::process`]. One thread waits, and the
+/// others work on requests or wait for their turn.
+#[doc(alias = "ServerManagerBase")]
+#[doc(alias = "ServerSessionManager")]
+#[doc(alias = "ServerDomainSessionManager")]
+pub struct ServerManager<
+    const PORTS: usize,
+    const SESSIONS: usize,
+    const POINTER_BUFFER: usize = 0,
+    const DOMAINS: usize = 0,
+    const OBJECTS: usize = 0,
+> {
+    wait_set: WaitSet<Acceptor, ServerSession, PORTS, SESSIONS>,
+    domains: Mutex<Domains<DOMAINS, OBJECTS>>,
+    pointer_buffers: [PointerBuffer<POINTER_BUFFER>; SESSIONS],
+}
+
+impl<
+    const PORTS: usize,
+    const SESSIONS: usize,
+    const POINTER_BUFFER: usize,
+    const DOMAINS: usize,
+    const OBJECTS: usize,
+> ServerManager<PORTS, SESSIONS, POINTER_BUFFER, DOMAINS, OBJECTS>
+{
+    pub const fn new() -> Self {
+        const {
+            assert!(
+                POINTER_BUFFER <= u16::MAX as usize && POINTER_BUFFER.is_multiple_of(16),
+                "pointer buffers have a size of 16 bits and an alignment of 16 bytes"
+            );
+        }
+        Self {
+            wait_set: WaitSet::new(),
+            domains: Mutex::new(Domains::new()),
+            pointer_buffers: [const { PointerBuffer(UnsafeCell::new([0; POINTER_BUFFER])) };
+                SESSIONS],
+        }
+    }
+
+    /// Serves a port, where all clients use the same object.
+    ///
+    /// `ams_sm` has functions that get the port for the name of a service.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there already are `PORTS` ports.
+    #[doc(alias = "RegisterObjectForServer")]
+    pub fn register_object<I: ?Sized + Interface<Protocol = Cmif>>(
+        &self,
+        port: OwnedHandle,
+        object: Object<I>,
+    ) {
+        self.wait_set
+            .add_port(port, Acceptor::Object(object.into()));
+    }
+
+    /// Serves a port, where every client gets an object from `factory`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there already are `PORTS` ports.
+    #[doc(alias = "RegisterServer")]
+    #[doc(alias = "OnNeedsToAccept")]
+    pub fn register_factory(&self, port: OwnedHandle, factory: Factory) {
+        self.wait_set.add_port(port, Acceptor::Factory(factory));
+    }
+
+    /// Serves an object on a new session and returns the end of the client.
+    #[doc(alias = "RegisterSession")]
+    pub fn connect<I: ?Sized + Interface<Protocol = Cmif>>(
+        &self,
+        object: Object<I>,
+    ) -> Result<OwnedHandle> {
+        self.open_session(Target::Object(object.into()))
+    }
+
+    /// Waits for a client, or returns `None` after [`Self::request_stop`].
+    pub fn wait_signaled(&self) -> Option<Signaled> {
+        self.wait_set.wait(None).map(Signaled)
+    }
+
+    /// Accepts a client or answers a request.
+    ///
+    /// Returns the request if the command failed with an error in
+    /// [`sf::REQUEST_DEFERRED`].
+    pub fn process(&self, signaled: Signaled) -> Result<Option<DeferredRequest>> {
+        match signaled.0 {
+            wait_set::Signaled::Event => Ok(None),
+            wait_set::Signaled::Port(index) => {
+                let result = self.accept(index);
+                self.wait_set.wait_for_port(index);
+                result.map(|()| None)
+            }
+            wait_set::Signaled::Session(index, session) => {
+                let message = SavedMessage::new();
+                if !receive(session.handle.raw(), self.pointer_buffer(index), &message)? {
+                    self.close(index, session);
+                    return Ok(None);
+                }
+                Ok(self.answer(DeferredRequest {
+                    index,
+                    session,
+                    message,
+                }))
+            }
+        }
+    }
+
+    /// Runs the command of a deferred request again. Returns the request if it has to wait more.
+    pub fn resume(&self, request: DeferredRequest) -> Option<DeferredRequest> {
+        self.answer(request)
+    }
+
+    /// Gives up on a deferred request and closes its session.
+    pub fn abandon(&self, request: DeferredRequest) {
+        self.close(request.index, request.session);
+    }
+
+    fn answer(&self, mut request: DeferredRequest) -> Option<DeferredRequest> {
+        let index = request.index;
+        // The reply replaces the message, but a request that has to wait stays as it is.
+        let result = answer(
+            self,
+            &mut request.session,
+            self.pointer_buffer(index),
+            &request.message,
+        );
+        match result {
+            Ok(()) => self.wait_set.wait_for_session(index, request.session),
+            Err(error) if sf::REQUEST_DEFERRED.contains(error) => return Some(request),
+            Err(_) => self.close(index, request.session),
+        }
+        None
+    }
+
+    /// Accepts clients and answers requests until [`Self::request_stop`].
+    ///
+    /// Ends the program if the kernel fails, or if a command defers a request. A server with such
+    /// commands uses [`Self::wait_signaled`] and [`Self::process`].
+    #[doc(alias = "LoopProcess")]
+    pub fn run(&self) {
+        while let Some(signaled) = self.wait_signaled() {
+            if let Some(request) = expect_success(self.process(signaled)) {
+                drop(request);
+                abort_with(sf::REQUEST_DEFERRED_BY_USER);
+            }
+        }
+    }
+
+    /// Makes [`Self::wait_signaled`] return on every thread.
+    #[doc(alias = "RequestStopProcessing")]
+    pub fn request_stop(&self) {
+        self.wait_set.request_stop();
+    }
+
+    /// Takes back [`Self::request_stop`].
+    #[doc(alias = "ResumeProcessing")]
+    pub fn cancel_stop(&self) {
+        self.wait_set.cancel_stop();
+    }
+
+    fn accept(&self, port: usize) -> Result {
+        let index = self.reserve()?;
+        let result = self.wait_set.with_port(port, |port, acceptor| {
+            let object = match acceptor {
+                Acceptor::Object(object) => Ok(object.clone()),
+                &Acceptor::Factory(factory) => Err(factory),
+            };
+            accept_session(port).map(|session| (session, object))
+        });
+        let session = result.and_then(|(handle, object)| {
+            let object = object.or_else(|factory| factory())?;
+            Ok(ServerSession {
+                handle,
+                target: Target::Object(object),
+            })
+        });
+        match session {
+            Ok(session) => {
+                self.wait_set.wait_for_session(index, session);
+                Ok(())
+            }
+            Err(error) => {
+                self.wait_set.free(index);
+                Err(error)
+            }
+        }
+    }
+
+    /// Takes a place for a session, with an empty pointer buffer.
+    #[allow(unsafe_code)]
+    fn reserve(&self) -> Result<usize> {
+        let index = self
+            .wait_set
+            .reserve()
+            .ok_or(sf::hipc::OUT_OF_SESSION_MEMORY)?;
+        // An output buffer that a command does not fill must not show data of another client.
+        // SAFETY: The place belongs to this thread now, and with it the buffer.
+        unsafe { self.pointer_buffers[index].0.get().write_bytes(0, 1) };
+        Ok(index)
+    }
+
+    fn close(&self, index: usize, session: ServerSession) {
+        let ServerSession { handle, target } = session;
+        // Commands may still refer to the session until its object is gone.
+        self.release(target);
+        drop(handle);
+        self.wait_set.free(index);
+    }
+
+    fn release(&self, target: Target) {
+        match target {
+            Target::Object(object) => drop(object),
+            Target::Domain(domain) => self.release_domain(domain),
+        }
+    }
+
+    fn pointer_buffer(&self, index: usize) -> RawBuffer {
+        RawBuffer {
+            pointer: self.pointer_buffers[index].0.get().cast(),
+            size: POINTER_BUFFER,
+            is_mapped: false,
+            is_output: true,
+        }
+    }
+}
+
+impl<
+    const PORTS: usize,
+    const SESSIONS: usize,
+    const POINTER_BUFFER: usize,
+    const DOMAINS: usize,
+    const OBJECTS: usize,
+> Default for ServerManager<PORTS, SESSIONS, POINTER_BUFFER, DOMAINS, OBJECTS>
+{
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<
+    const PORTS: usize,
+    const SESSIONS: usize,
+    const POINTER_BUFFER: usize,
+    const DOMAINS: usize,
+    const OBJECTS: usize,
+> fmt::Debug for ServerManager<PORTS, SESSIONS, POINTER_BUFFER, DOMAINS, OBJECTS>
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ServerManager").finish_non_exhaustive()
+    }
+}
+
+impl<
+    const PORTS: usize,
+    const SESSIONS: usize,
+    const POINTER_BUFFER: usize,
+    const DOMAINS: usize,
+    const OBJECTS: usize,
+> Host for ServerManager<PORTS, SESSIONS, POINTER_BUFFER, DOMAINS, OBJECTS>
+{
+    fn open_session(&self, target: Target) -> Result<OwnedHandle> {
+        let index = match self.reserve() {
+            Ok(index) => index,
+            Err(error) => {
+                self.release(target);
+                return Err(error);
+            }
+        };
+        match create_session(false, 0) {
+            Ok((handle, client)) => {
+                let session = ServerSession { handle, target };
+                self.wait_set.wait_for_session(index, session);
+                Ok(client)
+            }
+            Err(error) => {
+                self.release(target);
+                self.wait_set.free(index);
+                Err(match error {
+                    svc::OUT_OF_RESOURCE => sf::hipc::OUT_OF_SESSIONS.into(),
+                    error => error,
+                })
+            }
+        }
+    }
+
+    fn domain_object(&self, domain: DomainId, id: u32) -> Option<AnyObject<Cmif>> {
+        self.domains.lock().get(domain, id)
+    }
+
+    fn create_domain(&self) -> Option<DomainId> {
+        self.domains.lock().create()
+    }
+
+    fn retain_domain(&self, domain: DomainId) {
+        self.domains.lock().retain(domain);
+    }
+
+    fn release_domain(&self, domain: DomainId) {
+        // Destructors run without the lock, because they can call this server.
+        let mut domains = self.domains.lock();
+        while let Some(object) = domains.release(domain) {
+            drop(domains);
+            drop(object);
+            domains = self.domains.lock();
+        }
+    }
+
+    fn insert_objects(
+        &self,
+        domain: DomainId,
+        objects: &mut [Option<AnyObject<Cmif>>],
+        ids: &mut [u32],
+    ) -> Result {
+        self.domains.lock().insert(domain, objects, ids)
+    }
+
+    fn remove_object(&self, domain: DomainId, id: u32) -> Option<AnyObject<Cmif>> {
+        self.domains.lock().remove(domain, id)
+    }
+}
+
+/// Runs the command of a request and replies. An error means that the session has to close.
+fn answer(
+    host: &dyn Host,
+    session: &mut ServerSession,
+    pointer_buffer: RawBuffer,
+    message: &SavedMessage,
+) -> Result {
+    let buffer = message.buffer();
+    let (is_control, has_context) = match buffer.header().tag() {
+        command_type::REQUEST => (false, false),
+        command_type::REQUEST_WITH_CONTEXT => (false, true),
+        command_type::CONTROL => (true, false),
+        command_type::CONTROL_WITH_CONTEXT => (true, true),
+        command_type::CLOSE => return Err(sf::hipc::SESSION_CLOSED),
+        _ => return Err(sf::hipc::UNKNOWN_COMMAND_TYPE),
+    };
+    let reception = Reception {
+        message: Message::parse(buffer)?,
+        pointer_buffer,
+    };
+
+    let context = match has_context {
+        true => reception.context(),
+        false => 0,
+    };
+    let thread = ams_os::thread::current();
+    let previous = thread.set_ipc_inline_context(context);
+    let result = Call::process(reception, host, &mut session.target, is_control);
+    thread.set_ipc_inline_context(previous);
+
+    let closing: Closing = result?;
+    let result = reply(session.handle.raw(), message);
+    drop(closing);
+    result
+}

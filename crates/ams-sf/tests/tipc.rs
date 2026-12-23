@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (c) Atmosphère-NX
+
+//! Requests to a server for TIPC.
+
+mod common;
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use ams_os::Mutex;
+use ams_os::thread::JoinHandle;
+use ams_results::{fs, svc, tipc};
+use ams_sf::*;
+use ams_svc_user::{connect_to_port, create_port, simulation};
+
+use common::{PROCESS_ID, shared, spawn};
+
+type Name = [u8; 8];
+
+tipc_interface! {
+    pub trait IDirectory => DirectoryClient {
+        [0] fn register(&self, client: ClientProcessId) -> Result;
+        /// Waits until the name is there.
+        [1] fn wait(&self, name: Name) -> Result<u32>;
+        [2] fn publish(&self, name: Name, value: u32, is_public: bool) -> Result<(bool, u32)>;
+        [3] fn copy(&self, value: u64, input: InBuffer<'_>, output: OutBuffer<'_>) -> Result<u64>;
+        [4] fn handles(&self, name: Name) -> Result<(OutMoveHandle, u32, OutMoveHandle)>;
+        [5] fn fail(&self) -> Result<u32>;
+        [6] fn nothing(&self);
+        [7, V12_0_0..] fn new(&self) -> Result;
+        [65000] fn far(&self) -> Result<OutCopyHandle>;
+    }
+}
+
+type Server = TipcServer<2, 4, 0x10>;
+
+#[derive(Default)]
+struct Directory {
+    entries: Mutex<Vec<(Name, u32)>>,
+    server: Option<&'static Server>,
+}
+
+impl IDirectory for Directory {
+    fn register(&self, client: ClientProcessId) -> Result {
+        assert_eq!(client.0, PROCESS_ID);
+        Ok(())
+    }
+
+    fn wait(&self, name: Name) -> Result<u32> {
+        let entries = self.entries.lock();
+        let entry = entries.iter().find(|entry| entry.0 == name);
+        entry.map(|entry| entry.1).ok_or(tipc::REQUEST_DEFERRED)
+    }
+
+    fn publish(&self, name: Name, value: u32, is_public: bool) -> Result<(bool, u32)> {
+        self.entries.lock().push((name, value));
+        if let Some(server) = self.server {
+            server.resume_deferred();
+        }
+        Ok((!is_public, value + 1))
+    }
+
+    fn copy(&self, value: u64, input: InBuffer<'_>, mut output: OutBuffer<'_>) -> Result<u64> {
+        let mut bytes = vec![0; input.len()];
+        input.copy_to(&mut bytes);
+        Ok(output.copy_from(&bytes) as u64 + value)
+    }
+
+    fn handles(&self, name: Name) -> Result<(OutMoveHandle, u32, OutMoveHandle)> {
+        let (writable, readable) = ams_svc_user::create_event()?;
+        Ok((writable.into(), name[0].into(), readable.into()))
+    }
+
+    fn fail(&self) -> Result<u32> {
+        Err(fs::SD_CARD_NOT_PRESENT)
+    }
+
+    fn nothing(&self) {}
+
+    fn new(&self) -> Result {
+        Ok(())
+    }
+
+    fn far(&self) -> Result<OutCopyHandle> {
+        Ok(ams_svc_user::create_event()?.1.into())
+    }
+}
+
+fn start() -> (&'static Server, Object<dyn IDirectory>, [JoinHandle; 2]) {
+    let server: &'static Server = shared(Server::new());
+    let directory = Object::<dyn IDirectory>::from_static(shared(Directory {
+        server: Some(server),
+        ..Directory::default()
+    }));
+    let threads = [0, 1].map(|worker| spawn("tipc", move || server.run(worker)));
+    (server, directory, threads)
+}
+
+fn stop(server: &Server, threads: [JoinHandle; 2]) {
+    server.request_stop();
+    threads.into_iter().for_each(JoinHandle::join);
+}
+
+fn client(session: ams_svc_user::OwnedHandle) -> DirectoryClient<TipcSession> {
+    TipcSession::new(session).into()
+}
+
+#[test]
+fn passes_every_kind_of_argument() {
+    simulation::run(|| {
+        let (server, directory, threads) = start();
+        let client = client(server.connect(directory).unwrap());
+        assert_eq!(client.register(SendProcessId), Ok(()));
+        assert_eq!(client.publish(*b"abcdefgh", 6, true), Ok((false, 7)));
+        assert_eq!(client.wait(*b"abcdefgh"), Ok(6));
+        let mut output = [0; 5];
+        assert_eq!(client.copy(1 << 40, b"hello", &mut output), Ok(1 << 40 | 5));
+        assert_eq!(&output, b"hello");
+        let handles = simulation::open_handles();
+        let (first, value, second) = client.handles([9; 8]).unwrap();
+        assert_eq!(value, 9);
+        assert!(first.is_some() && second.is_some());
+        assert!(client.far().unwrap().is_some());
+        drop((first, second));
+        assert_eq!(simulation::open_handles(), handles);
+        assert_eq!(client.fail(), Err(fs::SD_CARD_NOT_PRESENT));
+        assert_eq!(client.nothing(), Ok(()));
+        drop(client);
+        stop(server, threads);
+    });
+}
+
+#[test]
+fn defers_requests_until_they_can_go_on() {
+    for seed in 0..20 {
+        simulation::run_shuffled(seed, || {
+            let (server, directory, threads) = start();
+            let sum = Arc::new(AtomicU32::new(0));
+            let waiting = [1, 2, 3].map(|index: u8| {
+                let client = client(server.connect(directory.clone()).unwrap());
+                let sum = sum.clone();
+                spawn("client", move || {
+                    sum.fetch_add(client.wait([index; 8]).unwrap(), Ordering::Relaxed);
+                })
+            });
+            let client = client(server.connect(directory).unwrap());
+            for index in [3, 1, 2] {
+                client
+                    .publish([index; 8], 10_u32.pow(index.into()), false)
+                    .unwrap();
+            }
+            waiting.into_iter().for_each(JoinHandle::join);
+            assert_eq!(sum.load(Ordering::Relaxed), 1110);
+            drop(client);
+            stop(server, threads);
+        });
+    }
+}
+
+#[test]
+fn accepts_clients_on_the_least_busy_thread() {
+    simulation::run(|| {
+        let (server, directory, threads) = start();
+        let (port, client_port) = create_port(16, false, None).unwrap();
+        server.register_object(1, port, directory);
+        // Together the threads have eight places, although only one has the port.
+        let clients: Vec<_> = (0..8)
+            .map(|_| client(connect_to_port(client_port.raw()).unwrap()))
+            .collect();
+        for client in &clients {
+            assert_eq!(client.nothing(), Ok(()));
+        }
+        drop(clients);
+        assert_eq!(
+            client(connect_to_port(client_port.raw()).unwrap()).nothing(),
+            Ok(())
+        );
+        stop(server, threads);
+    });
+}
+
+/// There is no reply to a request without the right form, so the session closes.
+#[test]
+fn closes_sessions_after_wrong_requests() {
+    tipc_interface! {
+        trait IOther => OtherClient {
+            [2] fn publish(&self, name: Name) -> Result;
+            [3] fn copy(&self, value: u64, first: InBuffer<'_>, second: InBuffer<'_>) -> Result<u64>;
+            [99] fn unknown(&self) -> Result;
+        }
+    }
+
+    simulation::run(|| {
+        let (server, directory, threads) = start();
+        let connect = || -> OtherClient<_> {
+            TipcSession::new(server.connect(directory.clone()).unwrap()).into()
+        };
+        assert_eq!(connect().publish([0; 8]), Err(svc::SESSION_CLOSED));
+        assert_eq!(connect().copy(0, b"a", b"b"), Err(svc::SESSION_CLOSED));
+        assert_eq!(connect().unknown(), Err(svc::SESSION_CLOSED));
+        stop(server, threads);
+    });
+}
