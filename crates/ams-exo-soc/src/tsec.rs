@@ -227,6 +227,7 @@ fn wait_until(timer: &impl Timer, timeout_us: u32, condition: impl Fn() -> bool)
 
 #[cfg(test)]
 mod tests {
+    use ams_dd::DataCache;
     use ams_exo_mock::{Block, Bus};
 
     use super::*;
@@ -262,6 +263,14 @@ mod tests {
         fn address(&self, _: *const u8) -> u64 {
             0x4001_2300
         }
+
+        fn synchronize(&self) {}
+    }
+
+    impl DataCache for FakeMemory {
+        fn store(&self, _: &[u8]) {}
+        fn flush(&self, _: &[u8]) {}
+        fn invalidate(&self, _: &mut [u8]) {}
     }
 
     #[test]
@@ -309,7 +318,7 @@ mod tests {
     fn identity_memory_keeps_addresses() {
         #[allow(unsafe_code)]
         // SAFETY: No device ever sees an address from here.
-        let memory = unsafe { IdentityMemory::new() };
+        let memory = unsafe { IdentityMemory::new(FakeMemory) };
         let address = FIRMWARE.0.as_ptr().addr() as u64;
         assert_eq!(memory.address(FIRMWARE.0.as_ptr().cast()), address);
     }

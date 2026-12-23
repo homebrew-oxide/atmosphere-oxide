@@ -40,6 +40,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-exo-se"
+version = "0.1.0"
+dependencies = [
+ "ams-crypto",
+ "ams-dd",
+ "ams-exo-mock",
+ "ams-exo-se-model",
+ "ams-exo-soc",
+ "ams-reg",
+ "ams-tegra",
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
+name = "ams-exo-se-model"
+version = "0.1.0"
+dependencies = [
+ "ams-crypto",
+ "ams-dd",
+ "ams-exo-mock",
+ "ams-exo-se",
+ "ams-exo-soc",
+ "ams-reg",
+]
+
+[[package]]
 name = "ams-exo-soc"
 version = "0.1.0"
 dependencies = [
