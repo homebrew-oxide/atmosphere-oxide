@@ -37,6 +37,7 @@ publish = false
 
 [workspace.dependencies]
 ams-common = { path = "crates/ams-common" }
+ams-compression = { path = "crates/ams-compression" }
 ams-crypto = { path = "crates/ams-crypto" }
 ams-crypto-arm64 = { path = "crates/ams-crypto-arm64" }
 ams-dd = { path = "crates/ams-dd" }
