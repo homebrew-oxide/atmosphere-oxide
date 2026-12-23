@@ -371,6 +371,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-osdbg"
+version = "0.1.0"
+dependencies = [
+ "ams-os",
+ "ams-results",
+ "ams-svc",
+ "ams-svc-user",
+ "ams-util",
+]
+
+[[package]]
 name = "ams-pack"
 version = "0.1.0"
 dependencies = [
