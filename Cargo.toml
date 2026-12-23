@@ -57,6 +57,7 @@ ams-fssrv-sf = { path = "crates/ams-fssrv-sf" }
 ams-fusee-mtc = { path = "fusee/mtc" }
 ams-fusee-sdram = { path = "fusee/sdram" }
 ams-gpio = { path = "crates/ams-gpio" }
+ams-i2c = { path = "crates/ams-i2c" }
 ams-ini = { path = "crates/ams-ini" }
 ams-kern = { path = "crates/ams-kern" }
 ams-kern-arch = { path = "crates/ams-kern-arch" }
@@ -69,6 +70,7 @@ ams-mem = { path = "crates/ams-mem" }
 ams-ncm-types = { path = "crates/ams-ncm-types" }
 ams-os = { path = "crates/ams-os" }
 ams-osdbg = { path = "crates/ams-osdbg" }
+ams-pcv = { path = "crates/ams-pcv" }
 ams-pgl = { path = "crates/ams-pgl" }
 ams-pinmux = { path = "crates/ams-pinmux" }
 ams-pm = { path = "crates/ams-pm" }
