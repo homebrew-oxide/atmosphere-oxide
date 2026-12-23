@@ -8,8 +8,8 @@ use core::sync::atomic::{AtomicI64, Ordering};
 use ams_results::{Result, fs};
 
 use crate::{
-    File, FileSystem, OpenMode, OperationId, Path, QueryRangeInfo, ReadOption, Storage,
-    WriteOption, check_access_range, check_offset_and_size,
+    File, FileSystem, OpenMode, OperationId, Path, QueryRangeInfo, Storage, WriteOption,
+    check_access_range, check_offset_and_size,
 };
 
 /// The size of the file is not known yet.
@@ -64,12 +64,8 @@ impl<F: File> Storage for FileStorage<F> {
             return Ok(());
         }
         check_access_range(offset, buffer.len() as i64, self.known_size()?)?;
-        let count = self.file.read(offset, buffer, ReadOption::empty())?;
-        if count < buffer.len() {
-            // Someone made the file shorter.
-            return Err(fs::OUT_OF_RANGE);
-        }
-        Ok(())
+        // Someone could have made the file shorter.
+        self.file.read_exact(offset, buffer)
     }
 
     fn write(&self, offset: i64, buffer: &[u8]) -> Result {

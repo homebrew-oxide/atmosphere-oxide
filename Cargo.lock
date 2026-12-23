@@ -461,6 +461,16 @@ name = "ams-key-input"
 version = "0.1.0"
 
 [[package]]
+name = "ams-kvdb"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-os",
+ "ams-results",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-ldr"
 version = "0.1.0"
 dependencies = [

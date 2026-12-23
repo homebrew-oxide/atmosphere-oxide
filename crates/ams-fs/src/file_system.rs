@@ -38,6 +38,16 @@ pub trait File: Send + Sync {
         self.do_read(offset, buffer, option)
     }
 
+    /// Fills the whole buffer. Fails if the file ends before.
+    #[doc(alias = "ReadFile")]
+    fn read_exact(&self, offset: i64, buffer: &mut [u8]) -> Result {
+        let count = self.read(offset, buffer, ReadOption::empty())?;
+        if count < buffer.len() {
+            return Err(fs::OUT_OF_RANGE);
+        }
+        Ok(())
+    }
+
     fn write(&self, offset: i64, buffer: &[u8], option: WriteOption) -> Result {
         if buffer.is_empty() {
             if option.contains(WriteOption::FLUSH) {
