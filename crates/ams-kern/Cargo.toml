@@ -1,0 +1,20 @@
+[package]
+name = "ams-kern"
+description = "Threads, processes and the other objects of the kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-kern-arch.workspace = true
+ams-kern-base.workspace = true
+ams-kern-core.workspace = true
+ams-kern-memory.workspace = true
+ams-results.workspace = true
+ams-svc.workspace = true
+bitflags.workspace = true
+bytemuck.workspace = true
+
+[lints]
+workspace = true

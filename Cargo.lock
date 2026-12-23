@@ -172,6 +172,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-kern"
+version = "0.1.0"
+dependencies = [
+ "ams-kern-arch",
+ "ams-kern-base",
+ "ams-kern-core",
+ "ams-kern-memory",
+ "ams-results",
+ "ams-svc",
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-kern-arch"
 version = "0.1.0"
 dependencies = [

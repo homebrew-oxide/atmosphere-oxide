@@ -1,0 +1,550 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (c) Atmosphère-NX
+
+use std::string::String;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{Arc, Mutex};
+use std::vec::Vec;
+use std::{format, vec};
+
+use ams_kern_arch::exception::ExceptionRegisters;
+use ams_kern_arch::gic::InterruptId;
+use ams_kern_arch::{cpu, timer};
+use ams_kern_base::resource_limit::ResourceLimit;
+use ams_kern_base::simulation::set_pending_interrupt;
+use ams_kern_base::slab::{self, KRef, Object};
+use ams_kern_base::{sched, thread as control};
+use ams_kern_core::address::ProcessAddress;
+use ams_kern_core::cpu::Priority;
+use ams_kern_core::resource::Resource;
+use ams_kern_core::scheduler::Timeout;
+use ams_results::{Result, svc};
+use ams_svc::abi::Registers;
+use ams_svc::{
+    CreateProcessParameterFlag, ExceptionType, Handle, ProcessActivity, ProcessState, SvcId,
+    ThreadActivity,
+};
+
+use crate::event::Event;
+use crate::exception::{self, CallTable, Cause};
+use crate::kernel::{self, Settings};
+use crate::object::{KernelObject, ReadableEvent, Waitable, WritableEvent};
+use crate::process::Process;
+use crate::simulation::{
+    Simulation, add_function, new_process, raise, run_process, supervisor_call,
+};
+use crate::thread::{self, Thread, UserStart};
+use crate::{current, sync};
+
+const BITS_64: CreateProcessParameterFlag = CreateProcessParameterFlag::IS_64_BIT;
+const BITS_32: CreateProcessParameterFlag = CreateProcessParameterFlag::empty();
+const CALLS: [SvcId; 5] = [
+    SvcId::ExitProcess,
+    SvcId::SleepThread,
+    SvcId::ReturnFromException,
+    SvcId::GetInfo,
+    SvcId::SynchronizePreemptionState,
+];
+const BRK_INSTRUCTION: u64 = 0x3C << 26;
+
+/// What the threads of a test did, in order.
+#[derive(Clone, Debug, Default)]
+struct Log(Arc<Mutex<Vec<String>>>);
+
+impl Log {
+    fn add(&self, entry: impl Into<String>) {
+        self.0.lock().unwrap().push(entry.into());
+    }
+
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut self.0.lock().unwrap())
+    }
+}
+
+static TABLE: CallTable = {
+    let mut calls: [Option<fn(&mut Registers)>; 0xC0] = [None; 0xC0];
+    calls[SvcId::ExitProcess as usize] =
+        Some(|registers| Process::exit_current(registers[0] as i64));
+    calls[SvcId::SleepThread as usize] = Some(|registers| {
+        thread::sleep(Timeout::At(timer::tick() + registers[0] as i64));
+    });
+    calls[SvcId::ReturnFromException as usize] = Some(|registers| {
+        exception::return_from_exception(match registers[0] {
+            0 => Ok(()),
+            _ => Err(svc::NOT_HANDLED),
+        });
+    });
+    calls[SvcId::GetInfo as usize] =
+        Some(|registers| *registers = registers.map(|value| value + 1));
+    calls[SvcId::SynchronizePreemptionState as usize] = Some(|_| {
+        let process = current::process();
+        let mut scheduler = sched::lock();
+        let current = control::current();
+        if scheduler.pinned_thread(process.key(), cpu::current_core()) == Some(current.key()) {
+            process.unpin_current_thread(&mut scheduler);
+        }
+    });
+    CallTable {
+        calls_64: calls,
+        calls_32: calls,
+    }
+};
+
+fn free_objects() -> [usize; 4] {
+    [
+        Thread::slab().free(),
+        Process::slab().free(),
+        Event::slab().free(),
+        ResourceLimit::slab().free(),
+    ]
+}
+
+/// The simulation for one test, which has to leave no object behind.
+struct Kernel {
+    simulation: Simulation,
+    free: [usize; 4],
+}
+
+impl Kernel {
+    fn new() -> Self {
+        let simulation = Simulation::new(&TABLE);
+        kernel::set_settings(Settings::USER_EXCEPTION_HANDLERS);
+        let free = free_objects();
+        Self { simulation, free }
+    }
+
+    fn run<R: Send + 'static>(&self, run: impl FnOnce() -> R + Send + 'static) -> R {
+        self.simulation.test(run)
+    }
+}
+
+impl Drop for Kernel {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            assert_eq!(free_objects(), self.free, "an object is left");
+        }
+    }
+}
+
+fn wait_for_state(process: &Process, state: ProcessState) {
+    while process.state() != state {
+        let _ = process.reset();
+        sync::wait(&[process.object()], Timeout::Forever).unwrap();
+    }
+}
+
+/// Runs a process until its end, and returns its exit tag.
+fn run_to_end(process: &KRef<Process>) -> i64 {
+    run_process(process);
+    wait_for_state(process, ProcessState::TERMINATED);
+    process.exit_tag()
+}
+
+/// Creates a thread of the current process.
+fn new_thread(priority: i32, entry: ProcessAddress, argument: u64) -> Result<KRef<Thread>> {
+    let start = UserStart {
+        entry,
+        arguments: [argument, 0],
+        stack: ProcessAddress::new(0x3000_0000),
+        priority: Priority::new(priority).unwrap(),
+        virtual_core: 0,
+    };
+    Thread::new_user(&current::process(), &start)
+}
+
+fn wait_forever(_: Registers) {
+    let process = current::process();
+    let event = Event::new(&process).unwrap();
+    let result = sync::wait(&[event.key()], Timeout::Forever);
+    assert_eq!(result, Err(svc::TERMINATION_REQUESTED));
+}
+
+#[test]
+fn a_process_lives_as_long_as_its_threads() {
+    let kernel = Kernel::new();
+    let limit = kernel.run(|| {
+        let log = Log::default();
+        let second = add_function({
+            let log = log.clone();
+            move |arguments| {
+                thread::sleep(Timeout::Poll);
+                log.add(format!("second {:#x}", arguments[0]));
+            }
+        });
+        let process = new_process(BITS_64, &CALLS, {
+            let log = log.clone();
+            move |arguments| {
+                let process = current::process();
+                assert_eq!(process.state(), ProcessState::RUNNING);
+                let handle = Handle(arguments[1] as u32);
+                let thread: KRef<Thread> = process.get(handle).unwrap();
+                assert_eq!(thread.id(), current::thread().id());
+                let region = thread.control().user_region().unwrap();
+                assert_eq!(region.thread_handle.load(Relaxed), handle.0);
+                Thread::run(&new_thread(50, second, 0xABC).unwrap()).unwrap();
+                log.add(format!("main {}", arguments[0]));
+            }
+        });
+        assert_eq!(process.state(), ProcessState::CREATED);
+        assert_eq!(process.terminate(0), Err(svc::INVALID_STATE));
+        assert_eq!(run_to_end(&process), -1);
+        assert_eq!(log.take(), ["main 0", "second 0xabc"]);
+        assert_eq!(process.reset(), Err(svc::INVALID_STATE));
+        process.resource_limit().clone()
+    });
+    // The last thread has ended the process before itself.
+    kernel.run(move || {
+        for which in [Resource::Threads, Resource::PhysicalMemory] {
+            assert_eq!(limit.accounts().current(which), 0, "{which:?}");
+        }
+    });
+}
+
+#[test]
+fn a_process_ends_all_its_threads() {
+    let kernel = Kernel::new();
+    kernel.run(|| {
+        let waiter = add_function(wait_forever);
+        let main = move |_| {
+            for priority in [40, 41, 50] {
+                Thread::run(&new_thread(priority, waiter, 0).unwrap()).unwrap();
+            }
+            // This one never runs.
+            let unused = new_thread(40, waiter, 0).unwrap();
+            let process = current::process();
+            let object = KernelObject::Thread(unused);
+            process.add_handle(object).unwrap();
+            drop(process);
+            Process::exit_current(7);
+        };
+        let process = new_process(BITS_64, &CALLS, main);
+        assert_eq!(run_to_end(&process), 7);
+        assert_eq!(process.handle_counts().0, 0);
+        assert_eq!(process.terminate(8), Ok(()));
+        assert_eq!(process.exit_tag(), 7);
+    });
+}
+
+#[test]
+fn a_process_can_be_ended_from_outside() {
+    let kernel = Kernel::new();
+    let process = kernel.run(|| {
+        let waiter = add_function(wait_forever);
+        let process = new_process(BITS_32, &CALLS, move |arguments| {
+            for _ in 0..3 {
+                Thread::run(&new_thread(45, waiter, 0).unwrap()).unwrap();
+            }
+            wait_forever(arguments);
+        });
+        run_process(&process);
+        process
+    });
+    kernel.run(move || {
+        let limit = process.resource_limit().clone();
+        assert_eq!(limit.accounts().current(Resource::Threads), 4);
+        assert_eq!(limit.accounts().current(Resource::Events), 4);
+        assert_eq!(process.terminate(3), Ok(()));
+        assert_eq!(process.state(), ProcessState::TERMINATED);
+        assert_eq!(process.exit_tag(), 3);
+        drop(process);
+        slab::destroy_closed();
+        for which in [
+            Resource::Threads,
+            Resource::Events,
+            Resource::PhysicalMemory,
+        ] {
+            assert_eq!(limit.accounts().current(which), 0, "{which:?}");
+        }
+    });
+}
+
+#[test]
+fn a_failed_thread_leaves_nothing_behind() {
+    let kernel = Kernel::new();
+    kernel.run(|| {
+        let process = new_process(BITS_64, &CALLS, |_| {
+            let entry = ProcessAddress::new(0);
+            let limit = current::process().resource_limit().clone();
+            limit.set_limit(Resource::Threads, 12).unwrap();
+            // More than one page of thread local regions.
+            let threads: Vec<_> = (1..12).map(|_| new_thread(44, entry, 0).unwrap()).collect();
+            assert_eq!(new_thread(44, entry, 0).err(), Some(svc::LIMIT_REACHED));
+            let mut ids = vec![];
+            let add = |id| {
+                ids.push(id);
+                Ok(())
+            };
+            current::process().for_each_thread_id(add).unwrap();
+            assert_eq!(ids[0], current::thread().id());
+            assert_eq!(
+                ids[1..],
+                threads.iter().map(|thread| thread.id()).collect::<Vec<_>>()
+            );
+            drop(threads);
+            slab::destroy_closed();
+            assert_eq!(limit.accounts().current(Resource::Threads), 1);
+        });
+        assert_eq!(run_to_end(&process), -1);
+    });
+}
+
+#[test]
+fn handles_name_objects_by_type() {
+    let kernel = Kernel::new();
+    kernel.run(|| {
+        let process = new_process(BITS_64, &CALLS, |_| {
+            let process = current::process();
+            let event = Event::new(&process).unwrap();
+            let writable = process
+                .add_handle(KernelObject::WritableEvent(event.clone()))
+                .unwrap();
+            let readable = process
+                .add_handle(KernelObject::ReadableEvent(event))
+                .unwrap();
+            let none = |result: Result<()>| assert_eq!(result, Err(svc::INVALID_HANDLE));
+            none(process.get::<ReadableEvent>(writable).map(drop));
+            none(process.get::<Waitable>(writable).map(drop));
+            none(process.get::<WritableEvent>(readable).map(drop));
+            none(process.get::<KRef<Thread>>(readable).map(drop));
+
+            let waitable: Waitable = process.get(readable).unwrap();
+            let wait = |timeout| sync::wait(&[process.object(), waitable.key()], timeout);
+            let _ = process.reset();
+            assert_eq!(wait(Timeout::Poll), Err(svc::TIMED_OUT));
+            process.get::<WritableEvent>(writable).unwrap().0.signal();
+            assert_eq!(wait(Timeout::Poll), Ok(1));
+            let event = process.get::<ReadableEvent>(readable).unwrap().0;
+            assert_eq!(event.reset(), Ok(()));
+            assert_eq!(event.reset(), Err(svc::INVALID_STATE));
+
+            // The wait keeps the object after the last handle.
+            process.remove_handle(writable).unwrap();
+            process.remove_handle(readable).unwrap();
+            none(process.remove_handle(readable));
+            assert_eq!(wait(Timeout::Poll), Err(svc::TIMED_OUT));
+
+            let thread: KRef<Thread> = process.get(Handle::CURRENT_THREAD).unwrap();
+            assert!(thread.is(&current::thread()));
+            none(
+                process
+                    .get::<KRef<Process>>(Handle::CURRENT_THREAD)
+                    .map(drop),
+            );
+            let without = process.get_without_pseudo_handle::<KRef<Thread>>(Handle::CURRENT_THREAD);
+            none(without.map(drop));
+        });
+        assert_eq!(run_to_end(&process), -1);
+    });
+}
+
+#[test]
+fn threads_can_be_paused() {
+    let kernel = Kernel::new();
+    let log = Log::default();
+    let process = kernel.run({
+        let log = log.clone();
+        move || {
+            let process = new_process(BITS_64, &CALLS, move |_| {
+                for count in 0..3 {
+                    supervisor_call(SvcId::SleepThread as u8, [100, count, 0, 0, 0, 0, 0, 0]);
+                    log.add(format!("woke up {count}"));
+                }
+            });
+            run_process(&process);
+            process
+        }
+    });
+    let process = kernel.run(move || {
+        let mut id = 0;
+        process
+            .for_each_thread_id(|next| {
+                id = next;
+                Ok(())
+            })
+            .unwrap();
+        let thread = Thread::from_id(id).unwrap();
+        assert_eq!(thread.paused_context(), Err(svc::INVALID_STATE));
+        thread.set_activity(ThreadActivity::PAUSED).unwrap();
+        let paused = thread.set_activity(ThreadActivity::PAUSED);
+        assert_eq!(paused, Err(svc::INVALID_STATE));
+        assert_eq!(
+            thread.paused_context().unwrap().pc,
+            process.program().code_address.get()
+        );
+        process
+    });
+    kernel.simulation.base.advance(1000);
+    assert!(log.take().is_empty());
+    let process = kernel.run(move || {
+        let thread = Thread::slab()
+            .iter()
+            .find(|thread| thread.process().is_some());
+        let thread = thread.unwrap();
+        process.set_activity(ProcessActivity::PAUSED).unwrap();
+        thread.set_activity(ThreadActivity::RUNNABLE).unwrap();
+        process
+    });
+    assert!(log.take().is_empty());
+    kernel.run(move || {
+        let is_running = process.set_activity(ProcessActivity::RUNNABLE);
+        assert_eq!(is_running, Ok(()));
+        let twice = process.set_activity(ProcessActivity::RUNNABLE);
+        assert_eq!(twice, Err(svc::INVALID_STATE));
+    });
+    assert_eq!(log.take(), ["woke up 0"]);
+    kernel.simulation.base.advance(1000);
+    assert_eq!(log.take(), ["woke up 1", "woke up 2"]);
+}
+
+#[test]
+fn calls_get_registers_and_change_them() {
+    let kernel = Kernel::new();
+    kernel.run(|| {
+        const ALL: u64 = u64::MAX;
+        let arguments = [ALL, 1, 2, 3, 4, 5, 6, 1 << 32];
+        let process = new_process(BITS_64, &CALLS, move |_| {
+            let results = supervisor_call(SvcId::GetInfo as u8, arguments.map(|value| value >> 1));
+            assert_eq!(results, [ALL / 2 + 1, 1, 2, 2, 3, 3, 4, (1 << 31) + 1]);
+        });
+        assert_eq!(run_to_end(&process), -1);
+        let process = new_process(BITS_32, &CALLS, move |_| {
+            let results = supervisor_call(SvcId::GetInfo as u8, arguments);
+            assert_eq!(results, [1 << 32, 2, 3, 4, 5, 6, 7, 1]);
+        });
+        assert_eq!(run_to_end(&process), -1);
+    });
+}
+
+#[test]
+fn a_call_without_permission_ends_the_process() {
+    let kernel = Kernel::new();
+    kernel.run(|| {
+        kernel::set_settings(Settings::empty());
+        let is_allowed = |id: SvcId, calls: &[SvcId]| {
+            let process = new_process(BITS_64, calls, move |_| {
+                supervisor_call(id as u8, [0; 8]);
+                Process::exit_current(1);
+            });
+            run_to_end(&process) == 1
+        };
+        assert!(is_allowed(SvcId::GetInfo, &CALLS));
+        assert!(!is_allowed(SvcId::GetInfo, &[SvcId::SleepThread]));
+        // It would be allowed, but does not exist.
+        assert!(!is_allowed(SvcId::SetHeapSize, &[SvcId::SetHeapSize]));
+        // This one is only allowed while there is an exception.
+        assert!(!is_allowed(SvcId::ReturnFromException, &CALLS));
+        assert!(!is_allowed(SvcId::SynchronizePreemptionState, &CALLS));
+    });
+}
+
+fn undefined_instruction() -> Cause {
+    Cause::Synchronous(ExceptionRegisters {
+        esr: BRK_INSTRUCTION,
+        ..Default::default()
+    })
+}
+
+#[test]
+fn a_process_handles_its_exceptions() {
+    let kernel = Kernel::new();
+    kernel.run(|| {
+        let process = new_process(BITS_64, &CALLS, |_| {
+            let ((address, region), entry) = {
+                let process = current::process();
+                (process.local_region(), process.program().code_address.get())
+            };
+            let next = raise(undefined_instruction(), |registers| {
+                registers.pc = 0x1234_5678;
+                registers.sp = 0x7000;
+                registers.x[2] = 22;
+                registers.x[20] = 2020;
+            });
+            assert_eq!(next.pc, entry);
+            assert_eq!(next.x[0], u64::from(ExceptionType::INSTRUCTION_ABORT.0));
+            assert_eq!(next.sp >> 9, address.get() >> 9);
+            // The handler skips the instruction.
+            let info = ((next.x[1] - address.get()) / 4) as usize;
+            let user = std::mem::offset_of!(ams_svc::ThreadLocalRegion, user) / 4;
+            let words = &region.user[info - user..];
+            assert_eq!(words[4].load(Relaxed), 22);
+            assert_eq!(words[22].load(Relaxed), 0x1234_5678);
+            words[22].fetch_add(4, Relaxed);
+
+            supervisor_call(SvcId::ReturnFromException as u8, [0; 8]);
+            let frame = control::UserFrame::current().unwrap().read();
+            assert_eq!((frame.pc, frame.sp), (0x1234_567C, 0x7000));
+            assert_eq!((frame.x[2], frame.x[20]), (22, 2020));
+            assert!(!control::current().is_call_allowed(SvcId::ReturnFromException as u32));
+
+            // The second exception inside of a handler is the end.
+            raise(undefined_instruction(), |_| {});
+            raise(undefined_instruction(), |_| {});
+            unreachable!();
+        });
+        assert_eq!(run_to_end(&process), -1);
+        let process = new_process(BITS_64, &CALLS, |_| {
+            raise(undefined_instruction(), |_| {});
+            supervisor_call(SvcId::ReturnFromException as u8, [1; 8]);
+            unreachable!();
+        });
+        assert_eq!(run_to_end(&process), -1);
+    });
+}
+
+#[test]
+fn an_interrupted_thread_can_keep_its_core() {
+    let kernel = Kernel::new();
+    kernel.run(|| {
+        let process = new_process(BITS_64, &CALLS, |_| {
+            let current = control::current();
+            let region = current.user_region().unwrap();
+            let interrupt = || {
+                set_pending_interrupt(InterruptId::PHYSICAL_TIMER);
+                raise(Cause::Interrupt, |_| {});
+            };
+            interrupt();
+            assert!(!current.status().is_pinned());
+
+            region.disable_count.store(1, Relaxed);
+            interrupt();
+            assert!(current.status().is_pinned());
+            assert_eq!(region.interrupt_flag.load(Relaxed), 1);
+            let is_allowed = |id| current.is_call_allowed(id as u32);
+            assert!(!is_allowed(SvcId::SleepThread));
+            interrupt();
+
+            region.disable_count.store(0, Relaxed);
+            supervisor_call(SvcId::SynchronizePreemptionState as u8, [0; 8]);
+            assert!(!current.status().is_pinned());
+            assert!(is_allowed(SvcId::SleepThread));
+            assert!(!is_allowed(SvcId::SynchronizePreemptionState));
+
+            // A pinned thread that does anything else ends the process, first with
+            // its handler.
+            region.disable_count.store(1, Relaxed);
+            interrupt();
+            supervisor_call(SvcId::SleepThread as u8, [0; 8]);
+            assert!(is_allowed(SvcId::ReturnFromException));
+            supervisor_call(SvcId::SleepThread as u8, [0; 8]);
+            unreachable!();
+        });
+        assert_eq!(run_to_end(&process), -1);
+    });
+}
+
+#[test]
+fn a_crashed_process_waits_for_a_debugger() {
+    let kernel = Kernel::new();
+    kernel.run(|| {
+        kernel::set_settings(Settings::empty());
+        let flags = BITS_64 | CreateProcessParameterFlag::ENABLE_JIT_DEBUG;
+        let process = new_process(flags, &CALLS, |_| {
+            raise(undefined_instruction(), |_| {});
+            unreachable!();
+        });
+        run_process(&process);
+        wait_for_state(&process, ProcessState::CRASHED);
+        assert_eq!(process.terminate(5), Ok(()));
+        assert_eq!(process.exit_tag(), 5);
+    });
+}
