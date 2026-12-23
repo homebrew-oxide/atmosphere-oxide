@@ -11,7 +11,9 @@ pub struct BoardPowerControl(Service<Horizon>);
 impl BoardPowerControl {
     pub fn open() -> Result<Self> {
         let session = OwnedHandle::connect(Horizon, "bpc:ams")?;
-        Ok(Self(Service::new(session)))
+        // SAFETY: the only request has no address in its data, and nothing hands out the session.
+        #[allow(unsafe_code)]
+        Ok(Self(unsafe { Service::new(session) }))
     }
 
     pub fn set_reboot_payload(&self, payload: &[u8]) -> Result<()> {

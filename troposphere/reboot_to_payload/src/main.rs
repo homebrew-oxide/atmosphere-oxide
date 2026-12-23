@@ -4,7 +4,7 @@
 //! Reboots into the payload at `atmosphere/reboot_payload.bin`. Only Erista consoles can do
 //! that, so on Mariko the program only says so.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![cfg_attr(target_os = "horizon", no_std, no_main)]
 
 #[cfg(target_os = "horizon")]
@@ -35,7 +35,7 @@ mod horizon {
 
     const IRAM_PAYLOAD_MAX_SIZE: usize = 0x24000;
 
-    // `forbid(unsafe_code)` does not reach the symbols that this macro exports.
+    // `deny(unsafe_code)` does not reach the symbols that this macro exports.
     nx::entry!(main);
 
     struct Reboot {
