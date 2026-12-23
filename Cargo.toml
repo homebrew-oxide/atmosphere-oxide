@@ -115,6 +115,7 @@ ams-svc-user = { path = "crates/ams-svc-user" }
 ams-tegra = { path = "crates/ams-tegra" }
 ams-time = { path = "crates/ams-time" }
 ams-truetype = { path = "crates/ams-truetype" }
+ams-updater = { path = "crates/ams-updater" }
 ams-usb = { path = "crates/ams-usb" }
 ams-util = { path = "crates/ams-util" }
 ams-wec = { path = "crates/ams-wec" }

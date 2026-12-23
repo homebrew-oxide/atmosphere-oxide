@@ -1025,6 +1025,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-updater"
+version = "0.1.0"
+dependencies = [
+ "ams-crypto",
+ "ams-crypto-arm64",
+ "ams-fs",
+ "ams-fs-mock",
+ "ams-ncm-types",
+ "ams-results",
+ "ams-smc",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-usb"
 version = "0.1.0"
 dependencies = [
