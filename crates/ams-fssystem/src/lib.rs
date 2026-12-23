@@ -13,7 +13,13 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+mod add_counter;
 pub mod buffers;
 mod pooled_buffer;
+mod speed_emulation;
+mod thread_priority;
 
+pub use add_counter::add_counter;
 pub use pooled_buffer::*;
+pub use speed_emulation::{set_speed_emulation_mode, speed_emulation_mode};
+pub use thread_priority::{AccessMode, ScopedThreadPriorityChanger};
