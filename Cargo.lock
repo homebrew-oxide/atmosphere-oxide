@@ -375,6 +375,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-htclow"
+version = "0.1.0"
+dependencies = [
+ "ams-os",
+ "ams-results",
+ "ams-svc-user",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-i2c"
 version = "0.1.0"
 dependencies = [

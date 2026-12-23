@@ -66,6 +66,7 @@ ams-fssystem = { path = "crates/ams-fssystem" }
 ams-fusee-mtc = { path = "fusee/mtc" }
 ams-fusee-sdram = { path = "fusee/sdram" }
 ams-gpio = { path = "crates/ams-gpio" }
+ams-htclow = { path = "crates/ams-htclow" }
 ams-i2c = { path = "crates/ams-i2c" }
 ams-ini = { path = "crates/ams-ini" }
 ams-kern = { path = "crates/ams-kern" }
