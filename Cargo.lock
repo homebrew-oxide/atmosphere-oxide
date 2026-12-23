@@ -533,6 +533,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-kern-svc"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-kern",
+ "ams-kern-arch",
+ "ams-kern-base",
+ "ams-kern-core",
+ "ams-kern-memory",
+ "ams-results",
+ "ams-svc",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-key-input"
 version = "0.1.0"
 

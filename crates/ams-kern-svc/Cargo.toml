@@ -1,0 +1,22 @@
+[package]
+name = "ams-kern-svc"
+description = "The supervisor calls of the kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-common.workspace = true
+ams-kern.workspace = true
+ams-kern-arch.workspace = true
+ams-kern-base.workspace = true
+ams-kern-core.workspace = true
+ams-kern-memory.workspace = true
+ams-results.workspace = true
+ams-svc.workspace = true
+ams-util.workspace = true
+bytemuck.workspace = true
+
+[lints]
+workspace = true
