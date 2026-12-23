@@ -1,0 +1,16 @@
+[package]
+name = "ams-kern-core"
+description = "Decisions of the kernel without hardware: scheduling, waiting, memory bookkeeping and policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-results.workspace = true
+ams-svc.workspace = true
+ams-util.workspace = true
+bitflags.workspace = true
+
+[lints]
+workspace = true

@@ -53,6 +53,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-kern-core"
+version = "0.1.0"
+dependencies = [
+ "ams-results",
+ "ams-svc",
+ "ams-util",
+ "bitflags",
+]
+
+[[package]]
 name = "ams-reg"
 version = "0.1.0"
 
