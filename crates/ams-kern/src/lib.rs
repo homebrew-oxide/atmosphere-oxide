@@ -19,6 +19,7 @@
 #![cfg_attr(any(target_os = "none", target_os = "horizon"), no_std)]
 #![deny(unsafe_code)]
 
+pub mod address;
 pub mod current;
 pub mod debug;
 pub mod event;

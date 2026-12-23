@@ -14,8 +14,8 @@ use crate::arena::Index;
 /// Access to the current process for operations that must be atomic with waiting.
 ///
 /// The accesses return `None` if the process cannot access the address itself.
-/// They must not block. The atomic ones also need cacheable memory. A write
-/// must be visible to other cores before the writes that follow it.
+/// They must not block. The atomic ones also need cacheable memory. Other cores
+/// must see a write after everything before it, and before everything after it.
 pub trait UserMemory {
     fn read_u32(&mut self, address: u64) -> Option<u32>;
 

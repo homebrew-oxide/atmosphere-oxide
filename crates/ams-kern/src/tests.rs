@@ -9,7 +9,7 @@ use std::{format, vec};
 
 use ams_kern_arch::exception::ExceptionRegisters;
 use ams_kern_arch::gic::InterruptId;
-use ams_kern_arch::{cpu, timer};
+use ams_kern_arch::{cpu, timer, user};
 use ams_kern_base::resource_limit::ResourceLimit;
 use ams_kern_base::simulation::set_pending_interrupt;
 use ams_kern_base::slab::{self, KRef, Object};
@@ -17,12 +17,12 @@ use ams_kern_base::{sched, thread as control};
 use ams_kern_core::address::ProcessAddress;
 use ams_kern_core::cpu::Priority;
 use ams_kern_core::resource::Resource;
-use ams_kern_core::scheduler::Timeout;
+use ams_kern_core::scheduler::{RunState, Timeout};
 use ams_results::{Result, svc};
 use ams_svc::abi::Registers;
 use ams_svc::{
-    CreateProcessParameterFlag, ExceptionType, Handle, ProcessActivity, ProcessState, SvcId,
-    ThreadActivity,
+    ArbitrationType, CreateProcessParameterFlag, ExceptionType, Handle, ProcessActivity,
+    ProcessState, SignalType, SvcId, ThreadActivity,
 };
 
 use crate::event::Event;
@@ -34,7 +34,7 @@ use crate::simulation::{
     Simulation, add_function, new_process, raise, run_process, supervisor_call,
 };
 use crate::thread::{self, Thread, UserStart};
-use crate::{current, sync};
+use crate::{address, current, sync};
 
 const BITS_64: CreateProcessParameterFlag = CreateProcessParameterFlag::IS_64_BIT;
 const BITS_32: CreateProcessParameterFlag = CreateProcessParameterFlag::empty();
@@ -547,4 +547,139 @@ fn a_crashed_process_waits_for_a_debugger() {
         assert_eq!(process.terminate(5), Ok(()));
         assert_eq!(process.exit_tag(), 5);
     });
+}
+
+#[test]
+fn threads_share_a_lock_and_a_condition_variable() {
+    const LOCK: u64 = 0x5000_0000;
+    const KEY: u64 = 0x5000_0004;
+    const FREE: u32 = Handle::INVALID.0;
+
+    fn own_handle() -> u32 {
+        let region = control::current().user_region().unwrap();
+        region.thread_handle.load(Relaxed)
+    }
+    fn lock() {
+        let old = user::update_lock(ProcessAddress::new(LOCK), own_handle(), Handle::WAIT_MASK);
+        let old = old.unwrap();
+        if old != FREE {
+            address::lock(Handle(old & !Handle::WAIT_MASK), LOCK, own_handle()).unwrap();
+        }
+    }
+    fn unlock() {
+        let is_alone = user::update_if_equal(ProcessAddress::new(LOCK), own_handle() as i32, 0);
+        if is_alone != Ok(own_handle() as i32) {
+            address::unlock(LOCK).unwrap();
+        }
+    }
+
+    let kernel = Kernel::new();
+    user::simulated::map(LOCK, 1);
+    let log = Log::default();
+    let process = {
+        let log = log.clone();
+        kernel.run(move || {
+            let worker = add_function({
+                let log = log.clone();
+                move |arguments| {
+                    let name = arguments[0];
+                    lock();
+                    log.add(format!("{name} waits"));
+                    address::wait_condition_variable(LOCK, KEY, own_handle(), Timeout::Forever)
+                        .unwrap();
+                    log.add(format!("{name} owns the lock"));
+                    unlock();
+                }
+            });
+            let process = new_process(BITS_64, &CALLS, move |_| {
+                let process = current::process();
+                lock();
+                for (name, priority) in [(1, 43), (2, 41), (3, 42)] {
+                    let thread = new_thread(priority, worker, name).unwrap();
+                    let object = KernelObject::Thread(thread.clone());
+                    let handle = process.add_handle(object).unwrap();
+                    let region = thread.control().user_region().unwrap();
+                    region.thread_handle.store(handle.0, Relaxed);
+                    Thread::run(&thread).unwrap();
+                }
+                log.add("main unlocks");
+                unlock();
+                log.add("main signals one");
+                address::signal_condition_variable(KEY, 1);
+                lock();
+                log.add("main signals all");
+                address::signal_condition_variable(KEY, -1);
+                assert_eq!(control::current().status().state(), RunState::Runnable);
+                // The threads that wait lend their priority.
+                let priority = sched::lock().priority(control::current().key());
+                assert_eq!(priority.value(), 42);
+                unlock();
+                log.add("main ends");
+            });
+            assert_eq!(run_to_end(&process), -1);
+            process
+        })
+    };
+    // Thread 3 comes too late for the lock, because main runs with the priority of
+    // thread 2 until it unlocks.
+    let expected = [
+        "main unlocks",
+        "2 waits",
+        "1 waits",
+        "3 waits",
+        "main signals one",
+        "2 owns the lock",
+        "main signals all",
+        "3 owns the lock",
+        "1 owns the lock",
+        "main ends",
+    ];
+    assert_eq!(log.take(), expected);
+    assert_eq!(user::simulated::load(LOCK, 8), [0; 8]);
+    kernel.run(move || drop(process));
+    user::simulated::unmap(LOCK, 1);
+}
+
+#[test]
+fn addresses_wake_threads_and_change_their_value() {
+    const ADDRESS: u64 = 0x5100_0000;
+    let kernel = Kernel::new();
+    user::simulated::map(ADDRESS, 1);
+    let log = Log::default();
+    kernel.run({
+        let log = log.clone();
+        move || {
+            let waiter = add_function(move |arguments| {
+                let kind = ArbitrationType::WAIT_IF_EQUAL;
+                let result = address::wait(ADDRESS, kind, 0, Timeout::Forever);
+                log.add(format!("{} {result:?}", arguments[0]));
+            });
+            let process = new_process(BITS_64, &CALLS, move |_| {
+                for name in 1..4 {
+                    Thread::run(&new_thread(43, waiter, name).unwrap()).unwrap();
+                }
+                let signal = |value, count| {
+                    let kind = SignalType::SIGNAL_AND_MODIFY_BY_WAITING_COUNT_IF_EQUAL;
+                    address::signal(ADDRESS, kind, value, count)
+                };
+                let value = || user::read::<i32>(ProcessAddress::new(ADDRESS)).unwrap();
+                assert_eq!(signal(1, 1), Err(svc::INVALID_STATE));
+                assert_eq!(signal(0, 1), Ok(()));
+                assert_eq!(value(), 0);
+                assert_eq!(signal(0, 5), Ok(()));
+                assert_eq!(value(), -1);
+                assert_eq!(signal(-1, 5), Ok(()));
+                assert_eq!(value(), 0);
+
+                let kind = ArbitrationType::DECREMENT_AND_WAIT_IF_LESS_THAN;
+                let result = address::wait(ADDRESS, kind, 1, Timeout::Poll);
+                assert_eq!((result, value()), (Err(svc::TIMED_OUT), -1));
+                let result = address::wait(ADDRESS + 0x1000, kind, 1, Timeout::Poll);
+                assert_eq!(result, Err(svc::INVALID_CURRENT_MEMORY));
+            });
+            assert_eq!(run_to_end(&process), -1);
+        }
+    });
+    assert_eq!(log.take(), ["1 Ok(())", "2 Ok(())", "3 Ok(())"]);
+    user::simulated::unmap(ADDRESS, 1);
 }
