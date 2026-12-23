@@ -4,11 +4,12 @@
 use core::fmt;
 
 use ams_os::{ClearMode, Event, expect_success};
-use ams_results::{Error, Result, sf, tipc};
+use ams_results::{Result, sf, tipc};
 use ams_svc::Handle;
+use ams_svc::ipc::MessageBuffer;
 use ams_svc_user::{OwnedHandle, accept_session, create_session};
 
-use super::{CLOSE_SESSION, Call};
+use super::{CLOSE_SESSION, Call, Closing};
 use crate::buffer::RawBuffer;
 use crate::interface::{Interface, Tipc};
 use crate::message::Message;
@@ -17,6 +18,14 @@ use crate::wait_set::{self, SavedMessage, Signaled, WaitSet, receive, reply};
 
 /// Makes the object for a new session. An error ends the program, as upstream does.
 pub type TipcFactory = fn() -> Result<AnyObject<Tipc>>;
+
+/// Answers a request that the interface of the object does not have.
+///
+/// The message is the request. All handles in it are closed already. On success it must be the
+/// whole reply. After [`tipc::REQUEST_DEFERRED`] it must still be the request, and any other error
+/// closes the session.
+#[doc(alias = "ProcessDefaultServiceCommand")]
+pub type TipcFallback = fn(&AnyObject<Tipc>, MessageBuffer<'_>) -> Result;
 
 enum Acceptor {
     Object(AnyObject<Tipc>),
@@ -56,6 +65,7 @@ struct Worker<const SESSIONS: usize, const DEFERRED: usize> {
 #[doc(alias = "DeferralManager")]
 pub struct TipcServer<const WORKERS: usize, const SESSIONS: usize, const DEFERRED: usize = 0> {
     workers: [Worker<SESSIONS, DEFERRED>; WORKERS],
+    fallback: Option<TipcFallback>,
 }
 
 impl<const WORKERS: usize, const SESSIONS: usize, const DEFERRED: usize> fmt::Debug
@@ -85,7 +95,15 @@ impl<const WORKERS: usize, const SESSIONS: usize, const DEFERRED: usize>
                     resume: Event::new(false, ClearMode::Manual),
                 }
             }; WORKERS],
+            fallback: None,
         }
+    }
+
+    /// Makes a server that passes requests with an unknown tag or command to `fallback`.
+    pub const fn with_fallback(fallback: TipcFallback) -> Self {
+        let mut server = Self::new();
+        server.fallback = Some(fallback);
+        server
     }
 
     /// Serves a port with a thread, where all clients use the same object.
@@ -232,7 +250,7 @@ impl<const WORKERS: usize, const SESSIONS: usize, const DEFERRED: usize>
             None => expect_success(receive(session.handle.raw(), RawBuffer::EMPTY, &message)),
         };
         if is_received {
-            match process(&session, &message) {
+            match self.process(&session, &message) {
                 Ok(()) => return wait_set.wait_for_session(index, session),
                 Err(error) if error == tipc::REQUEST_DEFERRED && DEFERRED > 0 => {
                     // There is no reply yet, so the message still is the request.
@@ -249,24 +267,28 @@ impl<const WORKERS: usize, const SESSIONS: usize, const DEFERRED: usize>
         drop(session);
         wait_set.free(index);
     }
-}
 
-/// Runs the command of a request and replies. An error means that the session has to close.
-fn process<const DEFERRED: usize>(
-    session: &ServerSession<DEFERRED>,
-    message: &SavedMessage,
-) -> Result<(), Error> {
-    // SAFETY: The message is the one from the kernel, and nothing else has its handles.
-    #[allow(unsafe_code)]
-    let request = unsafe { Message::from_kernel(message.buffer()) }?;
-    if request.header.tag() == CLOSE_SESSION {
-        // SAFETY: As above.
+    /// Runs the command of a request and replies. An error means that the session has to close.
+    fn process(&self, session: &ServerSession<DEFERRED>, message: &SavedMessage) -> Result {
+        // SAFETY: The message is the one from the kernel, and nothing else has its handles.
         #[allow(unsafe_code)]
-        unsafe { request.take_handles() }.for_each(drop);
-        return Err(tipc::SESSION_CLOSED);
+        let request = unsafe { Message::from_kernel(message.buffer()) }?;
+        if request.header.tag() == CLOSE_SESSION {
+            // SAFETY: As above.
+            #[allow(unsafe_code)]
+            unsafe { request.take_handles() }.for_each(drop);
+            return Err(tipc::SESSION_CLOSED);
+        }
+        let closing = match (Call::process(request, &session.object), self.fallback) {
+            // The error of a command is in its reply, so this one is about the request.
+            (Err(tipc::INVALID_METHOD), Some(fallback)) => {
+                fallback(&session.object, message.buffer())?;
+                Closing::default()
+            }
+            (result, _) => result?,
+        };
+        let result = reply(session.handle.raw(), message);
+        drop(closing);
+        result
     }
-    let closing = Call::process(request, &session.object)?;
-    let result = reply(session.handle.raw(), message);
-    drop(closing);
-    result
 }

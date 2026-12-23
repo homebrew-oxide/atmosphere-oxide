@@ -12,7 +12,10 @@ use ams_os::Mutex;
 use ams_os::thread::JoinHandle;
 use ams_results::{fs, svc, tipc};
 use ams_sf::*;
-use ams_svc_user::{connect_to_port, create_port, simulation};
+use ams_svc::ipc::{MessageBuffer, MessageCounts, MessageHeader};
+use ams_svc_user::{
+    connect_to_port, create_port, send_sync_request, simulation, with_thread_local_region,
+};
 
 use common::{PROCESS_ID, shared, spawn};
 
@@ -199,6 +202,62 @@ fn closes_sessions_after_wrong_requests() {
         assert_eq!(connect().publish([0; 8]), Err(svc::SESSION_CLOSED));
         assert_eq!(connect().copy(0, b"a", b"b"), Err(svc::SESSION_CLOSED));
         assert_eq!(connect().unknown(), Err(svc::SESSION_CLOSED));
+        stop(server, threads);
+    });
+}
+
+#[test]
+fn passes_unknown_requests_to_the_fallback() {
+    const RAW_WORD: usize = 2;
+
+    /// Makes a request with one number and returns the number of the reply.
+    fn send(session: &ams_svc_user::OwnedHandle, tag: u16, value: u32) -> Result<u32> {
+        let counts = MessageCounts {
+            raw: 1,
+            ..MessageCounts::default()
+        };
+        with_thread_local_region(|region| {
+            let message = region.message_buffer();
+            message.set_header(MessageHeader::new(tag, false, counts));
+            message.set_u32(RAW_WORD, value);
+        });
+        // SAFETY: The message refers to no memory.
+        #[allow(unsafe_code)]
+        unsafe { send_sync_request(session.raw()) }?;
+        Ok(with_thread_local_region(|region| {
+            region.message_buffer().get_u32(RAW_WORD)
+        }))
+    }
+
+    /// Doubles small numbers and waits with others until the directory has an entry.
+    fn answer(object: &AnyObject<Tipc>, message: MessageBuffer<'_>) -> Result {
+        let directory = object.downcast_ref::<dyn IDirectory>().unwrap();
+        let value = match (message.header().tag(), message.get_u32(RAW_WORD)) {
+            (4, value @ ..10) => value * 2,
+            (4, _) => directory.wait([1; 8])?,
+            _ => return Err(tipc::INVALID_METHOD),
+        };
+        message.set_u32(RAW_WORD, value);
+        Ok(())
+    }
+
+    simulation::run(|| {
+        let server: &'static Server = shared(Server::with_fallback(answer));
+        let directory = Object::<dyn IDirectory>::from_static(shared(Directory {
+            server: Some(server),
+            ..Directory::default()
+        }));
+        let threads = [0, 1].map(|worker| spawn("tipc", move || server.run(worker)));
+        let session = server.connect(directory.clone()).unwrap();
+        assert_eq!(send(&session, 4, 9), Ok(18));
+        let waiting = spawn("client", move || {
+            assert_eq!(send(&session, 4, 10), Ok(77));
+            assert_eq!(send(&session, 5, 1), Err(svc::SESSION_CLOSED));
+        });
+        let client = client(server.connect(directory).unwrap());
+        assert_eq!(client.publish([1; 8], 77, false), Ok((true, 78)));
+        waiting.join();
+        drop(client);
         stop(server, threads);
     });
 }

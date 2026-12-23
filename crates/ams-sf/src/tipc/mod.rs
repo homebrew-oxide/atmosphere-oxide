@@ -8,8 +8,9 @@ mod client;
 mod server;
 
 pub use call::Call;
+use call::Closing;
 pub use client::{TipcSession, send};
-pub use server::{TipcFactory, TipcServer};
+pub use server::{TipcFactory, TipcFallback, TipcServer};
 
 /// The tag of the request that closes a session.
 const CLOSE_SESSION: u16 = 0xF;

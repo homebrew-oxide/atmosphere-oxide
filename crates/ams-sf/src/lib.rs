@@ -177,7 +177,7 @@ pub use handle::{CopyHandle, OutCopyHandle, OutMoveHandle};
 pub use interface::{Cmif, Interface, Protocol, Tipc, Versions};
 pub use object::{AnyObject, Object, ObjectPool};
 pub use server::{MitmFactory, ServerManager};
-pub use tipc::{TipcServer, TipcSession};
+pub use tipc::{TipcFallback, TipcServer, TipcSession};
 pub use value::Value;
 
 /// What the macros use.

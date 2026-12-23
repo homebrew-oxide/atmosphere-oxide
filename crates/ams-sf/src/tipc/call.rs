@@ -27,7 +27,7 @@ pub struct Call<'a> {
 }
 
 /// Handles that must stay open until the client has the reply.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 #[must_use]
 pub(crate) struct Closing(#[allow(dead_code)] [Option<OwnedHandle>; MAX_HANDLES]);
 
