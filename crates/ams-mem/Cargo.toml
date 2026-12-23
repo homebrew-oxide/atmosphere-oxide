@@ -12,6 +12,7 @@ ams-os.workspace = true
 
 [dev-dependencies]
 ams-svc-user.workspace = true
+ams-util.workspace = true
 
 [lints]
 workspace = true

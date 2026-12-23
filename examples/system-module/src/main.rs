@@ -12,14 +12,17 @@ extern crate alloc;
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
+use core::alloc::Layout;
 use core::fmt::{self, Write};
 
 use ams_common::{FatalErrorContext, TargetFirmware};
-use ams_mem::StaticHeap;
+use ams_mem::{StandardAllocator, StaticHeap, StaticMemory};
+use ams_os::memory::MEMORY_BLOCK_UNIT_SIZE;
 use ams_os::thread::{self, ThreadLocalSlot, ThreadOptions, ThreadStorage};
 use ams_os::{
-    ClearMode, ConditionVariable, Event, MessageQueue, MultiWaitHolder, Mutex, SystemEvent,
-    TimerEvent, expect_success, reply_and_receive, system_tick, tick_to_time_span, try_wait_any,
+    ClearMode, ConditionVariable, Event, MemoryBlock, MessageQueue, MultiWaitHolder, Mutex,
+    SharedMemory, SystemEvent, TimerEvent, TransferMemory, expect_success, flush_data_cache,
+    reply_and_receive, set_memory_heap_size, system_tick, tick_to_time_span, try_wait_any,
     wait_any,
 };
 use ams_results::{os, svc};
@@ -28,7 +31,8 @@ use ams_svc_user::ipc::{
     MessageBuffer, MessageCounts, MessageHeader, MessageLayout, SpecialHeader,
 };
 use ams_svc_user::{
-    create_session, exit_process, output_debug_string, send_sync_request, with_thread_local_region,
+    MemoryPermission, create_session, exit_process, output_debug_string, send_sync_request,
+    with_thread_local_region,
 };
 use ams_util::TimeSpan;
 
@@ -220,13 +224,92 @@ fn check_sessions() {
     assert_eq!(result, Err(svc::INVALID_HANDLE));
 }
 
-const CHECKS: [(&str, fn()); 6] = [
+fn check_memory_heap() {
+    expect_success(set_memory_heap_size(2 * MEMORY_BLOCK_UNIT_SIZE));
+    let mut first = expect_success(MemoryBlock::from_heap(MEMORY_BLOCK_UNIT_SIZE));
+    let second = expect_success(MemoryBlock::from_heap(MEMORY_BLOCK_UNIT_SIZE));
+    let last = first.len() - 1;
+    first[last] = 0x5A;
+    flush_data_cache(&first[last]);
+    assert_eq!((first[last], second[0]), (0x5A, 0));
+    drop(first);
+    assert_eq!(set_memory_heap_size(0), Err(os::BUSY));
+    drop(second);
+    expect_success(set_memory_heap_size(0));
+}
+
+fn check_shared_memory() {
+    const SIZE: usize = 0x4000;
+    let access = MemoryPermission::READ_WRITE;
+    let mut memory = expect_success(SharedMemory::create(SIZE, access, MemoryPermission::READ));
+    let writer = expect_success(memory.map(access)).cast::<u32>();
+    // SAFETY: The memory is mapped, and nothing else uses it.
+    #[allow(unsafe_code)]
+    unsafe {
+        writer.write_volatile(1234)
+    };
+    memory.unmap();
+    let reader = expect_success(memory.map(access)).cast::<u32>();
+    // SAFETY: As above.
+    #[allow(unsafe_code)]
+    let value = unsafe { reader.read_volatile() };
+    assert_eq!(value, 1234);
+}
+
+fn check_transfer_memory() {
+    expect_success(set_memory_heap_size(MEMORY_BLOCK_UNIT_SIZE));
+    let memory = expect_success(MemoryBlock::from_heap(MEMORY_BLOCK_UNIT_SIZE)).leak();
+    memory[0] = 77;
+    let mut lent = expect_success(TransferMemory::create(memory, MemoryPermission::NONE));
+    assert_eq!(
+        lent.map(MemoryPermission::READ),
+        Err(os::INVALID_TRANSFER_MEMORY_STATE)
+    );
+    let mapped = expect_success(lent.map(MemoryPermission::NONE)).cast::<u8>();
+    // SAFETY: The memory is mapped, and nothing else uses it.
+    #[allow(unsafe_code)]
+    let value = unsafe { mapped.read_volatile() };
+    assert_eq!(value, 77);
+}
+
+fn check_standard_allocator() {
+    static BLOCKS: StandardAllocator = StandardAllocator::new();
+    static MEMORY: StaticMemory<0x1_0000> = StaticMemory::new();
+    BLOCKS.initialize(MEMORY.take());
+    let free = BLOCKS.total_free_size();
+    let mut count = 0;
+    for size in [0x18, 0x400, 0x2345] {
+        let layout = Layout::from_size_align(size, 8).expect("a valid layout");
+        for block in (0..50).map_while(|_| BLOCKS.allocate(layout)) {
+            assert!(BLOCKS.size_of(block.as_ptr()) >= Some(size));
+            count += 1;
+        }
+    }
+    assert!(count > 60);
+    let mut blocks = Vec::new();
+    BLOCKS.for_each_block(|block, _| blocks.push(block));
+    assert_eq!(blocks.len(), count);
+    for block in blocks {
+        // SAFETY: Nothing uses the block.
+        #[allow(unsafe_code)]
+        unsafe {
+            BLOCKS.free(block)
+        };
+    }
+    assert_eq!(BLOCKS.total_free_size(), free);
+}
+
+const CHECKS: [(&str, fn()); 10] = [
     ("heap", check_heap),
     ("threads", check_threads),
     ("thread-local storage", check_thread_local_storage),
     ("time", check_time),
     ("events and queues", check_events_and_queues),
     ("sessions", check_sessions),
+    ("memory heap", check_memory_heap),
+    ("shared memory", check_shared_memory),
+    ("transfer memory", check_transfer_memory),
+    ("standard allocator", check_standard_allocator),
 ];
 
 struct Example;

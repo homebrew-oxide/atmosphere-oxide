@@ -5,12 +5,11 @@
 
 use core::ops::Range;
 
-use ams_common::TargetFirmware;
 use ams_results::{Result, os};
 use ams_svc::{Handle, InfoType, MemoryState};
 use ams_svc_user::{info, query_memory, query_process_memory};
 
-use crate::{MEMORY_PAGE_SIZE, expect_success, target_firmware};
+use crate::{MEMORY_PAGE_SIZE, expect_success};
 
 /// Unmapped pages that stay around every mapping.
 #[doc(alias = "AslrSpaceGuardSize")]
@@ -104,13 +103,10 @@ impl AddressSpace {
         let everything = get(InfoType::ASLR_REGION_ADDRESS, InfoType::ASLR_REGION_SIZE);
         let heap = get(InfoType::HEAP_REGION_ADDRESS, InfoType::HEAP_REGION_SIZE);
         let alias = get(InfoType::ALIAS_REGION_ADDRESS, InfoType::ALIAS_REGION_SIZE);
-        let shadow_stacks = match target_firmware() >= TargetFirmware::V23_0_0 {
-            true => get(
-                InfoType::SHADOW_STACK_REGION_ADDRESS,
-                InfoType::SHADOW_STACK_REGION_SIZE,
-            ),
-            false => 0..0,
-        };
+        // Systems before 23.0.0 have no such region.
+        let start = info(InfoType::SHADOW_STACK_REGION_ADDRESS, process, 0).unwrap_or(0) as usize;
+        let size = info(InfoType::SHADOW_STACK_REGION_SIZE, process, 0).unwrap_or(0) as usize;
+        let shadow_stacks = start..start + size;
         Self::new(process, everything, [heap, alias, shadow_stacks])
     }
 

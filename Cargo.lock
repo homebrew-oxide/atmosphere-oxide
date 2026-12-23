@@ -198,6 +198,7 @@ dependencies = [
  "ams-lmem",
  "ams-os",
  "ams-svc-user",
+ "ams-util",
 ]
 
 [[package]]
