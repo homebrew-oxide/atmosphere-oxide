@@ -15,6 +15,7 @@ use ams_kern_core::capabilities::{Capabilities, Environment, NamedRegion};
 use ams_kern_core::cpu::Priority;
 use ams_kern_core::memory::{Permission, State};
 use ams_kern_core::resource::Resource;
+use ams_kern_memory::layout::region::RegionType;
 use ams_kern_memory::pages::group::PageGroup;
 use ams_kern_memory::pages::manager::{Direction, Placement, Pool};
 use ams_kern_memory::resource::{SecureSystemResource, SystemResource};
@@ -35,20 +36,29 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(*INITIAL_IDS.end() + 1);
 
 /// Gives a new process what its capabilities name.
 struct Devices<'a> {
-    _table: &'a ProcessPageTable,
+    table: &'a ProcessPageTable,
 }
 
 impl Environment for Devices<'_> {
-    fn map_io(&mut self, _: PhysicalAddress, _: usize, _: Permission) -> Result {
-        Err(svc::NOT_IMPLEMENTED)
+    fn map_io(&mut self, address: PhysicalAddress, size: usize, permission: Permission) -> Result {
+        self.table.map_io(address, size, permission)
     }
 
-    fn map_static(&mut self, _: PhysicalAddress, _: usize, _: Permission) -> Result {
-        Err(svc::NOT_IMPLEMENTED)
+    fn map_static(
+        &mut self,
+        address: PhysicalAddress,
+        size: usize,
+        permission: Permission,
+    ) -> Result {
+        self.table.map_static(address, size, permission)
     }
 
-    fn map_region(&mut self, _: NamedRegion, _: Permission) -> Result {
-        Err(svc::NOT_IMPLEMENTED)
+    fn map_region(&mut self, region: NamedRegion, permission: Permission) -> Result {
+        let region = match region {
+            NamedRegion::OnMemoryBootImage => RegionType::ON_MEMORY_BOOT_IMAGE,
+            NamedRegion::DeviceTree => RegionType::DEVICE_TREE,
+        };
+        self.table.map_region(region, permission)
     }
 
     fn is_interrupt_defined(&self, id: u32) -> bool {
@@ -172,7 +182,7 @@ impl Process {
             Permission::KERNEL_READ | Permission::NOT_MAPPED,
         )?;
         let mut devices = Devices {
-            _table: &process.page_table,
+            table: &process.page_table,
         };
         process.capabilities = Capabilities::for_process(capabilities, &mut devices)?;
 
@@ -217,7 +227,7 @@ impl Process {
             .page_table
             .map_group(region.start, code, State::CODE, Permission::KERNEL_READ)?;
         let mut devices = Devices {
-            _table: &process.page_table,
+            table: &process.page_table,
         };
         process.capabilities = Capabilities::for_initial_process(capabilities, &mut devices)?;
 

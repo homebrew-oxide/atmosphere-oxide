@@ -7,6 +7,7 @@ use std::boxed::Box;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Once;
 
+use ams_common::TargetFirmware;
 use ams_kern_base::resource_limit::ResourceLimit;
 use ams_kern_base::simulation::NUM_PROCESSES;
 use ams_kern_base::slab::{self, KRef, Object};
@@ -14,7 +15,8 @@ use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress, ProcessAddress};
 use ams_kern_core::resource::Resource;
 use ams_util::{KIB, MIB};
 
-use crate::layout::region::{RegionTree, RegionType};
+use crate::layout::Layout;
+use crate::layout::region::RegionType;
 use crate::linear::LinearMap;
 use crate::memory::{Hooks, KernelMemory, ResourceCounts};
 use crate::pages::manager::Pool;
@@ -39,6 +41,8 @@ const POOLS: [(RegionType, usize); 5] = [
 
 pub const POOL_START: PhysicalAddress =
     PhysicalAddress::new(START.get() + (RESOURCE_SIZE + MANAGEMENT_SIZE + ROOTS_SIZE) as u64);
+/// Memory at the end that processes can map, but not write.
+pub const TRACE_BUFFER_SIZE: usize = 64 * KIB;
 
 /// The addresses that the page table of the kernel translates.
 const KERNEL_SPACE: Region = Region {
@@ -80,14 +84,31 @@ pub fn memory_with(counts: &ResourceCounts) -> &'static KernelMemory {
 /// Panics if it already has some, or if there is not enough for `counts`.
 pub fn initialize(memory: &'static KernelMemory, counts: &ResourceCounts) {
     let pool_size: usize = POOLS.iter().map(|(_, size)| size).sum();
-    let size = POOL_START - START + pool_size + APPLET_MEMORY_SIZE;
+    let size = POOL_START - START + pool_size + APPLET_MEMORY_SIZE + TRACE_BUFFER_SIZE;
     let linear = memory.set_linear_map(LinearMap::simulated(START, size));
     memory.random().initialize();
 
-    let mut regions = RegionTree::<16>::new(0, u64::MAX);
-    regions
-        .insert(START.get(), size, RegionType::DRAM, 0, 0)
-        .unwrap();
+    let mut layout = Layout::new();
+    layout.add_devices(TargetFirmware::V18_0_0, 0);
+    let regions = &mut layout.physical_regions;
+    let management = START + RESOURCE_SIZE;
+    for (start, size, region_type) in [
+        (START, size, RegionType::DRAM),
+        (
+            management,
+            MANAGEMENT_SIZE,
+            RegionType::DRAM_POOL_MANAGEMENT,
+        ),
+        (
+            START + (size - TRACE_BUFFER_SIZE),
+            TRACE_BUFFER_SIZE,
+            RegionType::KERNEL_TRACE_BUFFER,
+        ),
+    ] {
+        regions
+            .insert(start.get(), size, region_type, 0, 0)
+            .unwrap();
+    }
     let mut next = POOL_START;
     for (number, (region_type, size)) in POOLS.into_iter().enumerate() {
         regions
@@ -95,11 +116,11 @@ pub fn initialize(memory: &'static KernelMemory, counts: &ResourceCounts) {
             .unwrap();
         next += size;
     }
-    let management = START + RESOURCE_SIZE;
+    let layout = Box::leak(Box::new(layout));
+    memory.set_layout(layout);
     memory.manager().initialize(
         linear,
-        regions.regions(),
-        management..management + MANAGEMENT_SIZE,
+        layout,
         PhysicalAddress::NULL..PhysicalAddress::NULL,
         memory.random(),
     );

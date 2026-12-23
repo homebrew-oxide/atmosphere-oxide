@@ -15,7 +15,7 @@ use ams_kern_core::memory::{Attribute, DisableMerge, Permission, State};
 use ams_kern_core::resource::Resource;
 use ams_results::{Error, svc};
 
-use super::mapping::{NO_MERGE_CHANGE, block, commit};
+use super::mapping::{NO_MERGE_CHANGE, block};
 use super::update::{BLOCK_SIZES, Merging, Properties, Refresh, Updater};
 use super::walk::Runs;
 use super::{Expected, LockedPair, LockedTable, Region, Table};
@@ -361,7 +361,7 @@ impl<'a> LockedTable<'a> {
             DisableMerge::NORMAL,
             NO_MERGE_CHANGE,
         );
-        commit(reservation);
+        reservation.commit();
         Ok(start + buffer.address.offset_in(PAGE_SIZE))
     }
 

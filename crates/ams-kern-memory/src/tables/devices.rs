@@ -113,7 +113,8 @@ impl Table {
     /// Shares a range with one more device. Returns whether it has registers of
     /// another device.
     ///
-    /// A device never gets memory that the process can execute.
+    /// A device only gets memory that the process can execute after
+    /// [`ProcessPageTable::share_code_with_devices`](super::ProcessPageTable::share_code_with_devices).
     #[doc(alias = "LockForMapDeviceAddressSpace")]
     pub fn share_with_device(
         &self,
@@ -126,7 +127,11 @@ impl Table {
         self.expect_contains(address, size)?;
         let mut table = self.lock();
         let permission = Permission::from(permission);
-        let mask = permission | Permission::USER_EXECUTE;
+        let mask = if self.shares_code_with_devices {
+            permission
+        } else {
+            permission | Permission::USER_EXECUTE
+        };
         let locks = Attribute::IPC_LOCKED | Attribute::LOCKED;
         let expected = Expected::flags(map_flag(is_aligned))
             .counted_if(must_be_counted)

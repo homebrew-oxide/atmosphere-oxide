@@ -255,6 +255,19 @@ impl<const N: usize> RegionTree<N> {
         self.regions().iter()
     }
 
+    /// Returns the regions to change their pairs.
+    pub(super) fn iter_mut(&mut self) -> core::slice::IterMut<'_, Region> {
+        self.regions[..self.count].iter_mut()
+    }
+
+    /// Changes the type of all regions that have exactly the type `old`.
+    #[doc(alias = "SetType")]
+    pub fn replace_type(&mut self, old: RegionType, new: RegionType) {
+        for region in self.iter_mut().filter(|region| region.region_type == old) {
+            region.region_type = new;
+        }
+    }
+
     fn position(&self, address: u64) -> Option<usize> {
         let after = self.regions().partition_point(|it| it.start <= address);
         let index = after.checked_sub(1)?;
@@ -299,20 +312,22 @@ impl<const N: usize> RegionTree<N> {
         first.start..regions.next_back().unwrap_or(first).end()
     }
 
+    /// Returns all regions that a range has a part of, or `None` if it is empty or
+    /// not completely in the address space.
+    pub fn parts(&self, address: u64, size: usize) -> Option<&[Region]> {
+        let last = address.checked_add((size as u64).checked_sub(1)?)?;
+        Some(&self.regions()[self.position(address)?..=self.position(last)?])
+    }
+
     /// Returns whether `size` bytes at `address` are in regions that are derived
     /// from `base`.
     #[doc(alias = "IsTypedAddress")]
     pub fn is_derived_range(&self, address: u64, size: usize, base: RegionType) -> bool {
-        let (Some(index), Some(last)) = (
-            self.position(address),
-            address.checked_add((size as u64).saturating_sub(1)),
-        ) else {
-            return false;
-        };
-        self.regions()[index..]
-            .iter()
-            .take_while(|region| region.region_type.is_derived_from(base))
-            .any(|region| last <= region.last)
+        self.parts(address, size).is_some_and(|parts| {
+            parts
+                .iter()
+                .all(|region| region.region_type.is_derived_from(base))
+        })
     }
 
     /// Gives a part of a region another type.
@@ -415,6 +430,9 @@ mod tests {
         assert!(tree.is_derived_range(0x1800, 0x3800, RegionType::DRAM));
         assert!(!tree.is_derived_range(0x1800, 0x3801, RegionType::DRAM));
         assert!(!tree.is_derived_range(0x1800, 0x1000, heap));
+        assert_eq!(tree.parts(0xFFF, 0x1002).unwrap().len(), 3);
+        assert_eq!(tree.parts(u64::MAX, 1).unwrap().len(), 1);
+        assert_eq!((tree.parts(1, 0), tree.parts(u64::MAX, 2)), (None, None));
     }
 
     #[test]

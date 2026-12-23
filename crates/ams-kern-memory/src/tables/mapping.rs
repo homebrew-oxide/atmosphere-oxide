@@ -38,13 +38,6 @@ pub(super) const fn block(state: State, permission: Permission) -> blocks::Prope
     }
 }
 
-/// Keeps memory that [`Table::reserve_memory`] has reserved.
-pub(super) fn commit(reservation: Option<Reservation>) {
-    if let Some(reservation) = reservation {
-        reservation.commit();
-    }
-}
-
 impl LockedTable<'_> {
     /// Marks a range as free after its pages are gone.
     pub(super) fn mark_free(
@@ -116,7 +109,7 @@ impl LockedTable<'_> {
     }
 
     /// Finds a free range for a new mapping.
-    fn find_place(
+    pub(super) fn find_place(
         &self,
         region: &Region,
         num_pages: usize,
@@ -539,13 +532,10 @@ impl Table {
         self.limit.as_ref().expect("a process has a resource limit")
     }
 
-    /// Reserves memory from the limit. That returns nothing if the size is zero.
-    pub(super) fn reserve_memory(&self, size: usize) -> Result<Option<Reservation>, Error> {
-        if size == 0 {
-            return Ok(None);
-        }
-        let reservation = Reservation::new(self.limit(), Resource::PhysicalMemory, size as i64);
-        reservation.map(Some).ok_or(svc::LIMIT_REACHED)
+    /// Reserves memory from the limit.
+    pub(super) fn reserve_memory(&self, size: usize) -> Result<Reservation, Error> {
+        Reservation::new(self.limit(), Resource::PhysicalMemory, size as i64)
+            .ok_or(svc::LIMIT_REACHED)
     }
 
     /// Changes the size of the heap, and returns its start.
@@ -592,7 +582,7 @@ impl Table {
         table
             .updater()
             .map_group(end, pages.group(), num_pages, &properties, false, false)?;
-        commit(reservation);
+        reservation.commit();
         table.state.blocks.update(
             &mut spare,
             end,

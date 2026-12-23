@@ -9,7 +9,7 @@ use ams_kern_core::memory::{DisableMerge, Permission, State};
 use ams_kern_core::resource::Resource;
 use ams_results::{Error, svc};
 
-use super::mapping::{NO_MERGE_CHANGE, block, commit};
+use super::mapping::{NO_MERGE_CHANGE, block};
 use super::update::{Merging, Properties, Updater};
 use super::{Expected, LockedPair, LockedTable, Region, Table};
 use crate::blocks;
@@ -128,7 +128,7 @@ impl Table {
             let mut spare = table.spare_blocks(num_blocks)?;
             let mut updater = table.updater();
             table.fill_gaps(&mut updater, range, pages)?;
-            commit(reservation);
+            reservation.commit();
             table.state.mapped_physical += new_size;
             let set = if address == self.regions.alias.start {
                 DisableMerge::NORMAL

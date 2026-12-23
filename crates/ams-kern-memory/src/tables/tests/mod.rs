@@ -3,6 +3,7 @@
 
 mod aliases;
 mod copies;
+mod devices;
 mod lending;
 mod physical;
 

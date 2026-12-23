@@ -11,6 +11,7 @@ use ams_kern_base::slab::KRef;
 use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress};
 
 use crate::blocks::MemoryBlock;
+use crate::layout::Layout;
 use crate::linear::LinearMap;
 use crate::pages::dynamic::{DynamicPages, DynamicSlab, TablePages};
 use crate::pages::group::PageRange;
@@ -41,12 +42,17 @@ pub struct Settings {
     pub fills_memory: bool,
     #[doc(alias = "SetAddressSpaceSize")]
     pub region_sizes: RegionSizes,
+    /// Whether debuggers can read and write code that the process itself cannot
+    /// read.
+    #[doc(alias = "IsDebugMode")]
+    pub is_debug_mode: bool,
 }
 
 impl Settings {
     const DEFAULT: Self = Self {
         fills_memory: false,
         region_sizes: RegionSizes::DEFAULT,
+        is_debug_mode: false,
     };
 }
 
@@ -88,13 +94,14 @@ impl ResourceCounts {
 /// There is one for the kernel, which starts empty in a `static`. It is set up in
 /// this order, by one core and before there are other threads.
 ///
-/// 1. [`KernelMemory::set_linear_map`]
+/// 1. [`KernelMemory::set_layout`] and [`KernelMemory::set_linear_map`]
 /// 2. [`Random::initialize`]
 /// 3. [`MemoryManager::initialize`]
 /// 4. [`KernelMemory::initialize_resources`]
 /// 5. [`KernelMemory::initialize_page_tables`]
 #[derive(Debug)]
 pub struct KernelMemory {
+    layout: SetOnce<&'static Layout>,
     linear: SetOnce<LinearMap>,
     random: Random,
     manager: MemoryManager,
@@ -132,6 +139,7 @@ pub(crate) struct Resources {
 impl KernelMemory {
     pub const fn new(hooks: Hooks) -> Self {
         Self {
+            layout: SetOnce::new(),
             linear: SetOnce::new(),
             random: Random::new(hooks.entropy),
             manager: MemoryManager::new(),
@@ -142,6 +150,20 @@ impl KernelMemory {
             settings: SetOnce::new(),
             tables: SetOnce::new(),
         }
+    }
+
+    /// # Panics
+    ///
+    /// Panics if there already is one.
+    pub fn set_layout(&self, layout: &'static Layout) {
+        self.layout.set(layout);
+    }
+
+    /// # Panics
+    ///
+    /// Panics before [`KernelMemory::set_layout`].
+    pub fn layout(&self) -> &'static Layout {
+        self.layout.get().expect("the layout is set")
     }
 
     /// # Panics

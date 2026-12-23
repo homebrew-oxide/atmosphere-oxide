@@ -81,6 +81,7 @@ impl ProcessPageTable {
             },
             merges_for_devices: !flags
                 .contains(CreateProcessParameterFlag::DISABLE_DEVICE_ADDRESS_SPACE_MERGE),
+            shares_code_with_devices: false,
             physical: LightMutex::new(()),
             devices: LightMutex::new(()),
             state: LightMutex::new(TableState {
@@ -95,6 +96,20 @@ impl ProcessPageTable {
         });
         table.updater().note_updated();
         Ok(())
+    }
+
+    /// Lets devices use memory that the process can execute, which processes for
+    /// older kernels expect.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no address space.
+    #[doc(alias = "AllowDeviceMappingOfExecPages")]
+    pub fn share_code_with_devices(&mut self) {
+        let table = self.table.as_mut();
+        table
+            .expect("the page table is initialized")
+            .shares_code_with_devices = true;
     }
 
     /// Removes all memory from the address space, and the address space itself.

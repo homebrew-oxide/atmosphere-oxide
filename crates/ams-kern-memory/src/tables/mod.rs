@@ -23,7 +23,9 @@
 
 mod alias;
 mod copy;
+mod debug;
 mod devices;
+mod io;
 mod ipc;
 mod local;
 mod locks;
@@ -92,6 +94,9 @@ pub struct Table {
     fill: FillValues,
     /// Whether device address spaces can merge the memory with what is before it.
     merges_for_devices: bool,
+    /// Whether devices can use memory that the process can execute.
+    #[doc(alias = "m_allowed_exec_device_mapping")]
+    shares_code_with_devices: bool,
     /// Held while the size of the heap or of mapped physical memory changes.
     #[doc(alias = "m_map_physical_memory_lock")]
     physical: LightMutex<()>,
@@ -306,6 +311,7 @@ impl Table {
             has_aslr: true,
             fill: FillValues::default(),
             merges_for_devices: false,
+            shares_code_with_devices: false,
             physical: LightMutex::new(()),
             devices: LightMutex::new(()),
             state: LightMutex::new(TableState {

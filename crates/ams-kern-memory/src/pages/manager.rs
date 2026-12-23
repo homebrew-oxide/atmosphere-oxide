@@ -11,6 +11,7 @@ use ams_results::{Error, svc};
 
 use super::group::PageGroup;
 use super::heap::{self, PageHeap};
+use crate::layout::Layout;
 use crate::layout::region::{Region, RegionType};
 use crate::linear::LinearMap;
 use crate::random::Random;
@@ -283,8 +284,7 @@ impl MemoryManager {
     /// Makes the memory of all pools free, except for `reserved`, whose pages get
     /// their first reference.
     ///
-    /// `regions` are the regions of the physical memory. The attributes of a pool
-    /// region are the number of its range. `management` is for the kernel.
+    /// The attributes of a pool region in the layout are the number of its range.
     ///
     /// # Panics
     ///
@@ -292,16 +292,21 @@ impl MemoryManager {
     pub fn initialize(
         &self,
         memory: &'static LinearMap,
-        regions: &[Region],
-        management: Range<PhysicalAddress>,
+        layout: &Layout,
         reserved: Range<PhysicalAddress>,
         random: &Random,
     ) {
-        memory.fill(management.start, management.end - management.start, 0);
+        let regions = layout.physical_regions.regions();
+        let management = layout
+            .physical_regions
+            .find_type(RegionType::DRAM_POOL_MANAGEMENT)
+            .expect("there is memory to manage the pools");
+        let mut next = PhysicalAddress::new(management.start);
+        let management_end = next + management.size();
+        memory.fill(next, management.size(), 0);
         let is_pool = |it: &&Region| it.region_type.is_derived_from(RegionType::DRAM_USER_POOL);
         let mut ranges = [None; MAX_RANGES];
         let mut num_in_pool = [0; Pool::COUNT];
-        let mut next = management.start;
         for (number, range) in ranges.iter_mut().enumerate() {
             let mut parts = regions
                 .iter()
@@ -321,7 +326,7 @@ impl MemoryManager {
             let size = end - start;
             let optimized_map = next;
             next += management_size(size);
-            assert!(next <= management.end, "the management region is too small");
+            assert!(next <= management_end, "the management region is too small");
             let index = num_in_pool[pool as usize];
             num_in_pool[pool as usize] += 1;
             *range = Some(PoolRange {

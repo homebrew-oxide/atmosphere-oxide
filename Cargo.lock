@@ -391,6 +391,7 @@ dependencies = [
 name = "ams-kern-memory"
 version = "0.1.0"
 dependencies = [
+ "ams-common",
  "ams-crypto",
  "ams-kern-arch",
  "ams-kern-base",

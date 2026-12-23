@@ -194,13 +194,12 @@ impl SecureSystemResource {
         pool: Pool,
     ) -> Result<(), Error> {
         let required = secure::required_size(size, pool) as i64;
-        let reservation = match limit {
-            Some(limit) if required != 0 => {
-                let reservation = Reservation::new(limit, Resource::PhysicalMemory, required);
-                Some(reservation.ok_or(svc::LIMIT_REACHED)?)
-            }
-            _ => None,
-        };
+        let reservation = limit
+            .map(|limit| {
+                Reservation::new(limit, Resource::PhysicalMemory, required)
+                    .ok_or(svc::LIMIT_REACHED)
+            })
+            .transpose()?;
         let start = memory.allocate_secure(size, pool)?;
         let linear = memory.linear();
         let counts_size = TablePages::counts_size(size).next_multiple_of(PAGE_SIZE);

@@ -157,6 +157,24 @@ impl Table {
         blocks.for_each(|block| print(&block));
     }
 
+    /// Calls `print` with the start of each mapped part of a range, its physical
+    /// address and its size.
+    #[doc(alias = "DumpPageTable")]
+    pub fn for_each_mapping(
+        &self,
+        region: &Region,
+        mut print: impl FnMut(ProcessAddress, PhysicalAddress, usize),
+    ) {
+        let table = self.lock();
+        let mut address = region.start;
+        for run in table.runs(region.start, region.size()) {
+            if let Some(start) = run.start {
+                print(address, start, run.size);
+            }
+            address += run.size;
+        }
+    }
+
     /// Returns the number of pages that the table itself uses.
     #[doc(alias = "CountPageTables")]
     pub fn count_tables(&self) -> usize {
