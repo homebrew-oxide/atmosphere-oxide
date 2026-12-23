@@ -22,6 +22,7 @@ pub mod clkrst;
 pub mod emc;
 pub mod evp;
 pub mod flow_ctlr;
+pub mod gpio;
 pub mod i2c;
 pub mod i2s;
 pub mod ictlr;
