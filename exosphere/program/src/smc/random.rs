@@ -10,6 +10,10 @@ use ams_exo_se::registers::SecurityEngineBlock;
 use ams_exo_soc::DmaMemory;
 use ams_reg::Registers;
 
+use super::{Arguments, CallError};
+use crate::Monitor;
+use crate::platform::Platform;
+
 /// The most bytes that a call can return in its registers.
 pub(crate) const MAX_RANDOM_BYTES: usize = 7 * 8;
 
@@ -73,6 +77,112 @@ impl RandomCache {
         if self.next + MAX_RANDOM_BYTES >= self.bytes.len() {
             self.next = 0;
             self.is_empty = true;
+        }
+    }
+}
+
+impl<P: Platform> Monitor<P> {
+    #[doc(alias = "SmcGenerateRandomBytes")]
+    #[doc(alias = "GenerateRandomBytesImpl")]
+    pub(super) fn generate_random_bytes(
+        &mut self,
+        arguments: &mut Arguments,
+    ) -> Result<(), CallError> {
+        let mut buffer = [0; MAX_RANDOM_BYTES];
+        let bytes = output(&mut buffer, arguments)?;
+        self.devices.engine.random_bytes(bytes);
+        arguments.set_output(bytes);
+        Ok(())
+    }
+
+    /// Uses older bytes if another call has the security engine.
+    #[doc(alias = "SmcGenerateRandomBytesNonBlocking")]
+    pub(super) fn generate_random_bytes_non_blocking(
+        &mut self,
+        arguments: &mut Arguments,
+    ) -> Result<(), CallError> {
+        if self.is_engine_locked {
+            let mut buffer = [0; MAX_RANDOM_BYTES];
+            let bytes = output(&mut buffer, arguments)?;
+            self.random.take(bytes);
+            arguments.set_output(bytes);
+            return Ok(());
+        }
+        let result = self.generate_random_bytes(arguments);
+        self.random.refill(&mut self.devices.engine);
+        result
+    }
+
+    /// Fills the cache for the first time. It shares its memory with the boot
+    /// code, so that must be gone.
+    #[doc(alias = "FillRandomCache")]
+    pub fn fill_random_cache(&mut self) {
+        self.random.fill(&mut self.devices.engine);
+    }
+}
+
+/// Returns as much of the buffer as the call asks for.
+fn output<'a>(
+    buffer: &'a mut [u8; MAX_RANDOM_BYTES],
+    arguments: &Arguments,
+) -> Result<&'a mut [u8], CallError> {
+    let size = usize::try_from(arguments.0[1]).ok();
+    size.and_then(|size| buffer.get_mut(..size))
+        .ok_or(CallError::InvalidArgument)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+    use crate::testing::Setup;
+
+    fn call(setup: &mut Setup, id: u64, size: u64) -> (u64, [u64; 7]) {
+        let mut arguments = Arguments([id, size, 0, 0, 0, 0, 0, 0]);
+        let call_type = if id == NON_BLOCKING { 1 } else { 0 };
+        assert_eq!(setup.monitor.handle_call(call_type, &mut arguments), None);
+        let [result, output @ ..] = arguments.0;
+        (result, output)
+    }
+
+    const BLOCKING: u64 = 0xC300_0006;
+    const NON_BLOCKING: u64 = 0xC300_0005;
+
+    #[test]
+    fn fills_registers() {
+        let mut setup = Setup::erista();
+        setup.monitor.platform.core = 3;
+        setup.monitor.fill_random_cache();
+        for id in [BLOCKING, NON_BLOCKING] {
+            let (result, output) = call(&mut setup, id, 56);
+            assert_eq!(result, 0);
+            assert!(output.iter().all(|word| *word != 0));
+            let (_, output) = call(&mut setup, id, 9);
+            assert_eq!(output[1] >> 8, 0);
+            assert_eq!(output[2..], [0; 5]);
+            assert_eq!(call(&mut setup, id, 57), (2, [57, 0, 0, 0, 0, 0, 0]));
+        }
+    }
+
+    #[test]
+    fn does_not_wait_for_the_engine() {
+        let mut setup = Setup::erista();
+        setup.monitor.platform.core = 3;
+        setup.monitor.fill_random_cache();
+        setup.monitor.is_engine_locked = true;
+        assert_eq!(call(&mut setup, BLOCKING, 8).0, 3);
+        let mut known = HashSet::new();
+        for _ in 0..18 {
+            let (result, output) = call(&mut setup, NON_BLOCKING, 56);
+            assert_eq!(result, 0);
+            assert!(known.insert(output));
+        }
+        setup.monitor.is_engine_locked = false;
+        call(&mut setup, NON_BLOCKING, 0);
+        setup.monitor.is_engine_locked = true;
+        for _ in 0..18 {
+            assert!(known.insert(call(&mut setup, NON_BLOCKING, 56).1));
         }
     }
 }

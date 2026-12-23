@@ -34,6 +34,7 @@ use crate::cpu::{CORE_COUNT, CoreContext};
 use crate::key_storage::{ImportRsaKey, RsaModulus};
 use crate::platform::{Devices, Platform};
 use crate::smc::random::RandomCache;
+use crate::smc::{CallKeys, Operation};
 
 pub use bus_security::setup_dma_controllers;
 pub use error::reboot_after_error;
@@ -51,6 +52,17 @@ pub enum Exit {
     RunFatalProgram,
     /// Waits for the reset of the console.
     Halt,
+}
+
+/// Programs that the monitor starts on the boot processor.
+#[derive(Clone, Copy, Debug)]
+pub struct BootProcessorPrograms {
+    /// The last program that runs before the console sleeps.
+    #[doc(alias = "sc7fw")]
+    pub sleep: &'static [u8],
+    /// The program that shuts the console down or runs a payload.
+    #[doc(alias = "rebootstub")]
+    pub reboot: &'static [u8],
 }
 
 /// The state of the monitor. All cores share it.
@@ -75,6 +87,16 @@ pub struct Monitor<P: Platform> {
     bct: BctParameters,
     package2_hash: Sha256Hash,
     deprecated_boot_reason: u32,
+    keys: &'static CallKeys,
+    programs: BootProcessorPrograms,
+    operation: Operation,
+    /// Systems before 5.0.0 have other calls to import keys.
+    has_legacy_import_calls: bool,
+    /// Set when the system has said which version it has.
+    #[doc(alias = "g_set_true_target_firmware")]
+    is_target_firmware_final: bool,
+    /// Where the system has a payload for a restart.
+    payload_address: Option<u64>,
 }
 
 impl<P: Platform> Monitor<P> {
@@ -85,6 +107,8 @@ impl<P: Platform> Monitor<P> {
         devices: Devices<P>,
         context: &'static mut ConfigurationContext,
         volatile_data: &'static mut VolatileData,
+        keys: &'static CallKeys,
+        programs: BootProcessorPrograms,
     ) -> Self {
         Self {
             platform,
@@ -103,6 +127,12 @@ impl<P: Platform> Monitor<P> {
             bct: Zeroable::zeroed(),
             package2_hash: [0; 32],
             deprecated_boot_reason: 0,
+            keys,
+            programs,
+            operation: Operation::NONE,
+            has_legacy_import_calls: false,
+            is_target_firmware_final: false,
+            payload_address: None,
         }
     }
 

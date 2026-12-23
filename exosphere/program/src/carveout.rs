@@ -38,14 +38,9 @@ const fn clients(clients: &[Field<Mc, Switch>]) -> u32 {
 
 /// Lets all levels in `read` and `write` access the memory. Bit 0 is level 0.
 const fn access_levels(read: u32, write: u32) -> u32 {
-    regs::SECURITY_CARVEOUT_CFG0_READ_ACCESS_LEVEL0
-        .raw_value(1)
-        .bits()
-        * read
-        | regs::SECURITY_CARVEOUT_CFG0_WRITE_ACCESS_LEVEL0
-            .raw_value(1)
-            .bits()
-            * write
+    let read_bit = regs::SECURITY_CARVEOUT_CFG0_READ_ACCESS_LEVEL0.raw_value(1);
+    let write_bit = regs::SECURITY_CARVEOUT_CFG0_WRITE_ACCESS_LEVEL0.raw_value(1);
+    (read_bit.bits() * read) | (write_bit.bits() * write)
 }
 
 const TZ_SECURE: u32 = regs::SECURITY_CARVEOUT_CFG0_PROTECT_MODE.mask();

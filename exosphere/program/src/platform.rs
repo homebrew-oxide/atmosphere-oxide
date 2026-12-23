@@ -5,8 +5,8 @@
 
 use core::fmt;
 
-use ams_exo_se::SecurityEngine;
 use ams_exo_se::registers::SecurityEngineBlock;
+use ams_exo_se::{DeviceList, SecurityEngine};
 use ams_exo_soc::actmon::{ActivityMonitor, BpmpMonitor};
 use ams_exo_soc::charger::Charger;
 use ams_exo_soc::clkrst::ClockController;
@@ -71,6 +71,10 @@ pub trait Platform {
 
     /// Copies to a window. The range is in the page.
     fn write(&mut self, window: Window, offset: usize, input: &[u8]);
+
+    /// Returns a list of the normal world for the security engine. The caller
+    /// has checked that the address is in the first 4 MiB of DRAM.
+    fn device_list(&self, address: u32) -> DeviceList;
 }
 
 /// A clock that also gives access to its register block.

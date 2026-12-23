@@ -6,6 +6,7 @@
 mod keys;
 mod pss;
 
+use ams_common::TargetFirmware;
 use ams_crypto::constant_time_eq;
 use ams_exo_boot::layout::{
     DRAM_PACKAGE2_PAYLOADS, PHYSICAL_DRAM_SECURE_DATA_STORE_WARMBOOT_FIRMWARE,
@@ -119,6 +120,7 @@ impl<P: Platform> Monitor<P> {
 
         self.wait_for_bootloader(memory, BootloaderState::DONE);
         self.setup_soc_protections();
+        self.has_legacy_import_calls = self.target_firmware() < TargetFirmware::V5_0_0;
     }
 
     #[doc(alias = "WaitForNxBootloader")]

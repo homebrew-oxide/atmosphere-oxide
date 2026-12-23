@@ -9,14 +9,14 @@ use std::rc::Rc;
 
 use ams_common::TargetFirmware;
 use ams_crypto::{Aes128, BlockCipher, Ctr};
-use ams_exo_boot::{VolatileKeys, key_generation};
+use ams_exo_boot::{DEFAULT_LOG_BAUD_RATE, VolatileKeys, key_generation};
 use ams_exo_mock::{Block, Bus, Clock};
-use ams_exo_se::{SecurityEngine, registers as se_registers};
+use ams_exo_se::{DeviceList, SecurityEngine, registers as se_registers};
 use ams_exo_se_model::{ModelMemory, SecurityEngineModel};
 use ams_exo_soc::actmon::BpmpMonitor;
 use ams_exo_soc::clkrst::ClockController;
 use ams_exo_soc::flow::FlowController;
-use ams_exo_soc::fuse::{Fuses, HardwareState, HardwareType, SocType};
+use ams_exo_soc::fuse::{Fuses, HardwareState, HardwareType, SocType, registers as fuse_registers};
 use ams_exo_soc::gic::{GicCpuInterface, GicDistributor, InterruptController};
 use ams_exo_soc::i2c::I2cController;
 use ams_exo_soc::log::Log;
@@ -33,10 +33,16 @@ use ams_tegra::timer as timer_regs;
 use ams_util::Timer;
 use bytemuck::Zeroable;
 
-use crate::Monitor;
+use crate::{BootProcessorPrograms, Monitor};
+
+#[allow(dead_code)]
+#[path = "../../../crates/ams-crypto/tests/vectors/mod.rs"]
+pub mod vectors;
+
 use crate::cpu::DebugRegisters;
 use crate::mapping::Window;
 use crate::platform::{Devices, MonitorTimer, Platform};
+use crate::smc::CallKeys;
 
 #[derive(Clone, Debug)]
 pub struct TestTimer {
@@ -70,6 +76,7 @@ pub struct TestPlatform {
     pub debug_registers: DebugRegisters,
     pages: Pages,
     windows: HashMap<Window, u64>,
+    memory: ModelMemory,
 }
 
 impl Platform for TestPlatform {
@@ -116,6 +123,10 @@ impl Platform for TestPlatform {
             .or_insert_with(|| vec![0; 0x1000]);
         page[offset..][..input.len()].copy_from_slice(input);
     }
+
+    fn device_list(&self, address: u32) -> DeviceList {
+        self.memory.device_list(address)
+    }
 }
 
 /// Says that all text is on its way.
@@ -134,7 +145,9 @@ pub struct Setup {
     pub pmc: Block<Pmc>,
     pub system_counter: Block<Sysctr0>,
     pub vectors: Block<Evp>,
+    pub fuses: Block<fuse_registers::Fuse>,
     pub pages: Pages,
+    pub memory: ModelMemory,
     pub monitor: Monitor<TestPlatform>,
 }
 
@@ -153,6 +166,20 @@ impl Setup {
         let pmc = bus.block("pmc");
         let system_counter = bus.block("sysctr0");
         let vectors = bus.block("evp");
+        let fuses = bus.block("fuse");
+        let hardware_bits = match hardware {
+            HardwareType::Icosa => 1 << 2,
+            HardwareType::Calcio => 1 << 8,
+            HardwareType::Iowa => 1 << 16,
+            HardwareType::Hoag => 2 << 16,
+            HardwareType::Aula => 4 << 16,
+            HardwareType::Copper | HardwareType::Undefined => 0,
+        };
+        let is_production = 1 << 9;
+        fuses.preset(
+            fuse_registers::RESERVED_ODM_0.add(16),
+            hardware_bits | is_production,
+        );
         let uart = bus.block("uart");
         uart.preset(LINE_STATUS, 0x60);
         let memory = ModelMemory::new();
@@ -163,10 +190,13 @@ impl Setup {
             clock: bus.timer(),
             registers: bus.block("timer"),
         };
-        let platform = TestPlatform::default();
+        let platform = TestPlatform {
+            memory: memory.clone(),
+            ..Default::default()
+        };
         let devices = Devices {
-            engine: SecurityEngine::new(engine.registers(), second, memory),
-            fuses: Fuses::new(bus.block("fuse")),
+            engine: SecurityEngine::new(engine.registers(), second, memory.clone()),
+            fuses: Fuses::new(fuses.clone()),
             power: PowerController::new(pmc.clone()),
             clocks: ClockController::new(bus.block("clkrst")),
             flow: FlowController::new(flow.clone()),
@@ -192,9 +222,15 @@ impl Setup {
             devices,
             Box::leak(Box::new(Zeroable::zeroed())),
             Box::leak(Box::new(Zeroable::zeroed())),
+            Box::leak(Box::new(CallKeys::for_tests())),
+            BootProcessorPrograms {
+                sleep: b"sleep firmware",
+                reboot: b"reboot stub",
+            },
         );
         let secmon = &mut monitor.context.secmon;
         secmon.set_target_firmware(target);
+        secmon.log_baud_rate = DEFAULT_LOG_BAUD_RATE;
         secmon.set_fuse_info(hardware, HardwareState::Production);
         Self {
             engine,
@@ -205,7 +241,9 @@ impl Setup {
             pmc,
             system_counter,
             vectors,
+            fuses,
             pages,
+            memory,
             monitor,
             bus,
         }
@@ -239,6 +277,21 @@ impl Setup {
             .filter(|write| (write.0, write.1) == ("gicc", GIC_END_OF_INTERRUPT))
             .map(|write| write.2)
             .collect()
+    }
+
+    /// Returns the interrupts that the monitor has raised since the last look
+    /// at the bus.
+    pub fn saved_pending_interrupts(&self) -> Vec<usize> {
+        let writes = saved_events(&self.bus).into_iter();
+        writes
+            .filter(|write| write.0 == "gicd" && (0x200..0x280).contains(&write.1))
+            .map(|write| (write.1 - 0x200) * 8 + write.2.trailing_zeros() as usize)
+            .collect()
+    }
+
+    /// Changes a part of the id of the console.
+    pub fn set_device_id_lot(&self, lot: u32) {
+        self.fuses.preset(fuse_registers::OPT_LOT_CODE_0, lot);
     }
 
     /// Returns the cores that get an interrupt.

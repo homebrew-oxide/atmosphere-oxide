@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use ams_dd::DataCache;
+use ams_exo_se::DeviceList;
 use ams_exo_soc::DmaMemory;
 
 /// The memory behind the data cache.
@@ -45,6 +46,14 @@ impl ModelMemory {
         let addresses = address..;
         let data = data.iter().copied();
         self.bytes.borrow_mut().extend(addresses.zip(data));
+    }
+
+    /// Returns a list that is in this memory.
+    #[allow(unsafe_code)]
+    pub fn device_list(&self, address: u32) -> DeviceList {
+        // SAFETY: Only a model uses the list, and it knows no other memory than
+        // this.
+        unsafe { DeviceList::new(address) }
     }
 
     fn device_address(&self, buffer: *const u8) -> u32 {

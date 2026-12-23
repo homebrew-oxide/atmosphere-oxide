@@ -170,6 +170,11 @@ impl SecureMonitorConfiguration {
         !matches!(self.hardware_state(), HardwareState::Development)
     }
 
+    /// Returns the port as the boot loader has set it.
+    pub const fn log_port_number(&self) -> u8 {
+        self.log_port
+    }
+
     /// Returns nothing if the boot loader has asked for a port that does not
     /// exist.
     #[doc(alias = "GetLogPort")]

@@ -56,13 +56,9 @@ impl<P: Platform> Monitor<P> {
         None
     }
 
-    fn handle_engine_interrupt(&mut self) {
-        self.devices.engine.handle_interrupt();
-    }
-
     /// Stops this core and passes the interrupt on to one that still runs.
     #[doc(alias = "HandleMarikoFatalErrorInterrupt")]
-    fn handle_fatal_error(&mut self, core: usize) -> Exit {
+    pub(crate) fn handle_fatal_error(&mut self, core: usize) -> Exit {
         self.fatal_core_mask |= 1 << core;
         if !self.have_all_cores_stopped() {
             let next = self.fatal_core_mask.trailing_ones();
@@ -72,7 +68,7 @@ impl<P: Platform> Monitor<P> {
         }
         match core {
             3 => Exit::RunFatalProgram,
-            _ => Exit::PowerOffCore,
+            _ => self.power_off_core(),
         }
     }
 

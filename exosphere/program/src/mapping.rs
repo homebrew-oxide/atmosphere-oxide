@@ -83,6 +83,35 @@ impl Page {
         }
         offset.is_some()
     }
+
+    /// Copies a range to another page. Returns false if it leaves one of the
+    /// pages.
+    #[must_use]
+    pub fn copy_to(
+        self,
+        platform: &mut impl Platform,
+        address: u64,
+        target: Self,
+        target_address: u64,
+        size: u64,
+    ) -> bool {
+        let offsets = self
+            .offset(address, size)
+            .zip(target.offset(target_address, size));
+        let Some((source_offset, target_offset)) = offsets else {
+            return false;
+        };
+        // The stack of most cores has no room for a page.
+        let mut buffer = [0; 64];
+        let size = size as usize;
+        for start in (0..size).step_by(buffer.len()) {
+            let length = (size - start).min(buffer.len());
+            let data = &mut buffer[..length];
+            platform.read(self.window, source_offset + start, data);
+            platform.write(target.window, target_offset + start, data);
+        }
+        true
+    }
 }
 
 /// Returns how much memory the memory controller is set up for.
