@@ -9,9 +9,11 @@ use crate::{Block, Register, RegisterValue, Registers};
 
 /// The registers of block `B` at a fixed address.
 ///
-/// Copies refer to the same registers. Nothing orders or locks accesses from
-/// different places, so a change made with [`Registers::modify`] can get lost
-/// if someone else changes the register at the same time.
+/// A driver that owns this value is the only user of the registers, unless the
+/// code that made it made another one for the same address. References also
+/// implement [`Registers`], but nothing orders or locks accesses through them,
+/// so a change made with [`Registers::modify`] can get lost if someone else
+/// changes the register at the same time.
 pub struct Mmio<B> {
     address: usize,
     marker: PhantomData<fn() -> B>,
@@ -20,7 +22,7 @@ pub struct Mmio<B> {
 impl<B: Block> Mmio<B> {
     /// # Safety
     ///
-    /// As long as the result or a copy of it is in use, on any thread or core:
+    /// As long as the result is in use, on any thread or core:
     ///
     /// - `address` must be aligned to 8 bytes and `B::SIZE` bytes from there
     ///   must be mapped for volatile reads and writes.
@@ -36,7 +38,7 @@ impl<B: Block> Mmio<B> {
         }
     }
 
-    pub const fn address(self) -> usize {
+    pub const fn address(&self) -> usize {
         self.address
     }
 }
@@ -57,14 +59,6 @@ impl<B: Block> Registers<B> for Mmio<B> {
         unsafe { pointer.write_volatile(value) };
     }
 }
-
-impl<B> Clone for Mmio<B> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<B> Copy for Mmio<B> {}
 
 impl<B> fmt::Debug for Mmio<B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
