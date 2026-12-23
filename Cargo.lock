@@ -125,6 +125,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-fusee-mtc"
+version = "0.1.0"
+dependencies = [
+ "ams-exo-mock",
+ "ams-exo-soc",
+ "ams-reg",
+ "ams-tegra",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-fusee-sdram"
 version = "0.1.0"
 dependencies = [
