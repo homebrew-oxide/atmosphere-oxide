@@ -19,10 +19,18 @@ ams-tegra.workspace = true
 ams-util.workspace = true
 bytemuck = { workspace = true, features = ["min_const_generics"] }
 
+[target.'cfg(not(any(target_os = "horizon", target_os = "none")))'.dependencies]
+ams-exo-mock = { workspace = true, optional = true }
+ams-exo-se-model = { workspace = true, optional = true }
+
 [target.'cfg(not(any(target_os = "horizon", target_os = "none")))'.dev-dependencies]
 ams-exo-mock.workspace = true
 ams-exo-se-model.workspace = true
 ams-pack = { path = "../../crates/ams-pack" }
+
+[features]
+# A console with made up keys, for the tests of other crates.
+testing = ["dep:ams-exo-mock", "dep:ams-exo-se-model"]
 
 [lints]
 workspace = true

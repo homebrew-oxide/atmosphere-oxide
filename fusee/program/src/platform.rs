@@ -8,15 +8,18 @@ use core::marker::PhantomData;
 
 use ams_display::registers::dc::Dc;
 use ams_exo_soc::DmaMemory;
+use ams_exo_soc::avp_cache::BpmpCache;
 use ams_exo_soc::clkrst::ClockController;
 use ams_exo_soc::fuse::Fuses;
 use ams_exo_soc::fuse::registers::Fuse;
 use ams_exo_soc::gpio::Gpio;
 use ams_exo_soc::i2c::I2cController;
 use ams_exo_soc::pinmux::Pins;
+use ams_exo_soc::tsec::{Host1xSync, Kfuse, SecurityCoprocessor, Tsec};
 use ams_reg::{Block, Registers, registers};
 use ams_tegra::ahb_arbc::AhbArbc;
 use ams_tegra::apb_misc::ApbMisc;
+use ams_tegra::avp_cache::AvpCache;
 use ams_tegra::clkrst::ClkRst;
 use ams_tegra::evp::Evp;
 use ams_tegra::flow_ctlr::FlowCtlr;
@@ -36,6 +39,16 @@ registers! {
 
     #[doc(alias = "NV_PVIC_THI_SLCG_OVERRIDE_LOW_A")]
     THI_SLCG_OVERRIDE_LOW_A = 0x08C;
+}
+
+registers! {
+    /// The mailbox between this program and the secure monitor.
+    pub block Mailbox: 0x200;
+
+    #[doc(alias = "bootloader_state")]
+    BOOT_LOADER_STATE = 0x0F8;
+    #[doc(alias = "secmon_state")]
+    SECURE_MONITOR_STATE = 0x0FC;
 }
 
 /// The place of a register block.
@@ -83,10 +96,20 @@ pub trait Platform {
     fn registers<B: Block>(&self, location: Location<B>) -> Self::Io<B>;
 
     fn timer(&self) -> Self::Timer;
+
+    fn memory(&self) -> Self::Memory;
 }
+
+/// The coprocessor that derives keys on Erista.
+pub type KeyProcessor<P> = SecurityCoprocessor<
+    <P as Platform>::Io<Tsec>,
+    <P as Platform>::Io<Kfuse>,
+    <P as Platform>::Io<Host1xSync>,
+>;
 
 /// The devices that are used in more than one place.
 pub struct Devices<P: Platform> {
+    pub memory: P::Memory,
     pub timer: P::Timer,
     pub timer_registers: P::Io<timer_regs::Timer>,
     pub fuses: Fuses<P::Io<Fuse>>,
@@ -105,6 +128,9 @@ pub struct Devices<P: Platform> {
     pub system_counter: P::Io<Sysctr0>,
     pub display: P::Io<Dc>,
     pub compositor: P::Io<Vic>,
+    pub cache: BpmpCache<P::Io<AvpCache>>,
+    pub key_processor: KeyProcessor<P>,
+    pub mailbox: P::Io<Mailbox>,
 }
 
 impl<P: Platform> Devices<P> {
@@ -113,6 +139,7 @@ impl<P: Platform> Devices<P> {
             I2cController::new(platform.registers(Location::new(address)), platform.timer())
         };
         Self {
+            memory: platform.memory(),
             timer: platform.timer(),
             timer_registers: platform.registers(Location::new(0x6000_5000)),
             fuses: Fuses::new(platform.registers(Location::new(0x7000_F800))),
@@ -134,6 +161,15 @@ impl<P: Platform> Devices<P> {
             system_counter: platform.registers(Location::new(0x700F_0000)),
             display: platform.registers(Location::new(0x5420_0000)),
             compositor: platform.registers(Location::new(0x5434_0000)),
+            cache: BpmpCache::new(
+                platform.registers(Location::new(ams_tegra::avp_cache::PHYSICAL_ADDRESS)),
+            ),
+            key_processor: SecurityCoprocessor::new(
+                platform.registers(Location::new(0x5450_0000)),
+                platform.registers(Location::new(0x7000_FC00)),
+                platform.registers(Location::new(0x5000_0000)),
+            ),
+            mailbox: platform.registers(Location::new(0x4000_0000)),
         }
     }
 }

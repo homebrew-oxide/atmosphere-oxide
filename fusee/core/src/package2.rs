@@ -83,50 +83,17 @@ pub fn decrypt<'a, R: Registers<SecurityEngineBlock>, M: DmaMemory>(
 
 #[cfg(test)]
 mod tests {
-    use std::vec;
     use std::vec::Vec;
 
-    use ams_crypto::{Aes128, Ctr};
     use bytemuck::Zeroable;
 
     use super::*;
-    use crate::testing::{TestConsole, decrypt as decrypt_block};
+    use crate::testing::{self, TestConsole};
 
     const PAYLOADS: [&[u8]; 3] = [&[0x11; 0x1234], b"some more bytes.", b""];
 
-    /// Encrypts a package with the master key of a generation.
-    fn package(console: &TestConsole, generation: usize, meta: Package2Meta) -> Vec<u8> {
-        let master_key = &console.master_keys[generation];
-        let key = decrypt_block(master_key, &console.sources.package2_key);
-        let crypt = |counter: &AesBlock, data: &mut [u8]| {
-            Ctr::new(Aes128::new(&key), counter).apply(data);
-        };
-        let counter = meta.header_iv();
-        let mut package = vec![0x99; 0x100];
-        let start = package.len();
-        package.extend(bytemuck::bytes_of(&meta));
-        crypt(&counter, &mut package[start..]);
-        package[start..][..16].copy_from_slice(&counter);
-        for (payload, counter) in PAYLOADS.iter().zip(&meta.payload_ivs) {
-            let start = package.len();
-            package.extend_from_slice(payload);
-            crypt(counter, &mut package[start..]);
-        }
-        package
-    }
-
-    fn meta(generation: usize) -> Package2Meta {
-        let sizes = PAYLOADS.map(|payload| payload.len() as u32);
-        let mut counter = [0; 16];
-        counter[..4].copy_from_slice(&(0x200 + sizes.iter().sum::<u32>()).to_le_bytes());
-        counter[4] = generation as u8 + 1;
-        let mut meta = Package2Meta::with_header_iv(counter);
-        meta.magic = Package2Meta::MAGIC;
-        meta.entrypoint = 0x6_0000;
-        meta.payload_sizes = sizes;
-        meta.payload_offsets = [0x6_0000, 0x8_0000, 0];
-        meta.payload_ivs = [[1; 16], [2; 16], [3; 16]];
-        meta
+    fn package(console: &TestConsole, generation: usize) -> Vec<u8> {
+        testing::package2(console, generation, &PAYLOADS)
     }
 
     #[test]
@@ -134,7 +101,7 @@ mod tests {
         for generation in [0, 7, key_generation::CURRENT] {
             let mut console = TestConsole::erista();
             let keys = console.derive().unwrap();
-            let mut package = package(&console, generation, meta(generation));
+            let mut package = package(&console, generation);
             let header = bytemuck::pod_read_unaligned(&package[..0x200]);
             assert_eq!(encrypted_size(&header), Ok(package.len()));
             // The storage has more bytes after the package.
@@ -142,7 +109,7 @@ mod tests {
             let sources = console.sources;
             let result = decrypt(&mut package, &mut console.engine, &keys, &sources);
             let (header, payloads) = result.unwrap();
-            assert_eq!(header.meta, meta(generation));
+            assert_eq!(header.meta, testing::package2_meta(generation, &PAYLOADS));
             assert!(payloads.starts_with(&PAYLOADS.concat()));
             let slot = console.model.aes_slot(key_slots::TEMPORARY.index());
             assert_eq!(slot.key, [0; 32]);
@@ -154,7 +121,7 @@ mod tests {
         let mut console = TestConsole::erista();
         let keys = console.derive().unwrap();
         let sources = console.sources;
-        let good = package(&console, 3, meta(3));
+        let good = package(&console, 3);
         let mut check = |package: &[u8]| {
             let mut package = package.to_vec();
             let result = decrypt(&mut package, &mut console.engine, &keys, &sources);

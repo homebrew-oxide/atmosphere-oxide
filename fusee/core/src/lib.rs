@@ -11,7 +11,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 extern crate std;
 
 mod blz;
@@ -25,8 +25,8 @@ pub mod package2;
 pub mod package3;
 pub mod process;
 pub mod settings;
-#[cfg(test)]
-mod testing;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 pub mod warmboot;
 
 pub use error::{Error, Result};

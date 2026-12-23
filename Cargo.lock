@@ -349,6 +349,7 @@ dependencies = [
 name = "ams-fusee-program"
 version = "0.1.0"
 dependencies = [
+ "ams-common",
  "ams-dd",
  "ams-display",
  "ams-exo-boot",
@@ -356,9 +357,16 @@ dependencies = [
  "ams-exo-se",
  "ams-exo-se-model",
  "ams-exo-soc",
+ "ams-fat",
+ "ams-fusee-core",
+ "ams-fusee-mtc",
+ "ams-fusee-sdram",
  "ams-reg",
+ "ams-results",
+ "ams-sdmmc",
  "ams-tegra",
  "ams-util",
+ "bytemuck",
 ]
 
 [[package]]

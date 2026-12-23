@@ -7,15 +7,26 @@
 //! sets up the hardware, builds the packages of the system from the SD card and
 //! the eMMC, and starts the secure monitor on the main processor.
 
-#![no_std]
+#![cfg_attr(not(test), no_std)]
 #![deny(unsafe_code)]
 
-#[cfg(test)]
-extern crate std;
-
+pub mod card;
 pub mod cpu;
+mod error;
+pub mod fatal;
+pub mod hardware;
+mod heap;
+pub mod horizon;
+pub mod mailbox;
 pub mod platform;
 pub mod sd_card;
 pub mod secure_initialize;
+pub mod storage;
+#[cfg(test)]
+#[path = "../../../crates/ams-fat/tests/support/mod.rs"]
+mod test_images;
 #[cfg(test)]
 mod testing;
+
+pub use error::{Error, FileError};
+pub use heap::Heap;

@@ -4,9 +4,12 @@
 //! A console with made up keys, and encryption for test data. The programs only
 //! decrypt.
 
-use ams_crypto::{Aes128, BlockCipher};
+use std::vec;
+use std::vec::Vec;
+
+use ams_crypto::{Aes128, BlockCipher, Ctr};
 use ams_exo_boot::key_generation::COUNT;
-use ams_exo_boot::key_slots;
+use ams_exo_boot::{Package2Meta, key_slots};
 use ams_exo_mock::{Block, Bus};
 use ams_exo_se::SecurityEngine;
 use ams_exo_se::registers::SecurityEngineBlock;
@@ -44,6 +47,50 @@ pub fn made_up_key(number: u8) -> [u8; 16] {
     std::array::from_fn(|index| number.wrapping_mul(0x35) ^ (index as u8 * 7))
 }
 
+/// The description of a package with these payloads.
+pub fn package2_meta(generation: usize, payloads: &[&[u8]; 3]) -> Package2Meta {
+    let sizes = payloads.map(|payload| payload.len() as u32);
+    let mut counter = [0; 16];
+    counter[..4].copy_from_slice(&(0x200 + sizes.iter().sum::<u32>()).to_le_bytes());
+    counter[4] = generation as u8 + 1;
+    let mut meta = Package2Meta::with_header_iv(counter);
+    meta.magic = Package2Meta::MAGIC;
+    meta.entrypoint = 0x6_0000;
+    meta.payload_sizes = sizes;
+    // They are next to each other.
+    let mut offset = 0x6_0000;
+    for (start, size) in meta.payload_offsets.iter_mut().zip(sizes) {
+        *start = offset;
+        offset += size.next_multiple_of(0x1000);
+    }
+    meta.payload_ivs = [[1; 16], [2; 16], [3; 16]];
+    meta
+}
+
+/// Encrypts a package with the master key of a generation.
+pub fn package2(console: &TestConsole, generation: usize, payloads: &[&[u8]; 3]) -> Vec<u8> {
+    let key = decrypt(
+        &console.master_keys[generation],
+        &console.sources.package2_key,
+    );
+    let crypt = |counter: &[u8; 16], data: &mut [u8]| {
+        Ctr::new(Aes128::new(&key), counter).apply(data);
+    };
+    let meta = package2_meta(generation, payloads);
+    let counter = meta.header_iv();
+    let mut package = vec![0x99; 0x100];
+    let start = package.len();
+    package.extend(bytemuck::bytes_of(&meta));
+    crypt(&counter, &mut package[start..]);
+    package[start..][..16].copy_from_slice(&counter);
+    for (payload, counter) in payloads.iter().zip(&meta.payload_ivs) {
+        let start = package.len();
+        package.extend_from_slice(payload);
+        crypt(counter, &mut package[start..]);
+    }
+    package
+}
+
 /// A console with keys that fit together. Nothing uses them outside of the
 /// tests.
 pub struct TestConsole {
@@ -52,6 +99,14 @@ pub struct TestConsole {
     pub sources: KeySources,
     pub console: Console,
     pub master_keys: [[u8; 16]; COUNT],
+}
+
+impl std::fmt::Debug for TestConsole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TestConsole")
+            .field("console", &self.console)
+            .finish_non_exhaustive()
+    }
 }
 
 impl TestConsole {
