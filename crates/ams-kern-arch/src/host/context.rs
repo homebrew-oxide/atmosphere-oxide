@@ -225,12 +225,21 @@ pub unsafe fn switch(
         from.is_locked.store(false, SeqCst);
     }
     let next = next();
+    // `next` may have named another thread as the current one.
+    // SAFETY: This is still the context of this thread of the host.
+    unsafe { cpu::set_thread_pointer(from) };
     if ptr::eq(from, next) {
         return;
     }
     *lock(&from.turn) = Turn::Waiting;
     // SAFETY: `next` returns a valid context.
     unsafe { &*next }.give_turn();
+    if is_last {
+        // The context can already belong to a new thread.
+        loop {
+            std::thread::park();
+        }
+    }
     from.wait_for_turn();
     if ptr::eq(from, SIMULATION.load(SeqCst))
         && let Some(error) = lock(&FAILURE).take()

@@ -120,6 +120,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-kern-base"
+version = "0.1.0"
+dependencies = [
+ "ams-kern-arch",
+ "ams-kern-core",
+ "ams-reg",
+ "ams-svc",
+]
+
+[[package]]
 name = "ams-kern-core"
 version = "0.1.0"
 dependencies = [

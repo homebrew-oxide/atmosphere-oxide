@@ -152,6 +152,29 @@ impl ThreadStatus {
         }
     }
 
+    /// Forgets everything about the last thread that used this.
+    fn reset(&self, core: CoreId) {
+        let Self {
+            dpc,
+            termination_requested,
+            raw_state,
+            is_pinned,
+            current_core,
+            wait_result,
+            synced_index,
+            yield_count,
+        } = Self::new(core);
+        self.dpc.store(dpc.into_inner(), Relaxed);
+        self.termination_requested
+            .store(termination_requested.into_inner(), Relaxed);
+        self.raw_state.store(raw_state.into_inner(), Relaxed);
+        self.is_pinned.store(is_pinned.into_inner(), Relaxed);
+        self.current_core.store(current_core.into_inner(), Relaxed);
+        self.wait_result.store(wait_result.into_inner(), Relaxed);
+        self.synced_index.store(synced_index.into_inner(), Relaxed);
+        self.yield_count.store(yield_count.into_inner(), Relaxed);
+    }
+
     pub fn state(&self) -> RunState {
         RawState(self.raw_state.load(Relaxed)).state()
     }
@@ -584,6 +607,7 @@ impl Scheduler {
             affinity: CoreMask::only(core),
         };
         let object = self.objects.insert(SyncObject::new())?;
+        parameters.status.reset(core);
         let key = self.threads.insert(
             index,
             ThreadEntry {
@@ -661,6 +685,7 @@ impl Scheduler {
         highest_priority: Priority,
     ) -> Option<ProcessKey> {
         let object = self.objects.insert(SyncObject::new())?;
+        status.scheduled_count.store(0, Relaxed);
         Some(self.processes.insert(
             index,
             ProcessEntry {

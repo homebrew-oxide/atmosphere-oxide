@@ -84,6 +84,15 @@ impl<T> Id<T> {
         }
     }
 
+    /// Returns the name that the first value in a slot gets.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` does not fit.
+    pub fn first(index: usize) -> Self {
+        Self::new(Index::new(index), 0)
+    }
+
     /// Returns the slot of the value.
     pub const fn index(self) -> usize {
         self.position().get()
