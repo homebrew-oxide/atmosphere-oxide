@@ -14,6 +14,7 @@
 //! - [`wait_any`] waits for several of these at once. See [`multi_wait`] for how that works without
 //!   allocation.
 //! - [`thread`] starts threads on stacks that are part of the program.
+//! - [`LoanSlot`] lets other threads use a buffer of the caller.
 //! - [`memory`] gets memory from the kernel and maps memory of other processes.
 //!
 //! Errors that mean a broken program panic, as upstream aborts. The panic handler can get the code
@@ -34,6 +35,8 @@ mod cache;
 mod event;
 mod firmware;
 #[allow(unsafe_code)]
+mod loan;
+#[allow(unsafe_code)]
 pub mod memory;
 #[allow(unsafe_code)]
 pub mod multi_wait;
@@ -52,6 +55,7 @@ pub use abort::{abort_result, abort_with, expect_success};
 pub use cache::flush_data_cache;
 pub use event::{ClearMode, Event, InterruptEvent, KernelEvent, SystemEvent, TimerEvent};
 pub use firmware::{set_target_firmware, target_firmware};
+pub use loan::LoanSlot;
 pub use memory::{
     MemoryBlock, SharedMemory, TransferMemory, memory_heap_size, set_memory_heap_size,
     set_memory_permission, set_memory_uncached,
