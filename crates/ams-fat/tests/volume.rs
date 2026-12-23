@@ -435,6 +435,13 @@ fn extents_lead_to_the_content() {
         assert!((2..=12).contains(&count), "{count}");
         assert_eq!(map.sector_count(), 60_000 / 512);
         assert_eq!(map.find(60_000 / 512), None);
+        let mut shared = [Extent::default(); 32];
+        let mut rest = &mut shared[..];
+        let first = volume.take_extents(&one, &mut rest).unwrap();
+        assert_eq!((first.extents(), rest.len()), (map.extents(), 32 - count));
+        let second = volume.take_extents(&one, &mut rest).unwrap();
+        assert_eq!(second.extents(), first.extents());
+
         let mut too_small = [Extent::default(); 1];
         let error = volume.extents(&one, &mut too_small).unwrap_err();
         assert_eq!(error, Error::TooManyExtents);

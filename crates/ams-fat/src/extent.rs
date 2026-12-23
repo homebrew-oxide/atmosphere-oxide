@@ -69,7 +69,17 @@ impl<D: BlockDevice> Volume<'_, D> {
     pub fn extents<'b>(
         &mut self,
         file: &File,
-        buffer: &'b mut [Extent],
+        mut buffer: &'b mut [Extent],
+    ) -> Result<ExtentMap<'b>, D::Error> {
+        self.take_extents(file, &mut buffer)
+    }
+
+    /// Like [`Self::extents`], but takes only as much from the start of the
+    /// buffer as the file needs. This way several files can share one buffer.
+    pub fn take_extents<'b>(
+        &mut self,
+        file: &File,
+        buffer: &mut &'b mut [Extent],
     ) -> Result<ExtentMap<'b>, D::Error> {
         // Smaller than the volume, whose sectors have 32 bits.
         let sector_count = (file.len / SECTOR_SIZE as u64) as u32;
@@ -90,8 +100,11 @@ impl<D: BlockDevice> Volume<'_, D> {
             next_sector = Some(sector + size);
             start = start.saturating_add(size);
         }
+
+        let (extents, rest) = core::mem::take(buffer).split_at_mut(count);
+        *buffer = rest;
         Ok(ExtentMap {
-            extents: &buffer[..count],
+            extents,
             sector_count,
         })
     }
