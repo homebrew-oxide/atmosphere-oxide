@@ -19,20 +19,20 @@ const LITERAL_LENGTH_SYMBOLS: usize = 36;
 const OFFSET_SYMBOLS: usize = 32;
 const MATCH_LENGTH_SYMBOLS: usize = 53;
 
-static LITERAL_LENGTH_COUNTS: Counts = Counts::new(
+pub static LITERAL_LENGTH_COUNTS: Counts = Counts::new(
     6,
     &[
         4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1,
         1, 1, -1, -1, -1, -1,
     ],
 );
-static OFFSET_COUNTS: Counts = Counts::new(
+pub static OFFSET_COUNTS: Counts = Counts::new(
     5,
     &[
         1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1,
     ],
 );
-static MATCH_LENGTH_COUNTS: Counts = Counts::new(
+pub static MATCH_LENGTH_COUNTS: Counts = Counts::new(
     6,
     &[
         1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
@@ -58,14 +58,14 @@ const fn lengths<const COUNT: usize>(first: u32, single: usize, bits: &[u8]) -> 
     lengths
 }
 
-static LITERAL_LENGTHS: [(u32, u8); LITERAL_LENGTH_SYMBOLS] = lengths(
+pub static LITERAL_LENGTHS: [(u32, u8); LITERAL_LENGTH_SYMBOLS] = lengths(
     0,
     16,
     &[
         1, 1, 1, 1, 2, 2, 3, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
     ],
 );
-static MATCH_LENGTHS: [(u32, u8); MATCH_LENGTH_SYMBOLS] = lengths(
+pub static MATCH_LENGTHS: [(u32, u8); MATCH_LENGTH_SYMBOLS] = lengths(
     3,
     32,
     &[
@@ -181,7 +181,7 @@ impl<'a> Sequences<'a> {
 }
 
 /// Small values stand for one of the last three offsets.
-fn resolve_offset(value: usize, literals: usize, repeated: &mut [usize; 3]) -> usize {
+pub fn resolve_offset(value: usize, literals: usize, repeated: &mut [usize; 3]) -> usize {
     if value > 3 {
         *repeated = [value - 3, repeated[0], repeated[1]];
     } else {

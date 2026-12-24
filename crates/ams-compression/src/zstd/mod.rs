@@ -8,9 +8,12 @@
 //! either: they are decoded when a sequence needs them.
 
 mod bits;
+mod encoder;
 mod entropy;
 mod huffman;
 mod sequences;
+
+pub use encoder::{Compressor, max_compressed_size};
 
 use entropy::FseTable;
 use huffman::{HuffmanTable, Literals};
@@ -187,6 +190,7 @@ struct FrameHeader {
     block_limit: usize,
 }
 
+const BLOCK_HEADER_SIZE: usize = 3;
 const BLOCK_LIMIT: usize = 0x2_0000;
 
 impl FrameHeader {
@@ -239,8 +243,6 @@ fn decompress_frame(
     format: Format,
     workspace: &mut Workspace,
 ) -> Result<usize, Error> {
-    const BLOCK_HEADER_SIZE: usize = 3;
-
     let header = FrameHeader::parse(memory.input(*read))?;
     *read += header.size;
     workspace.reset();

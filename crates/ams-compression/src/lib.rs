@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-//! Decompression without allocation.
+//! Compression without allocation.
 //!
 //! - [`lz4`] has blocks, and the frames that `ro` uses.
 //! - [`zstd`] has Zstandard, also with the entropy tables of the executables for newer systems.
 //!
-//! Both can work in place. The compressed data is at the end of the buffer then, and the output
-//! begins at its start. If the output would overwrite data that is still needed, the result is an
-//! error.
+//! Both can decompress in place. The compressed data is at the end of the buffer then, and the
+//! output begins at its start. If the output would overwrite data that is still needed, the result
+//! is an error.
 //!
 //! After an error the contents of the output are arbitrary.
 
@@ -16,12 +16,13 @@
 #![forbid(unsafe_code)]
 
 pub mod lz4;
+mod writer;
 mod xxhash;
 pub mod zstd;
 
 use core::fmt;
 
-/// Why data cannot be decompressed.
+/// Why data cannot be compressed or decompressed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {

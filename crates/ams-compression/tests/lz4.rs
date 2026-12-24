@@ -5,10 +5,45 @@ mod common;
 
 use ams_compression::{
     Error,
-    lz4::{self, FRAME_BLOCK_SIZE},
+    lz4::{self, Compressor, FRAME_BLOCK_SIZE},
 };
 use ams_util::TinyMt;
-use lz4_flex::block::compress;
+use lz4_flex::block::{compress, decompress};
+
+#[test]
+fn compresses_blocks() {
+    let mut random = TinyMt::from_seed(4);
+    let mut compressor = Box::new(Compressor::new());
+    for round in 0..200 {
+        let size = match round {
+            0..40 => round,
+            _ => random.next_u32() as usize % (1 << (round % 19)),
+        };
+        let data = common::random_data(&mut random, size);
+        let mut block = vec![0; lz4::max_compressed_size(size)];
+        let block_size = compressor.compress(&mut block, &data).unwrap();
+        block.truncate(block_size);
+        assert!(decompress(&block, size).unwrap() == data);
+        let mut output = vec![0; size];
+        assert_eq!(lz4::decompress(&mut output, &block), Ok(size));
+        assert!(output == data);
+
+        let mut exact = vec![0; block_size];
+        assert_eq!(compressor.compress(&mut exact, &data), Ok(block_size));
+        assert!(exact == block);
+        let result = compressor.compress(&mut exact[1..], &data);
+        assert_eq!(result, Err(Error::NoRoom));
+    }
+
+    let mut block = [0; 32];
+    let size = compressor.compress(&mut block, &[7; 4000]).unwrap();
+    assert!(size < 32);
+    // Data that does not repeat gets the largest block.
+    let data: Vec<u8> = (0..10_000).map(|_| random.next_u32() as u8).collect();
+    let mut block = vec![0; lz4::max_compressed_size(data.len())];
+    let size = compressor.compress(&mut block, &data).unwrap();
+    assert!((data.len()..=block.len()).contains(&size));
+}
 
 #[test]
 fn decompresses_blocks() {

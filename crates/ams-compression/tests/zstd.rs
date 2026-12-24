@@ -5,10 +5,13 @@ mod common;
 
 use ams_compression::{
     Error,
-    zstd::{self, Format, Workspace},
+    zstd::{self, Compressor, Format, Workspace},
 };
 use ams_util::TinyMt;
-use ruzstd::encoding::{CompressionLevel, compress_to_vec};
+use ruzstd::{
+    decoding::FrameDecoder,
+    encoding::{CompressionLevel, compress_to_vec},
+};
 
 fn compress(data: &[u8]) -> Vec<u8> {
     compress_to_vec(data, CompressionLevel::Fastest)
@@ -176,4 +179,84 @@ fn checks_the_header() {
     assert_eq!(no_checksum, Err(Error::Corrupted));
     assert_eq!(decompress(&mut output, b"text"), Err(Error::UnknownFormat));
     assert_eq!(decompress(&mut output, b""), Ok(0));
+}
+
+/// Compresses data in both formats, checks the frames, and returns their sizes.
+fn check_compressor(
+    compressor: &mut Compressor,
+    workspace: &mut Workspace,
+    data: &[u8],
+) -> [usize; 2] {
+    let mut output = vec![0; data.len()];
+    [Format::Standard, Format::Bic].map(|format| {
+        let mut frame = vec![0; zstd::max_compressed_size(data.len())];
+        let size = compressor.compress(&mut frame, data, format).unwrap();
+        frame.truncate(size);
+        output.fill(0);
+        let result = zstd::decompress(&mut output, &frame, format, workspace);
+        assert_eq!(result, Ok(data.len()));
+        assert!(output == data);
+        if format == Format::Standard {
+            // This decoder keeps the whole content, so that it does not need the exact size.
+            let mut other = Vec::with_capacity(data.len());
+            let mut decoder = FrameDecoder::new();
+            decoder.decode_all_to_vec(&frame, &mut other).unwrap();
+            assert!(other == data);
+        }
+
+        let mut exact = vec![0; size];
+        assert_eq!(compressor.compress(&mut exact, data, format), Ok(size));
+        assert!(exact == frame);
+        let result = compressor.compress(&mut exact[1..], data, format);
+        assert_eq!(result, Err(Error::NoRoom));
+        size
+    })
+}
+
+#[test]
+fn compresses_random_data() {
+    let mut random = TinyMt::from_seed(5);
+    let mut compressor = Box::new(Compressor::new());
+    let mut workspace = Workspace::new();
+    for round in 0..200 {
+        let size = match round {
+            0..40 => round,
+            _ => random.next_u32() as usize % (1 << (round % 19)),
+        };
+        let data = common::random_data(&mut random, size);
+        check_compressor(&mut compressor, &mut workspace, &data);
+    }
+}
+
+#[test]
+fn compresses_extreme_data() {
+    let mut random = TinyMt::from_seed(6);
+    let mut compressor = Box::new(Compressor::new());
+    let mut workspace = Workspace::new();
+    let mut check = |data: &[u8]| check_compressor(&mut compressor, &mut workspace, data);
+
+    assert!(check(&[7; 0x2_0000])[0] < 32);
+    assert!(check(&vec![0; 0x2_0001])[0] < 40);
+    let sizes = check(&text().repeat(30));
+    assert!(sizes[0] < 2 * BIC.len());
+
+    // Blocks that do not get smaller are stored.
+    let noise: Vec<u8> = (0..300_000).map(|_| random.next_u32() as u8).collect();
+    assert_eq!(check(&noise)[0], noise.len() + 9 + 3 * 3);
+    // The copies are farther away than a decoder with a small buffer can go.
+    let mut large = noise.repeat(8);
+    large.extend_from_slice(&noise);
+    assert!(check(&large)[0] < 2 * noise.len());
+
+    // Only few literals, but very different numbers of every symbol.
+    for shift in 1..5 {
+        let data: Vec<u8> = (0..50_000)
+            .map(|_| (random.next_u32().leading_zeros() * shift) as u8)
+            .collect();
+        check(&data);
+        let skewed: Vec<u8> = (0..50_000)
+            .map(|_| ((random.next_u32() >> shift) as u8).leading_zeros() as u8 ^ 0xFF)
+            .collect();
+        check(&skewed);
+    }
 }

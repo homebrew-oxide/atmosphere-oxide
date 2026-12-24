@@ -5,7 +5,124 @@
 
 use core::ops::Range;
 
-use crate::{Error, copy_match};
+use crate::{
+    Error, copy_match,
+    writer::{Writer, common_size, common_size_at_end},
+};
+
+const MIN_MATCH: usize = 4;
+const MAX_OFFSET: usize = 0xFFFF;
+const HASH_LOG: u32 = 12;
+
+/// Returns how large a compressed block can get, for data that does not compress at all.
+#[doc(alias = "LZ4_compressBound")]
+pub const fn max_compressed_size(size: usize) -> usize {
+    size + size / 255 + 16
+}
+
+/// Compresses blocks. It has 16 KiB, which can be in a `static`.
+#[derive(Debug)]
+pub struct Compressor {
+    /// One more than the position where four bytes with this hash were last seen, or zero.
+    positions: [u32; 1 << HASH_LOG],
+}
+
+impl Compressor {
+    #[allow(
+        clippy::new_without_default,
+        reason = "a default value would go through the stack"
+    )]
+    pub const fn new() -> Self {
+        Self {
+            positions: [0; 1 << HASH_LOG],
+        }
+    }
+
+    /// Compresses the input to a block and returns the size of the block.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the input has 4 GiB or more.
+    #[doc(alias = "CompressLZ4")]
+    #[doc(alias = "LZ4_compress_default")]
+    pub fn compress(&mut self, output: &mut [u8], input: &[u8]) -> Result<usize, Error> {
+        /// The format wants the last match to begin that far before the end, and that many
+        /// literals after it.
+        const LAST_MATCH: usize = 12;
+        const LAST_LITERALS: usize = 5;
+
+        assert!(u32::try_from(input.len()).is_ok(), "too much data");
+        self.positions.fill(0);
+        let mut writer = Writer::new(output);
+        let mut literals = 0;
+        let mut position = 0;
+        while position + LAST_MATCH <= input.len() {
+            let candidate = self.replace(input, position);
+            let is_near = |candidate: &usize| {
+                position - candidate <= MAX_OFFSET
+                    && input[*candidate..][..MIN_MATCH] == input[position..][..MIN_MATCH]
+            };
+            let Some(candidate) = candidate.filter(is_near) else {
+                // Data that does not repeat for a while is skipped faster and faster.
+                position += 1 + (position - literals) / 64;
+                continue;
+            };
+            let end = input.len() - LAST_LITERALS;
+            let size = common_size(&input[candidate..], &input[position..end]);
+            let before = common_size_at_end(&input[..candidate], &input[literals..position]);
+            write_sequence(
+                &mut writer,
+                &input[literals..position - before],
+                Some((position - candidate, size + before)),
+            )?;
+            position += size;
+            literals = position;
+            self.replace(input, position - 2);
+        }
+        write_sequence(&mut writer, &input[literals..], None)?;
+        Ok(writer.position())
+    }
+
+    /// Remembers a position, and returns the last one with the same hash.
+    fn replace(&mut self, input: &[u8], position: usize) -> Option<usize> {
+        let bytes = *input[position..].first_chunk().expect("four bytes");
+        let hash = u32::from_le_bytes(bytes).wrapping_mul(0x9E37_79B1) >> (32 - HASH_LOG);
+        let entry = &mut self.positions[hash as usize];
+        let last = core::mem::replace(entry, position as u32 + 1);
+        (last as usize).checked_sub(1)
+    }
+}
+
+/// Writes literals and a match, which has an offset and a size. The last sequence has no match.
+fn write_sequence(
+    writer: &mut Writer<'_>,
+    literals: &[u8],
+    repeated: Option<(usize, usize)>,
+) -> Result<(), Error> {
+    let (offset, size) = repeated.unwrap_or((0, MIN_MATCH));
+    let lengths = [literals.len(), size - MIN_MATCH];
+    let [high, low] = lengths.map(|length| length.min(0xF) as u8);
+    writer.push(high << 4 | low)?;
+    write_length(writer, lengths[0])?;
+    writer.extend(literals)?;
+    if repeated.is_some() {
+        writer.number(offset as u64, 2)?;
+        write_length(writer, lengths[1])?;
+    }
+    Ok(())
+}
+
+/// Writes the part of a length that is not in the token.
+fn write_length(writer: &mut Writer<'_>, length: usize) -> Result<(), Error> {
+    if let Some(mut rest) = length.checked_sub(0xF) {
+        while rest >= 0xFF {
+            writer.push(0xFF)?;
+            rest -= 0xFF;
+        }
+        writer.push(rest as u8)?;
+    }
+    Ok(())
+}
 
 /// Decompresses a block and returns the size of the output.
 #[doc(alias = "DecompressLZ4")]
@@ -150,8 +267,6 @@ impl Memory for InPlace<'_> {
 }
 
 fn decompress_from(memory: &mut impl Memory, input: Range<usize>) -> Result<usize, Error> {
-    const MIN_MATCH: usize = 4;
-
     let Range {
         start: mut read,
         end,

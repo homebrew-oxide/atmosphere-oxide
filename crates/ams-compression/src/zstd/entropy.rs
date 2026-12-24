@@ -9,6 +9,12 @@ use crate::Error;
 /// The number of symbols that a table can have.
 pub const SYMBOL_COUNT: usize = 53;
 
+/// The smallest logarithm of the size of a table that is stored.
+pub const MIN_LOG: u32 = 5;
+
+/// The largest number of a symbol in the interpolative format.
+pub const MAX_SYMBOL_COUNT_BIC: u32 = 0x34;
+
 /// How often each symbol is in a table. Rare symbols have the count -1.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Counts {
@@ -43,7 +49,7 @@ impl Counts {
             (bits & ((1 << count) - 1), position)
         };
 
-        let log = read(4).0 + 5;
+        let log = read(4).0 + MIN_LOG;
         let mut counts = [0; SYMBOL_COUNT];
         let mut symbol = 0;
         let mut left = 1_u32 << log;
@@ -82,16 +88,14 @@ impl Counts {
     /// sides limit the possible values.
     #[doc(alias = "FSE_readNCount_bic")]
     fn parse_bic(data: &mut &[u8], symbols: usize) -> Result<Self, Error> {
-        const MAX_SYMBOL_COUNT: u32 = 0x34;
-
         let header = take_byte(data)?;
         let has_rare_symbols = u32::from(header >> 7);
         let mut number = Number::new(take(data, usize::from(header & 0x7F))?);
-        let last_symbol = number.take(MAX_SYMBOL_COUNT) + 1;
+        let last_symbol = number.take(MAX_SYMBOL_COUNT_BIC) + 1;
         if last_symbol as usize >= symbols {
             return Err(Error::Corrupted);
         }
-        let log = number.take(8) + 5;
+        let log = number.take(8) + MIN_LOG;
         let size = 1 << log;
 
         // Every count is one larger if there are rare symbols, so that none is negative.
@@ -166,6 +170,33 @@ impl<'a> Number<'a> {
     }
 }
 
+/// Calls `place` with every index of the table and its symbol.
+///
+/// Rare symbols are at the end, the others are spread over the rest.
+pub fn spread(counts: &Counts, mut place: impl FnMut(usize, u8)) {
+    let size = 1 << counts.log;
+    let mut end = size;
+    for (symbol, &count) in counts.counts.iter().enumerate() {
+        if count < 0 {
+            end -= 1;
+            place(end, symbol as u8);
+        }
+    }
+    let step = size / 2 + size / 8 + 3;
+    let mut index = 0;
+    for (symbol, &count) in counts.counts.iter().enumerate() {
+        for _ in 0..count.max(0) {
+            place(index, symbol as u8);
+            loop {
+                index = (index + step) % size;
+                if index < end {
+                    break;
+                }
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Entry {
     symbol: u8,
@@ -218,30 +249,8 @@ impl<const SIZE: usize> FseTable<SIZE> {
         let size = 1 << counts.log;
         let entries = self.entries.get_mut(..size).ok_or(Error::Corrupted)?;
 
-        // Rare symbols are at the end, the others are spread over the rest.
-        let mut end = size;
-        let mut next = [0_u16; SYMBOL_COUNT];
-        for (symbol, &count) in counts.counts.iter().enumerate() {
-            next[symbol] = count.unsigned_abs();
-            if count < 0 {
-                end -= 1;
-                entries[end].symbol = symbol as u8;
-            }
-        }
-        let step = size / 2 + size / 8 + 3;
-        let mut index = 0;
-        for (symbol, &count) in counts.counts.iter().enumerate() {
-            for _ in 0..count.max(0) {
-                entries[index].symbol = symbol as u8;
-                loop {
-                    index = (index + step) % size;
-                    if index < end {
-                        break;
-                    }
-                }
-            }
-        }
-
+        spread(counts, |index, symbol| entries[index].symbol = symbol);
+        let mut next = counts.counts.map(i16::unsigned_abs);
         for entry in entries {
             let state = &mut next[usize::from(entry.symbol)];
             let bits = counts.log - state.ilog2();
