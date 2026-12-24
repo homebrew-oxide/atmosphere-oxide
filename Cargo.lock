@@ -46,11 +46,11 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 [[package]]
 name = "ams-boot2"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-cfg",
  "ams-dd",
  "ams-fs",
- "ams-fs-mock",
  "ams-gpio",
  "ams-ncm-types",
  "ams-os",
@@ -84,6 +84,7 @@ dependencies = [
 [[package]]
 name = "ams-cal"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-fs",
  "ams-results",
@@ -92,13 +93,12 @@ dependencies = [
 [[package]]
 name = "ams-capsrv"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-ncm-types",
- "ams-os",
  "ams-results",
  "ams-sf",
  "ams-sm",
- "ams-svc-user",
  "ams-util",
  "bitflags",
  "bytemuck",
@@ -107,9 +107,9 @@ dependencies = [
 [[package]]
 name = "ams-cfg"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-fs",
- "ams-fs-mock",
  "ams-ini",
  "ams-ncm-types",
  "ams-os",
@@ -121,22 +121,15 @@ dependencies = [
 [[package]]
 name = "ams-cfg-console"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-cfg",
  "ams-fs",
  "ams-fs-client",
- "ams-fssrv-adapters",
- "ams-fssrv-sf",
  "ams-hid",
  "ams-ncm-types",
- "ams-os",
  "ams-results",
- "ams-sf",
  "ams-sm",
- "ams-sm-mock",
- "ams-svc",
- "ams-svc-user",
- "bytemuck",
 ]
 
 [[package]]
@@ -162,6 +155,7 @@ dependencies = [
 [[package]]
 name = "ams-common"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "bytemuck",
 ]
@@ -169,12 +163,7 @@ dependencies = [
 [[package]]
 name = "ams-compression"
 version = "0.1.0"
-dependencies = [
- "ams-pack",
- "ams-util",
- "lz4_flex",
- "ruzstd",
-]
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 
 [[package]]
 name = "ams-creport"
@@ -201,13 +190,12 @@ dependencies = [
 [[package]]
 name = "ams-crypto"
 version = "0.1.0"
-dependencies = [
- "ams-crypto-vectors",
-]
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 
 [[package]]
 name = "ams-crypto-arm64"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-crypto",
 ]
@@ -215,10 +203,12 @@ dependencies = [
 [[package]]
 name = "ams-crypto-vectors"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 
 [[package]]
 name = "ams-cs"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-capsrv",
  "ams-host-socket",
@@ -230,9 +220,7 @@ dependencies = [
  "ams-results",
  "ams-scs",
  "ams-settings",
- "ams-sf",
  "ams-sm",
- "ams-svc-user",
  "ams-util",
  "bytemuck",
 ]
@@ -253,6 +241,7 @@ dependencies = [
 [[package]]
 name = "ams-dd"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-common",
  "ams-reg",
@@ -264,6 +253,7 @@ dependencies = [
 [[package]]
 name = "ams-dd-user"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-common",
  "ams-dd",
@@ -278,18 +268,18 @@ dependencies = [
 [[package]]
 name = "ams-ddsf"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-dd",
  "ams-os",
  "ams-results",
- "ams-svc-user",
- "ams-util",
  "bitflags",
 ]
 
 [[package]]
 name = "ams-diag"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-os",
  "ams-results",
@@ -330,6 +320,7 @@ dependencies = [
 [[package]]
 name = "ams-dmnt"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-ncm-types",
  "ams-os",
@@ -363,10 +354,10 @@ dependencies = [
 [[package]]
 name = "ams-emummc-api"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-fs",
  "ams-os",
- "ams-results",
  "ams-spl",
  "ams-util",
 ]
@@ -374,16 +365,13 @@ dependencies = [
 [[package]]
 name = "ams-erpt"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
- "ams-common",
  "ams-crypto",
  "ams-err",
  "ams-fs",
  "ams-fs-atmosphere",
  "ams-fs-client",
- "ams-fs-mock",
- "ams-fssrv-adapters",
- "ams-fssrv-sf",
  "ams-ncm-types",
  "ams-os",
  "ams-psc",
@@ -403,6 +391,7 @@ dependencies = [
 [[package]]
 name = "ams-err"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-results",
  "ams-sf",
@@ -429,6 +418,7 @@ dependencies = [
 [[package]]
 name = "ams-exo-mock"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-reg",
  "ams-util",
@@ -477,15 +467,15 @@ dependencies = [
 [[package]]
 name = "ams-fat"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
- "ams-fat-mock",
  "bitflags",
- "bytemuck",
 ]
 
 [[package]]
 name = "ams-fat-mock"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-fat",
 ]
@@ -493,6 +483,7 @@ dependencies = [
 [[package]]
 name = "ams-fatal"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-ncm-types",
  "ams-sf",
@@ -502,6 +493,7 @@ dependencies = [
 [[package]]
 name = "ams-fs"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-ncm-types",
  "ams-os",
@@ -514,27 +506,24 @@ dependencies = [
 [[package]]
 name = "ams-fs-atmosphere"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-fs",
  "ams-fs-client",
- "ams-fssrv-adapters",
- "ams-fssrv-sf",
  "ams-fssystem-fs",
  "ams-ncm-types",
  "ams-os",
  "ams-results",
- "ams-sf",
- "ams-svc-user",
  "bytemuck",
 ]
 
 [[package]]
 name = "ams-fs-client"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-common",
  "ams-fs",
- "ams-fssrv-adapters",
  "ams-fssrv-sf",
  "ams-ncm-types",
  "ams-os",
@@ -583,6 +572,7 @@ dependencies = [
 [[package]]
 name = "ams-fs-mock"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-fs",
  "ams-results",
@@ -591,8 +581,8 @@ dependencies = [
 [[package]]
 name = "ams-fssrv"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
- "ams-common",
  "ams-crypto",
  "ams-fs",
  "ams-fs-client",
@@ -600,16 +590,13 @@ dependencies = [
  "ams-fssrv-sf",
  "ams-fssystem",
  "ams-fssystem-fs",
- "ams-fssystem-mock",
  "ams-mem",
  "ams-ncm-types",
  "ams-os",
  "ams-results",
  "ams-sf",
  "ams-sm",
- "ams-smc",
  "ams-spl",
- "ams-svc",
  "ams-svc-user",
  "bitflags",
  "bytemuck",
@@ -618,20 +605,19 @@ dependencies = [
 [[package]]
 name = "ams-fssrv-adapters"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-fs",
- "ams-fs-client",
  "ams-fssrv-sf",
- "ams-os",
  "ams-results",
  "ams-sf",
- "ams-svc-user",
  "bytemuck",
 ]
 
 [[package]]
 name = "ams-fssrv-sf"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-fs",
  "ams-ncm-types",
@@ -644,19 +630,16 @@ dependencies = [
 [[package]]
 name = "ams-fssystem"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-compression",
  "ams-crypto",
  "ams-crypto-arm64",
- "ams-crypto-vectors",
  "ams-fs",
- "ams-fssystem-mock",
  "ams-ncm-types",
  "ams-os",
  "ams-results",
- "ams-sf",
  "ams-spl",
- "ams-svc-user",
  "ams-util",
  "bytemuck",
 ]
@@ -664,12 +647,12 @@ dependencies = [
 [[package]]
 name = "ams-fssystem-fs"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-crypto",
  "ams-crypto-arm64",
  "ams-fs",
  "ams-fs-client",
- "ams-fssrv-adapters",
  "ams-fssrv-sf",
  "ams-fssystem",
  "ams-ncm-types",
@@ -684,6 +667,7 @@ dependencies = [
 [[package]]
 name = "ams-fssystem-mock"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-crypto",
  "ams-fs",
@@ -771,18 +755,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ams-gc"
-version = "0.1.0"
-dependencies = [
- "ams-crypto",
- "ams-crypto-arm64",
- "ams-ncm-types",
- "ams-results",
- "ams-util",
- "bytemuck",
-]
-
-[[package]]
 name = "ams-gdb-server"
 version = "0.1.0"
 dependencies = [
@@ -807,18 +779,17 @@ dependencies = [
 [[package]]
 name = "ams-gpio"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-common",
  "ams-dd",
  "ams-dd-user",
  "ams-ddsf",
- "ams-exo-mock",
  "ams-os",
  "ams-reg",
  "ams-results",
  "ams-sf",
  "ams-smc",
- "ams-svc-user",
  "ams-tegra",
  "ams-wec",
 ]
@@ -839,6 +810,7 @@ dependencies = [
 [[package]]
 name = "ams-hid"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-common",
  "ams-os",
@@ -852,17 +824,14 @@ dependencies = [
 [[package]]
 name = "ams-host-socket"
 version = "0.1.0"
-dependencies = [
- "ams-os",
- "ams-svc-user",
-]
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 
 [[package]]
 name = "ams-htc"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-htclow",
- "ams-htclow-mock",
  "ams-mem",
  "ams-os",
  "ams-results",
@@ -875,46 +844,43 @@ dependencies = [
 [[package]]
 name = "ams-htc-server"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-htc",
  "ams-htcfs",
  "ams-htclow",
- "ams-htclow-mock",
  "ams-os",
  "ams-psc",
  "ams-results",
  "ams-sf",
  "ams-sm",
- "ams-svc-user",
  "ams-tma",
 ]
 
 [[package]]
 name = "ams-htc-tenv"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
- "ams-os",
  "ams-results",
  "ams-sf",
  "ams-sm",
- "ams-svc-user",
  "bytemuck",
 ]
 
 [[package]]
 name = "ams-htcfs"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-fs",
  "ams-htc",
  "ams-htclow",
- "ams-htclow-mock",
  "ams-mem",
  "ams-os",
  "ams-results",
  "ams-sf",
  "ams-sm",
- "ams-svc-user",
  "ams-tma",
  "bytemuck",
 ]
@@ -922,16 +888,13 @@ dependencies = [
 [[package]]
 name = "ams-htclow"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
- "ams-common",
- "ams-htclow-mock",
  "ams-mem",
  "ams-os",
  "ams-results",
- "ams-sf",
  "ams-sm",
  "ams-socket",
- "ams-svc-user",
  "ams-usb",
  "ams-util",
  "bytemuck",
@@ -940,6 +903,7 @@ dependencies = [
 [[package]]
 name = "ams-htclow-mock"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-htclow",
  "ams-os",
@@ -950,6 +914,7 @@ dependencies = [
 [[package]]
 name = "ams-htcs"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-host-socket",
  "ams-os",
@@ -965,12 +930,10 @@ dependencies = [
 [[package]]
 name = "ams-htcs-server"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
- "ams-host-socket",
  "ams-htc",
  "ams-htclow",
- "ams-htclow-mock",
- "ams-htcs",
  "ams-mem",
  "ams-os",
  "ams-results",
@@ -979,25 +942,23 @@ dependencies = [
  "ams-svc",
  "ams-svc-user",
  "ams-tma",
- "ams-util",
  "bytemuck",
 ]
 
 [[package]]
 name = "ams-i2c"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-common",
  "ams-dd",
  "ams-dd-user",
  "ams-ddsf",
- "ams-exo-mock",
  "ams-os",
  "ams-pcv",
  "ams-reg",
  "ams-results",
  "ams-sf",
- "ams-svc-user",
  "ams-tegra",
  "ams-util",
  "bitflags",
@@ -1007,10 +968,12 @@ dependencies = [
 [[package]]
 name = "ams-ini"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 
 [[package]]
 name = "ams-jpeg"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 
 [[package]]
 name = "ams-kern"
@@ -1118,6 +1081,7 @@ version = "0.1.0"
 [[package]]
 name = "ams-kvdb"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-fs",
  "ams-os",
@@ -1128,6 +1092,7 @@ dependencies = [
 [[package]]
 name = "ams-ldr"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-fs",
  "ams-ncm-types",
@@ -1143,11 +1108,11 @@ dependencies = [
 [[package]]
 name = "ams-lm"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-diag",
  "ams-fs",
  "ams-fs-client",
- "ams-fs-mock",
  "ams-host-socket",
  "ams-os",
  "ams-psc",
@@ -1155,7 +1120,6 @@ dependencies = [
  "ams-settings",
  "ams-sf",
  "ams-sm",
- "ams-svc-user",
  "ams-time",
  "ams-util",
  "bitflags",
@@ -1165,35 +1129,29 @@ dependencies = [
 [[package]]
 name = "ams-lmem"
 version = "0.1.0"
-dependencies = [
- "ams-util",
-]
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 
 [[package]]
 name = "ams-lr"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
- "ams-fs",
- "ams-fs-mock",
  "ams-ncm",
  "ams-ncm-types",
  "ams-os",
  "ams-results",
  "ams-sf",
  "ams-sm",
- "ams-svc-user",
- "bytemuck",
 ]
 
 [[package]]
 name = "ams-mem"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-crypto",
  "ams-lmem",
  "ams-os",
- "ams-svc-user",
- "ams-util",
 ]
 
 [[package]]
@@ -1209,6 +1167,7 @@ dependencies = [
 [[package]]
 name = "ams-mitm"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-os",
  "ams-results",
@@ -1266,23 +1225,21 @@ dependencies = [
 [[package]]
 name = "ams-ncm"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-crypto",
  "ams-crypto-arm64",
  "ams-fs",
  "ams-fs-client",
- "ams-fssrv-adapters",
  "ams-fssrv-sf",
  "ams-fssystem-fs",
  "ams-kvdb",
  "ams-mem",
- "ams-ncm-mock",
  "ams-ncm-types",
  "ams-os",
  "ams-results",
  "ams-sf",
  "ams-sm",
- "ams-svc-user",
  "ams-util",
  "bitflags",
  "bytemuck",
@@ -1291,6 +1248,7 @@ dependencies = [
 [[package]]
 name = "ams-ncm-mock"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-fs",
  "ams-ncm",
@@ -1302,6 +1260,7 @@ dependencies = [
 [[package]]
 name = "ams-ncm-types"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-sf",
  "ams-util",
@@ -1311,12 +1270,11 @@ dependencies = [
 [[package]]
 name = "ams-nim"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
- "ams-os",
  "ams-results",
  "ams-sf",
  "ams-sm",
- "ams-svc-user",
  "ams-util",
  "bytemuck",
 ]
@@ -1342,10 +1300,12 @@ dependencies = [
 [[package]]
 name = "ams-nsd"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 
 [[package]]
 name = "ams-os"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-common",
  "ams-results",
@@ -1359,8 +1319,8 @@ dependencies = [
 [[package]]
 name = "ams-osdbg"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
- "ams-os",
  "ams-results",
  "ams-svc",
  "ams-svc-user",
@@ -1370,9 +1330,9 @@ dependencies = [
 [[package]]
 name = "ams-pack"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-crypto",
- "ams-pack-mock",
  "ams-svc",
  "bytemuck",
  "lz4_flex",
@@ -1383,6 +1343,7 @@ dependencies = [
 [[package]]
 name = "ams-pack-mock"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "nx-format",
 ]
@@ -1390,9 +1351,9 @@ dependencies = [
 [[package]]
 name = "ams-patcher"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-fs",
- "ams-fs-mock",
  "ams-os",
  "ams-ro",
 ]
@@ -1400,6 +1361,7 @@ dependencies = [
 [[package]]
 name = "ams-pcv"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-dd",
  "ams-results",
@@ -1408,6 +1370,7 @@ dependencies = [
 [[package]]
 name = "ams-pgl"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-ncm-types",
  "ams-os",
@@ -1422,9 +1385,9 @@ dependencies = [
 [[package]]
 name = "ams-pinmux"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-dd-user",
- "ams-exo-mock",
  "ams-reg",
  "ams-smc",
  "ams-tegra",
@@ -1433,6 +1396,7 @@ dependencies = [
 [[package]]
 name = "ams-pm"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-ncm-types",
  "ams-os",
@@ -1448,6 +1412,7 @@ dependencies = [
 [[package]]
 name = "ams-powctl"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-dd",
  "ams-gpio",
@@ -1455,38 +1420,36 @@ dependencies = [
  "ams-os",
  "ams-results",
  "ams-smc",
- "ams-svc-user",
  "ams-util",
 ]
 
 [[package]]
 name = "ams-psc"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-ncm-types",
  "ams-os",
  "ams-results",
  "ams-sf",
  "ams-sm",
- "ams-svc-user",
  "bytemuck",
 ]
 
 [[package]]
 name = "ams-pwm"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-common",
  "ams-dd",
  "ams-dd-user",
  "ams-ddsf",
- "ams-exo-mock",
  "ams-os",
  "ams-pcv",
  "ams-reg",
  "ams-results",
  "ams-sf",
- "ams-svc-user",
  "ams-tegra",
  "ams-util",
 ]
@@ -1501,14 +1464,17 @@ dependencies = [
 [[package]]
 name = "ams-reg"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 
 [[package]]
 name = "ams-results"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 
 [[package]]
 name = "ams-ro"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-ldr",
  "ams-ncm-types",
@@ -1524,6 +1490,7 @@ dependencies = [
 [[package]]
 name = "ams-runtime"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-common",
  "ams-diag",
@@ -1539,6 +1506,7 @@ dependencies = [
 [[package]]
 name = "ams-scs"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-host-socket",
  "ams-ldr",
@@ -1548,7 +1516,6 @@ dependencies = [
  "ams-pm",
  "ams-results",
  "ams-sf",
- "ams-svc-user",
  "ams-util",
  "bytemuck",
 ]
@@ -1556,6 +1523,7 @@ dependencies = [
 [[package]]
 name = "ams-sdmmc"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-dd",
  "ams-reg",
@@ -1592,50 +1560,33 @@ dependencies = [
 [[package]]
 name = "ams-settings"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-os",
  "ams-results",
  "ams-sf",
  "ams-sm",
- "ams-svc-user",
  "bytemuck",
-]
-
-[[package]]
-name = "ams-settings-store"
-version = "0.1.0"
-dependencies = [
- "ams-diag",
- "ams-fs",
- "ams-fs-mock",
- "ams-ncm-types",
- "ams-os",
- "ams-results",
- "ams-settings",
- "ams-smc",
- "ams-svc-user",
- "ams-util",
 ]
 
 [[package]]
 name = "ams-sf"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-common",
  "ams-os",
  "ams-results",
  "ams-svc",
  "ams-svc-user",
- "ams-util",
  "bytemuck",
- "nx-sf",
 ]
 
 [[package]]
 name = "ams-sm"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
- "ams-os",
  "ams-results",
  "ams-sf",
  "ams-svc-user",
@@ -1646,6 +1597,7 @@ dependencies = [
 [[package]]
 name = "ams-sm-mock"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-mitm",
  "ams-os",
@@ -1658,6 +1610,7 @@ dependencies = [
 [[package]]
 name = "ams-smc"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-results",
 ]
@@ -1665,8 +1618,8 @@ dependencies = [
 [[package]]
 name = "ams-socket"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
- "ams-mem",
  "ams-os",
  "ams-results",
  "ams-sf",
@@ -1681,6 +1634,7 @@ dependencies = [
 [[package]]
 name = "ams-spl"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-os",
  "ams-results",
@@ -1717,17 +1671,16 @@ dependencies = [
 [[package]]
 name = "ams-sprofile"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-crypto",
  "ams-fs",
  "ams-fs-client",
- "ams-fs-mock",
  "ams-ncm-types",
  "ams-os",
  "ams-results",
  "ams-sf",
  "ams-sm",
- "ams-svc-user",
  "ams-util",
  "bytemuck",
 ]
@@ -1735,6 +1688,7 @@ dependencies = [
 [[package]]
 name = "ams-svc"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-results",
  "ams-util",
@@ -1745,6 +1699,7 @@ dependencies = [
 [[package]]
 name = "ams-svc-user"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-results",
  "ams-svc",
@@ -1787,6 +1742,7 @@ dependencies = [
 [[package]]
 name = "ams-tegra"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-reg",
 ]
@@ -1804,6 +1760,7 @@ dependencies = [
 [[package]]
 name = "ams-time"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-os",
  "ams-results",
@@ -1817,6 +1774,7 @@ dependencies = [
 [[package]]
 name = "ams-tma"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-fs",
  "ams-fssrv-sf",
@@ -1828,11 +1786,11 @@ dependencies = [
 [[package]]
 name = "ams-updater"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-crypto",
  "ams-crypto-arm64",
  "ams-fs",
- "ams-fs-mock",
  "ams-ncm-types",
  "ams-results",
  "ams-smc",
@@ -1842,9 +1800,9 @@ dependencies = [
 [[package]]
 name = "ams-usb"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-common",
- "ams-mem",
  "ams-os",
  "ams-results",
  "ams-sf",
@@ -1858,14 +1816,15 @@ dependencies = [
 [[package]]
 name = "ams-util"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 
 [[package]]
 name = "ams-wec"
 version = "0.1.0"
+source = "git+https://github.com/homebrew-oxide/atmosphere-libs-oxide#9e83184b9c8941af74fde0d9177d48ed6f973731"
 dependencies = [
  "ams-dd",
  "ams-dd-user",
- "ams-exo-mock",
  "ams-reg",
  "ams-tegra",
 ]
@@ -2690,15 +2649,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ruzstd"
-version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
-dependencies = [
- "twox-hash",
-]
-
-[[package]]
 name = "serde"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2902,12 +2852,6 @@ checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 dependencies = [
  "core_maths",
 ]
-
-[[package]]
-name = "twox-hash"
-version = "2.1.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
 name = "uam"

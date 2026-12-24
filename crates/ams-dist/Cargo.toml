@@ -18,13 +18,13 @@ required-features = ["cli"]
 ams-common.workspace = true
 ams-crypto.workspace = true
 ams-key-input.workspace = true
-ams-pack = { path = "../ams-pack" }
+ams-pack.workspace = true
 miniz_oxide = "0.8"
 serde_json = "1"
 lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
 
 [dev-dependencies]
-ams-pack-mock = { path = "../ams-pack-mock" }
+ams-pack-mock.workspace = true
 nx-format = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
 
 [lints]

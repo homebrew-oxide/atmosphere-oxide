@@ -32,7 +32,7 @@ ams-common.workspace = true
 ams-fs-mock.workspace = true
 ams-fssrv-adapters.workspace = true
 ams-fssrv-sf.workspace = true
-ams-pack = { path = "../../crates/ams-pack" }
+ams-pack.workspace = true
 ams-util.workspace = true
 lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode"] }
 

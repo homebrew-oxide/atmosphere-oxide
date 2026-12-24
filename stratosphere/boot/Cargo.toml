@@ -53,7 +53,7 @@ ams-key-input.workspace = true
 ams-exo-mock.workspace = true
 ams-fssrv-adapters.workspace = true
 ams-fssrv-sf.workspace = true
-ams-pack = { path = "../../crates/ams-pack" }
+ams-pack.workspace = true
 ams-sf.workspace = true
 ams-spl-server.workspace = true
 ams-svc.workspace = true

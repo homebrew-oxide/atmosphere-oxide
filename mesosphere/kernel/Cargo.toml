@@ -33,7 +33,7 @@ bitflags.workspace = true
 bytemuck.workspace = true
 
 [target.'cfg(not(any(target_os = "none", target_os = "horizon")))'.dev-dependencies]
-ams-pack.path = "../../crates/ams-pack"
+ams-pack.workspace = true
 
 [lints]
 workspace = true
