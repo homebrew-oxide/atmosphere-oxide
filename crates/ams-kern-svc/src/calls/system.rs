@@ -3,7 +3,7 @@
 
 //! Calls for the whole system, and the ones around exceptions.
 
-use ams_kern::{exception, sleep};
+use ams_kern::{exception, log, sleep};
 use ams_kern_arch::timer;
 use ams_kern_base::{cache, secure_monitor};
 use ams_kern_core::address::{PhysicalAddress, ProcessAddress};
@@ -45,14 +45,15 @@ pub fn read_write_register(
     Ok(())
 }
 
-/// Takes a text for a debugger. The kernel only checks it, because it has no
-/// place to print it.
+/// Takes a text for a debugger. Only a kernel with debug assertions prints it, the
+/// others just check it.
 #[doc(alias = "OutputDebugString")]
 pub fn output_debug_string(text: UserPointer<u8>, size: Size) -> Result {
     if size.0 == 0 {
         return Ok(());
     }
-    check_array(text.address(), size.0, 1)
+    check_array(text.address(), size.0, 1)?;
+    log::print_user(text, size.0)
 }
 
 /// Prints something about the kernel. That is only for kernels that are built for
