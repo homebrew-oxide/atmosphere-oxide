@@ -1,0 +1,28 @@
+[package]
+name = "htc"
+description = "Connects the console with a development computer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-common.workspace = true
+ams-htc.workspace = true
+ams-htc-server.workspace = true
+ams-htcfs.workspace = true
+ams-htclow.workspace = true
+ams-htcs-server.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-runtime.workspace = true
+ams-settings.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-tma.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-mem.workspace = true
+
+[lints]
+workspace = true

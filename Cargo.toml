@@ -10,7 +10,6 @@ exclude = [
     "stratosphere/cs",
     "stratosphere/eclct.stub",
     "stratosphere/fs",
-    "stratosphere/htc",
     "stratosphere/jpegdec",
     "stratosphere/loader",
     "stratosphere/pgl",

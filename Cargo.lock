@@ -2070,6 +2070,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "htc"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-htc",
+ "ams-htc-server",
+ "ams-htcfs",
+ "ams-htclow",
+ "ams-htcs-server",
+ "ams-mem",
+ "ams-os",
+ "ams-results",
+ "ams-runtime",
+ "ams-settings",
+ "ams-sf",
+ "ams-sm",
+ "ams-tma",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
