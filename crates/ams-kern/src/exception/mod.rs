@@ -381,8 +381,12 @@ fn handle_exception(
             fault.instruction = read_instruction(&context);
         }
         class::SVC_32 | class::SVC_64 => {
-            // The process stays at the instruction that it cannot use.
+            // The process stays at the instruction that it cannot use, but loses the
+            // same registers as in a call.
             context.pc -= context.call_size();
+            if context.is_64_bit() {
+                context.x[8..18].fill(0);
+            }
             fault.far = context.pc;
             frame.write(&context);
         }

@@ -584,6 +584,31 @@ fn a_process_handles_its_exceptions() {
 }
 
 #[test]
+fn a_refused_call_clears_the_same_registers_as_others() {
+    let kernel = Kernel::new();
+    kernel.run(|| {
+        let process = new_process(BITS_64, &CALLS, |_| {
+            let refused = Cause::Synchronous(ExceptionRegisters {
+                esr: 0x15 << 26 | SvcId::SetHeapSize as u64,
+                ..Default::default()
+            });
+            raise(refused, |registers| {
+                registers.pc = 0x7004;
+                registers.x[..20].fill(5);
+            });
+            supervisor_call(SvcId::ReturnFromException as u8, [0; 8]);
+            let frame = control::UserFrame::current().unwrap().read();
+            assert_eq!(frame.pc, 0x7000);
+            assert_eq!(frame.x[..8], [5; 8]);
+            assert_eq!(frame.x[8..18], [0; 10]);
+            assert_eq!(frame.x[18..20], [5; 2]);
+            Process::exit_current(1);
+        });
+        assert_eq!(run_to_end(&process), 1);
+    });
+}
+
+#[test]
 fn an_interrupted_thread_can_keep_its_core() {
     let kernel = Kernel::new();
     kernel.run(|| {
