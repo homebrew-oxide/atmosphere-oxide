@@ -104,6 +104,7 @@ ams-ncm-types = { path = "crates/ams-ncm-types" }
 ams-nim = { path = "crates/ams-nim" }
 ams-os = { path = "crates/ams-os" }
 ams-osdbg = { path = "crates/ams-osdbg" }
+ams-patcher = { path = "crates/ams-patcher" }
 ams-pcv = { path = "crates/ams-pcv" }
 ams-pgl = { path = "crates/ams-pgl" }
 ams-pinmux = { path = "crates/ams-pinmux" }

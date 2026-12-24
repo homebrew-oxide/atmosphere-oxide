@@ -1103,6 +1103,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-patcher"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-fs-mock",
+ "ams-os",
+ "ams-ro",
+]
+
+[[package]]
 name = "ams-pcv"
 version = "0.1.0"
 dependencies = [
