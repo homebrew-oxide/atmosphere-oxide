@@ -10,7 +10,8 @@ use std::process::ExitCode;
 
 use ams_pack::package3::{self, Parts, Versions};
 use ams_pack::{
-    Descriptor, Error, Result, dist, elf::Elf, image, kip, npdm, nro, nso, pfs0, read, romfs, write,
+    Descriptor, Error, Result, dist, elf::Elf, image, keys, kip, npdm, nro, nso, pfs0, read, romfs,
+    write,
 };
 
 const USAGE: &str = "\
@@ -28,6 +29,8 @@ usage: ams-pack <command>
   exosphere <loader_stub.bin> <out>        exosphere.bin
   mesosphere <kernel_ldr.bin> <kernel.bin> <out> [<kip>...]
   package3 <folder> <out> [--revision <hex>]
+  keys --from <Atmosphere source folder> <out>
+                                           the file for AMS_KEYS
   dist <out> --target <cargo target folder> --tsec-keygen <file>
        [--source <repository>] [--profile release] [--splash <file>] [--revision <hex>]";
 
@@ -123,6 +126,10 @@ fn run(mut arguments: Vec<String>) -> Result<()> {
         };
         assets = option(&mut arguments, "--romfs")?;
     }
+    let mut original = None;
+    if command == "keys" {
+        original = option(&mut arguments, "--from")?;
+    }
     let revision = if command == "package3" || command == "dist" {
         revision(&mut arguments)?
     } else {
@@ -199,6 +206,14 @@ fn run(mut arguments: Vec<String>) -> Result<()> {
             save(out, &image)
         }
         ("package3", [folder, out]) => save(out, &package3_from(Path::new(folder), revision)?),
+        ("keys", [out]) => {
+            let original = original.ok_or_else(|| Error::new("keys needs --from"))?;
+            let source = |path: &str| {
+                String::from_utf8(read(&Path::new(&original).join(path))?)
+                    .map_err(|_| Error::new(format!("{path} is not text")))
+            };
+            save(out, keys::collect(source)?.as_bytes())
+        }
         ("dist", [out]) => {
             let inputs = inputs.expect("set for this command");
             let folder = dist::dist(&inputs, Path::new(out))?;

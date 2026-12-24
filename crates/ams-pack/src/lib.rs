@@ -2,7 +2,7 @@
 // Copyright (c) Atmosphère-NX
 
 //! The file formats of the release: KIP, NSO, NPDM, PFS0, RomFS, NRO, the boot
-//! images and `package3`.
+//! images and `package3`. [`keys`] prepares an input of the build.
 //!
 //! Everything works on byte slices. Only [`dist`] and the command line program
 //! touch files.
@@ -19,6 +19,7 @@ mod descriptor;
 pub mod dist;
 pub mod elf;
 pub mod image;
+pub mod keys;
 pub mod kip;
 pub mod npdm;
 pub mod nro;
