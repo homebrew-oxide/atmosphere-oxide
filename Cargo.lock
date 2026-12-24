@@ -427,6 +427,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-fssystem-fs"
+version = "0.1.0"
+dependencies = [
+ "ams-crypto",
+ "ams-crypto-arm64",
+ "ams-fs",
+ "ams-fs-client",
+ "ams-fssrv-adapters",
+ "ams-fssrv-sf",
+ "ams-fssystem",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-svc-user",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-fusee-core"
 version = "0.1.0"
 dependencies = [

@@ -62,6 +62,7 @@ ams-fs-mock = { path = "crates/ams-fs-mock" }
 ams-fssrv-adapters = { path = "crates/ams-fssrv-adapters" }
 ams-fssrv-sf = { path = "crates/ams-fssrv-sf" }
 ams-fssystem = { path = "crates/ams-fssystem" }
+ams-fssystem-fs = { path = "crates/ams-fssystem-fs" }
 ams-fusee-core = { path = "fusee/core" }
 ams-fusee-mtc = { path = "fusee/mtc" }
 ams-fusee-program = { path = "fusee/program" }

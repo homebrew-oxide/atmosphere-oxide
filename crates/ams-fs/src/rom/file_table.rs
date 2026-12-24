@@ -7,7 +7,7 @@ use bytemuck::{Pod, Zeroable};
 use super::key_value_storage::{DAMAGED, EntryKey, INVALID_POSITION, KeyValueStorage};
 use super::path_tool::{EntryName, MAX_PATH_LENGTH, PathParser};
 use super::{RomFileInfo, RomFileSystemInformation};
-use crate::{Storage, SubStorage, check_offset_and_size};
+use crate::{Storage, SubStorage};
 
 /// The position of the root directory.
 const ROOT_POSITION: u32 = 0;
@@ -416,25 +416,13 @@ impl<S: Storage> HierarchicalRomFileTable<S> {
 impl<S: Storage + Clone> HierarchicalRomFileTable<SubStorage<S>> {
     /// Uses the tables of an image.
     ///
-    /// Fails with [`fs::INVALID_OFFSET`] or [`fs::INVALID_SIZE`] if `information` has a negative
-    /// number. A part that ends after the image fails when it is read.
+    /// Fails like [`RomFileSystemInformation::tables`]. A table that ends after the image fails when
+    /// it is read.
     pub fn from_image(image: S, information: &RomFileSystemInformation) -> Result<Self> {
-        let part = |offset, size| -> Result<_> {
-            check_offset_and_size(offset, size)?;
-            Ok(SubStorage::new(image.clone(), offset, size))
-        };
-        Self::new(
-            part(
-                information.directory_bucket_offset,
-                information.directory_bucket_size,
-            )?,
-            part(
-                information.directory_entry_offset,
-                information.directory_entry_size,
-            )?,
-            part(information.file_bucket_offset, information.file_bucket_size)?,
-            part(information.file_entry_offset, information.file_entry_size)?,
-        )
+        let [directory_buckets, directories, file_buckets, files] = information
+            .tables()?
+            .map(|(offset, size)| SubStorage::new(image.clone(), offset, size));
+        Self::new(directory_buckets, directories, file_buckets, files)
     }
 }
 

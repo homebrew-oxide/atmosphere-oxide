@@ -11,10 +11,13 @@ mod file_table;
 mod key_value_storage;
 mod path_tool;
 
+use ams_results::Result;
 use bytemuck::{Pod, Zeroable};
 
 pub use file_table::{FindPosition, HierarchicalRomFileTable, RomDirectoryId, RomFileId};
 pub use path_tool::MAX_PATH_LENGTH;
+
+use crate::check_offset_and_size;
 
 /// The header of a RomFS image. All offsets count from the start of the image.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
@@ -34,6 +37,26 @@ pub struct RomFileSystemInformation {
 }
 
 const _: () = assert!(size_of::<RomFileSystemInformation>() == 0x50);
+
+impl RomFileSystemInformation {
+    /// Returns the offsets and sizes of the buckets for directories, the directories, the buckets
+    /// for files and the files.
+    ///
+    /// Fails with [`INVALID_OFFSET`](ams_results::fs::INVALID_OFFSET) or
+    /// [`INVALID_SIZE`](ams_results::fs::INVALID_SIZE) if there is a negative number.
+    pub fn tables(&self) -> Result<[(i64, i64); 4]> {
+        let tables = [
+            (self.directory_bucket_offset, self.directory_bucket_size),
+            (self.directory_entry_offset, self.directory_entry_size),
+            (self.file_bucket_offset, self.file_bucket_size),
+            (self.file_entry_offset, self.file_entry_size),
+        ];
+        for (offset, size) in tables {
+            check_offset_and_size(offset, size)?;
+        }
+        Ok(tables)
+    }
+}
 
 /// Where the bytes of a file are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
