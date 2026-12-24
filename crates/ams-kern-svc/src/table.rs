@@ -15,72 +15,37 @@ use crate::calls;
 type Entry = Option<fn(&mut Registers)>;
 
 mod wrappers_64 {
-    ams_svc::call_wrappers!(AARCH64, lp64, crate::table::handlers_64);
+    ams_svc::call_wrappers!(AARCH64, lp64, crate::table::handlers);
 }
 
 mod wrappers_32 {
-    ams_svc::call_wrappers!(AARCH32, ilp32, crate::table::handlers_32);
+    ams_svc::call_wrappers!(AARCH32, ilp32, crate::table::handlers);
 }
 
-/// Defines a function for every call that does not work yet, so that the wrappers
-/// have one to name. The table has no entry for them.
-macro_rules! define_stubs {
-    (
-        []
-        calls { $($id:literal $name:ident $function:ident($($direction:ident $parameter:ident: $type:ty),*) -> $result:ty;)* }
-        legacy { $($old_id:literal $old_name:ident $old_function:ident($($old_direction:ident $old_parameter:ident: $old_type:ty),*) -> $old_result:ty;)* }
-    ) => {
-        $(define_stubs!(@one $function($($direction $type),*) -> $result);)*
-        $(define_stubs!(@one $old_function($($old_direction $old_type),*) -> $old_result);)*
+/// These calls have functions for their registers in the table. The wrappers for
+/// them are not used, but they need something to name.
+mod unused {
+    use ams_results::Result;
+    use ams_svc::Handle;
+
+    pub fn call_secure_monitor<T>(_: &mut T) {
+        unreachable!("the table has another function");
+    }
+
+    pub fn send_sync_request_light(_: Handle) -> Result {
+        unreachable!("the table has another function");
+    }
+
+    pub fn reply_and_receive_light(_: Handle) -> Result {
+        unreachable!("the table has another function");
+    }
+}
+
+mod handlers {
+    pub use super::unused::{
+        call_secure_monitor, reply_and_receive_light, send_sync_request_light,
     };
-    (@one $function:ident($($direction:ident $type:ty),*) -> $result:ty) => {
-        #[allow(dead_code)]
-        pub fn $function($(_: define_stubs!(@type $direction $type)),*) -> $result {
-            unreachable!("the table has no such call");
-        }
-    };
-    (@type out $type:ty) => { &mut $type };
-    (@type $direction:ident $type:ty) => { $type };
-}
-
-mod stubs_64 {
-    #[allow(unused_imports)]
-    use ams_svc::{aarch64::ThreadContext, lp64::*, *};
-    ams_svc::for_each_call!([define_stubs]);
-}
-
-mod stubs_32 {
-    #[allow(unused_imports)]
-    use ams_svc::{aarch64::ThreadContext, ilp32::*, *};
-    ams_svc::for_each_call!([define_stubs]);
-}
-
-macro_rules! missing_calls {
-    ([$($name:ident $function:ident,)*] [$($other:ident,)*]) => {
-        pub(crate) const MISSING: &[SvcId] = &[$(SvcId::$name),*];
-
-        mod handlers_64 {
-            pub use super::stubs_64::{$($function,)* $($other,)*};
-            pub use crate::calls::*;
-        }
-
-        mod handlers_32 {
-            pub use super::stubs_32::{$($function,)* $($other,)*};
-            pub use crate::calls::*;
-        }
-    };
-}
-
-missing_calls! {
-    [
-        SleepSystem sleep_system,
-    ]
-    [
-        // They have functions for their registers instead.
-        call_secure_monitor,
-        send_sync_request_light,
-        reply_and_receive_light,
-    ]
+    pub use crate::calls::*;
 }
 
 /// The registers of a 32-bit process are not in the usual order here. The value
@@ -138,15 +103,6 @@ macro_rules! fill {
     };
 }
 
-const fn without_missing(mut table: [Entry; SvcSet::CAPACITY]) -> [Entry; SvcSet::CAPACITY] {
-    let mut index = 0;
-    while index < MISSING.len() {
-        table[MISSING[index] as usize] = None;
-        index += 1;
-    }
-    table
-}
-
 /// All supervisor calls.
 #[doc(alias = "SvcTable64")]
 #[doc(alias = "SvcTable64From32")]
@@ -168,8 +124,5 @@ pub static CALLS: CallTable = {
     calls_32[SvcId::SendSyncRequestLight as usize] = Some(calls::send_sync_request_light);
     calls_64[SvcId::ReplyAndReceiveLight as usize] = Some(calls::reply_and_receive_light);
     calls_32[SvcId::ReplyAndReceiveLight as usize] = Some(calls::reply_and_receive_light);
-    CallTable {
-        calls_64: without_missing(calls_64),
-        calls_32: without_missing(calls_32),
-    }
+    CallTable { calls_64, calls_32 }
 };

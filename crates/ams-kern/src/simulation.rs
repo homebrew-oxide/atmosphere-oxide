@@ -133,7 +133,7 @@ fn start() {
 /// A secure monitor that only has numbers which are not random. Processes get their
 /// arguments back. When the kernel sleeps, only the memory controller loses its
 /// registers, and the core continues at once.
-pub(crate) fn answer(caller: u16, registers: &mut [u64; 8]) {
+pub fn answer(caller: u16, registers: &mut [u64; 8]) {
     const USER: u16 = 0;
     const GENERATE_RANDOM_BYTES: u64 = 0xC300_0005;
     const CONFIGURE_CARVEOUT: u64 = 0xC300_0007;

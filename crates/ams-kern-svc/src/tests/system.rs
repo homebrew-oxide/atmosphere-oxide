@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
+use ams_kern::simulation::{self, memory_controller::losses};
 use ams_kern_arch::{monitor, timer};
 use ams_results::svc;
 use ams_svc::SvcId;
@@ -61,6 +62,7 @@ fn processes_change_few_registers_of_devices() {
         let arguments = [0, POWER_MANAGEMENT + 4, 0x0F, 0x55];
         assert_eq!(call(id, &arguments).unwrap()[0], 0xA5);
     });
+    monitor::set_handler(simulation::answer);
 }
 
 #[test]
@@ -82,6 +84,7 @@ fn only_processes_with_64_bits_call_the_monitor() {
         let result = supervisor_call(id, [1, 2, 3, 4, 5, 6, 7, 8]);
         assert_eq!(result, [0; 8]);
     });
+    monitor::set_handler(simulation::answer);
 }
 
 #[test]
@@ -146,4 +149,16 @@ fn flushing_everything_takes_a_millisecond() {
         assert_eq!(timer::tick(), start + 19_200);
         clock.join().unwrap();
     });
+}
+
+#[test]
+fn processes_turn_the_console_off() {
+    let kernel = Kernel::new();
+    for flags in [BITS_64, BITS_32] {
+        let count = losses();
+        kernel.run(flags, || {
+            supervisor_call(SvcId::SleepSystem as u8, [0; 8]);
+        });
+        assert_eq!(losses(), count + 1);
+    }
 }

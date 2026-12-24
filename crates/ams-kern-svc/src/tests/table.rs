@@ -4,12 +4,11 @@
 use ams_svc::SvcId;
 
 use super::*;
-use crate::table::MISSING;
 
 #[test]
 fn every_call_has_a_function() {
     for id in 0..0xC0 {
-        let exists = SvcId::from_raw(id).is_some_and(|id| !MISSING.contains(&id));
+        let exists = SvcId::from_raw(id).is_some();
         for calls in [&CALLS.calls_64, &CALLS.calls_32] {
             assert_eq!(calls[id as usize].is_some(), exists, "{id:#x}");
         }

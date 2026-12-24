@@ -3,7 +3,7 @@
 
 //! Calls for the whole system, and the ones around exceptions.
 
-use ams_kern::exception;
+use ams_kern::{exception, sleep};
 use ams_kern_arch::timer;
 use ams_kern_base::{cache, secure_monitor};
 use ams_kern_core::address::{PhysicalAddress, ProcessAddress};
@@ -23,6 +23,12 @@ pub fn return_from_exception(result: Result) {
 #[doc(alias = "GetSystemTick")]
 pub fn get_system_tick() -> i64 {
     timer::tick()
+}
+
+/// Turns the console off, and returns when something has woken it up.
+#[doc(alias = "SleepSystem")]
+pub fn sleep_system() {
+    sleep::sleep_system();
 }
 
 /// Changes a register of the memory controller or the power management and returns
