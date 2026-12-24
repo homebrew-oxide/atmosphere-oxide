@@ -106,7 +106,7 @@ mod horizon {
     use ams_fs::{BisPartitionId, FileSystem};
     use ams_fs_client::{RemoteFileSystem, RemoteStorage, file_system_proxy, open_data_storage};
     use ams_ncm_types::StorageId;
-    use ams_os::{expect_success, system_tick, target_firmware};
+    use ams_os::{Mutex, expect_success, system_tick, target_firmware};
     use ams_results::svc;
     use ams_runtime::exosphere;
     use ams_sm::{ServiceManager, ServiceName};
@@ -122,8 +122,21 @@ mod horizon {
     #[derive(Clone, Copy, Debug)]
     pub struct Horizon;
 
-    fn spl() -> Result<Spl<Fs>> {
-        Spl::open(&ServiceManager::open()?)
+    impl Horizon {
+        /// Returns the only session of the program with `spl:fs`.
+        ///
+        /// The service has three, and one belongs to the file system service. A session that was
+        /// closed counts until the service sees it, so a new one for every call can fail.
+        pub fn spl() -> Result<&'static Spl<Fs>> {
+            static SPL: Mutex<Option<&'static Spl<Fs>>> = Mutex::new(None);
+
+            let mut session = SPL.lock();
+            if let Some(spl) = *session {
+                return Ok(spl);
+            }
+            let spl = Spl::open(&ServiceManager::open()?)?;
+            Ok(session.insert(Box::leak(Box::new(spl))))
+        }
     }
 
     impl SdCardAccess for Horizon {
@@ -189,19 +202,19 @@ mod horizon {
         }
 
         fn device_unique_key_generation(&self) -> Result<u64> {
-            spl()?.config(ConfigItem::DEVICE_UNIQUE_KEY_GENERATION)
+            Self::spl()?.config(ConfigItem::DEVICE_UNIQUE_KEY_GENERATION)
         }
 
         fn is_recovery_boot(&self) -> bool {
-            expect_success(spl()).is_recovery_boot()
+            expect_success(Self::spl()).is_recovery_boot()
         }
 
         fn is_mariko(&self) -> bool {
-            expect_success(spl()).soc_type() == SocType::Mariko
+            expect_success(Self::spl()).soc_type() == SocType::Mariko
         }
 
         fn is_usb30_force_enabled(&self) -> bool {
-            expect_success(spl()).is_usb30_force_enabled()
+            expect_success(Self::spl()).is_usb30_force_enabled()
         }
 
         fn generate_aes_kek(
@@ -210,11 +223,11 @@ mod horizon {
             generation: i32,
             option: u32,
         ) -> Result<AccessKey> {
-            spl()?.generate_aes_kek(source, generation, option)
+            Self::spl()?.generate_aes_kek(source, generation, option)
         }
 
         fn generate_aes_key(&self, access_key: &AccessKey, source: &KeySource) -> Result<AesKey> {
-            spl()?.generate_aes_key(access_key, source)
+            Self::spl()?.generate_aes_key(access_key, source)
         }
 
         fn generate_specific_aes_key(
@@ -223,7 +236,7 @@ mod horizon {
             generation: i32,
             which: u32,
         ) -> Result<AesKey> {
-            spl()?.generate_specific_aes_key(source, generation, which)
+            Self::spl()?.generate_specific_aes_key(source, generation, which)
         }
 
         fn copy_to_iram(&self, address: u64, data: &[u8]) -> Result {
