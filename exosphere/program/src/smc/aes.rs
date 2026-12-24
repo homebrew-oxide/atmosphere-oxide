@@ -274,8 +274,8 @@ impl<P: Platform> Monitor<P> {
         let slot = user_slot((option & 0b111).into())?;
         let is_list =
             |address| (DEVICE_LISTS_START..=DEVICE_LISTS_END - DEVICE_LIST_SIZE).contains(&address);
-        // Upstream lets the engine run over all memory if the size is zero.
-        let is_valid = size.is_multiple_of(16) && size != 0 && is_list(input) && is_list(output);
+        // Without data, the operation never ends.
+        let is_valid = size.is_multiple_of(16) && is_list(input) && is_list(output);
         ensure(is_valid, CallError::InvalidArgument)?;
 
         let input = self.platform.device_list(input);
@@ -654,7 +654,6 @@ mod tests {
         let last = 0x803F_F800 - 12;
         let cases = [
             (0, LIST, LIST, 24, 2),
-            (0, LIST, LIST, 0, 2),
             (0, LIST - 0x1001, LIST, 16, 2),
             (0, LIST, last + 1, 16, 2),
             (6, LIST, last, 16, 2),
@@ -664,5 +663,16 @@ mod tests {
             assert_eq!(start(&mut setup, option, input, output, size).0[0], result);
             assert!(!setup.monitor.is_engine_locked);
         }
+    }
+
+    #[test]
+    fn an_operation_without_data_never_ends() {
+        let mut setup = setup();
+        let mut arguments = start(&mut setup, 0, LIST, LIST, 0);
+        assert_eq!(arguments.0[0], 0);
+        assert!(setup.monitor.is_engine_locked);
+        arguments.0[0] = 0xC300_0003;
+        assert_eq!(setup.monitor.handle_call(0, &mut arguments), None);
+        assert_eq!(arguments.0[..2], [0, 3]);
     }
 }
