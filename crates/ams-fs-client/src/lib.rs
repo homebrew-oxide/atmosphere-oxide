@@ -12,6 +12,7 @@ mod access_log;
 mod accessor;
 mod content;
 mod context;
+mod data;
 mod device;
 mod files;
 mod host;
@@ -33,6 +34,7 @@ pub use context::{
     AbortSpecifier, ResultHandler, ScopedAutoAbortDisabler, ScopedResultHandler, is_abort_needed,
     set_default_result_handler, set_enabled_auto_abort, set_result_handled_by_application,
 };
+pub use data::*;
 pub use device::*;
 pub use files::*;
 pub use host::{mount_host, mount_host_root, open_host_file_system, unmount_host_root};

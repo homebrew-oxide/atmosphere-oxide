@@ -40,6 +40,7 @@ pub mod path;
 mod read_only;
 mod report;
 pub mod rom;
+mod rom_fs;
 mod save_data;
 mod storage;
 mod sub_storage;
@@ -57,6 +58,7 @@ pub use operation::*;
 pub use path::{Path, PathBuf, PathFlags};
 pub use read_only::ReadOnlyFileSystem;
 pub use report::*;
+pub use rom_fs::RomFsFileSystem;
 pub use save_data::*;
 pub use storage::{
     ReadOnlyStorage, Storage, StorageForBatchRead, check_access_range, check_offset_and_size,
