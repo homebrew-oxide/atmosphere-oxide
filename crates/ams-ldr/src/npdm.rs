@@ -137,7 +137,8 @@ pub struct Acid {
     /// The size of what the signature covers.
     pub size: u32,
     pub version: u8,
-    unknown_209: u8,
+    /// Other values than zero are only valid from the major version of the newest SDK on.
+    pub unknown_209: u8,
     reserved_20a: [u8; 2],
     pub flags: AcidFlags,
     pub program_id_min: ProgramId,

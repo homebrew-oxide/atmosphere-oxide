@@ -1,0 +1,54 @@
+[package]
+name = "loader"
+description = "The program that turns the files of programs into processes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ams_loader_server"
+
+[dependencies]
+ams-compression.workspace = true
+ams-crypto.workspace = true
+ams-fs.workspace = true
+ams-fs-atmosphere.workspace = true
+ams-fssystem-fs.workspace = true
+ams-ldr.workspace = true
+ams-ncm.workspace = true
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-ro.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-svc.workspace = true
+ams-svc-user.workspace = true
+bytemuck.workspace = true
+
+[dev-dependencies]
+ams-common.workspace = true
+ams-fs-mock.workspace = true
+ams-fssrv-adapters.workspace = true
+ams-fssrv-sf.workspace = true
+ams-pack = { path = "../../crates/ams-pack" }
+ams-util.workspace = true
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode"] }
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-cfg.workspace = true
+ams-cfg-console.workspace = true
+ams-crypto-arm64.workspace = true
+ams-fs-client.workspace = true
+ams-lr.workspace = true
+ams-mem.workspace = true
+ams-patcher.workspace = true
+ams-runtime.workspace = true
+ams-spl.workspace = true
+
+[build-dependencies]
+ams-key-input.workspace = true
+
+[lints]
+workspace = true

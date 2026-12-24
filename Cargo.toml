@@ -1,11 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "exosphere/*", "mesosphere/*", "fusee/*", "stratosphere/*", "examples/*", "tests/*", "thermosphere", "troposphere/reboot_to_payload", "troposphere/haze/*", "troposphere/daybreak", "troposphere/daybreak/core", "troposphere/daybreak/nanovg"]
-# Folders that have the description of a program but no crate yet. Remove the
-# line of a folder when you add its crate.
-exclude = [
-    "stratosphere/loader",
-]
 
 [workspace.package]
 version = "0.1.0"
