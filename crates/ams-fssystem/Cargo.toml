@@ -7,11 +7,17 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ams-compression.workspace = true
+ams-crypto.workspace = true
 ams-fs.workspace = true
+ams-ncm-types.workspace = true
 ams-os.workspace = true
 ams-results.workspace = true
 ams-util.workspace = true
 bytemuck.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-crypto-arm64.workspace = true
 
 [dev-dependencies]
 ams-svc-user.workspace = true

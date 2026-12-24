@@ -413,7 +413,11 @@ dependencies = [
 name = "ams-fssystem"
 version = "0.1.0"
 dependencies = [
+ "ams-compression",
+ "ams-crypto",
+ "ams-crypto-arm64",
  "ams-fs",
+ "ams-ncm-types",
  "ams-os",
  "ams-results",
  "ams-svc-user",
