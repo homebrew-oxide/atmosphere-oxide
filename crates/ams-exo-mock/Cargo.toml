@@ -1,6 +1,6 @@
 [package]
 name = "ams-exo-mock"
-description = "Recording register blocks for the tests of the secure monitor"
+description = "Recording register blocks for the tests of drivers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
