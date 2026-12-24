@@ -76,7 +76,7 @@ The promises that safe code relies on:
 | --- | --- |
 | Host tests | `cargo test`. The kernel runs on a simulated core, where each kernel thread is a host thread and only one runs at a time. Services run against mocks |
 | Comparison with Atmosphere | Many tests hold results that the original code produced for the same input. They run without the original |
-| Release | `cargo test -p ams-dist --release -- --ignored` builds a whole release, which takes long |
+| Release | `cargo test -p ams-dist --release -- --ignored` builds a whole release with made-up keys. Needs `emummc-oxide` next to this repository |
 | Kernel tests in QEMU | `tests/TestKernel` runs as an initial process on the kernel |
 
 To run the kernel tests you need `qemu-system-aarch64` and `ams-pack` from atmosphere-libs-oxide, see [Single programs](building.md#single-programs). The kernel prints only when it is built with debug assertions:
