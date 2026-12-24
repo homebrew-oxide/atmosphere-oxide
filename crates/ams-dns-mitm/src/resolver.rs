@@ -7,6 +7,7 @@ use alloc::collections::BTreeMap;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::net::Ipv4Addr;
+use core::slice::EscapeAscii;
 
 use ams_os::Mutex;
 use ams_results::sf;
@@ -130,6 +131,11 @@ fn text<M: Transfer>(buffer: &InBuffer<'_, M>) -> Option<Vec<u8>> {
     Some(text)
 }
 
+/// Returns a text for the log.
+fn printed(text: Option<&[u8]>) -> EscapeAscii<'_> {
+    text.unwrap_or(b"(null)").escape_ascii()
+}
+
 /// Copies a buffer of any size. Without so much memory the request goes to the real service.
 fn copy<M: Transfer>(buffer: &InBuffer<'_, M>) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
@@ -168,16 +174,28 @@ impl Service {
         write_log(format_args!("[{:016x}]: {text}\n", self.client.program_id));
     }
 
-    /// Returns the host that the client wants, with its new address.
-    fn redirect(&self, command: &str, host: Option<Vec<u8>>) -> Result<(Vec<u8>, Ipv4Addr)> {
-        let host = host.ok_or(SHOULD_FORWARD_TO_SESSION)?;
-        self.log(format_args!("{command}({})", host.escape_ascii()));
-        let address = redirection::find(&host).ok_or(SHOULD_FORWARD_TO_SESSION)?;
+    /// Returns the host that the client wants, with its new address and the port of the service.
+    fn redirect(
+        &self,
+        command: &str,
+        action: &str,
+        host: Option<Vec<u8>>,
+        service: Option<Vec<u8>>,
+    ) -> Result<(Vec<u8>, Ipv4Addr, core::result::Result<u16, LookupError>)> {
         self.log(format_args!(
-            "Redirecting {} to {address}",
-            host.escape_ascii()
+            "{command}({}, {})",
+            printed(host.as_deref()),
+            printed(service.as_deref())
         ));
-        Ok((host, address))
+        let host = host.ok_or(SHOULD_FORWARD_TO_SESSION)?;
+        let address = redirection::find(&host).ok_or(SHOULD_FORWARD_TO_SESSION)?;
+        let port = port(&service.unwrap_or_default());
+        self.log(format_args!(
+            "{action} {}:{} to {address}",
+            printed(Some(&host)),
+            port.unwrap_or_default()
+        ));
+        Ok((host, address, port))
     }
 
     /// Returns the size of the answer, the error for the host and `errno`.
@@ -187,7 +205,14 @@ impl Service {
         name: &InBuffer<'_, M>,
         output: &mut OutBuffer<'_, M>,
     ) -> Result<(u32, i32, i32)> {
-        let (host, address) = self.redirect(command, text(name))?;
+        let host = text(name);
+        self.log(format_args!("{command}({})", printed(host.as_deref())));
+        let host = host.ok_or(SHOULD_FORWARD_TO_SESSION)?;
+        let address = redirection::find(&host).ok_or(SHOULD_FORWARD_TO_SESSION)?;
+        self.log(format_args!(
+            "Redirecting {} to {address}",
+            printed(Some(&host))
+        ));
         Ok(match host_entry(&host, address, output.len()) {
             Some(message) => (output.copy_from(&message) as u32, 0, 0),
             None => (0, HostError::NETDB_INTERNAL.0, Errno::ENOSPC.0 as i32),
@@ -201,9 +226,10 @@ impl Service {
         service: &InBuffer<'_>,
         hints: &InBuffer<'_>,
     ) -> Result<Answer> {
-        let (_, address) = self.redirect(command, text(node))?;
+        let (_, address, port) =
+            self.redirect(command, "Redirecting", text(node), text(service))?;
         let answer = || {
-            let port = port(&text(service).unwrap_or_default())?;
+            let port = port?;
             let mut entries = match hints.is_empty() {
                 true => vec![AddressInfo::default()],
                 false => {
@@ -291,10 +317,15 @@ impl IResolver for Service {
         options: InAutoSelectBuffer<'_>,
         option_count: u32,
     ) -> Result<(u32, i32, i32)> {
-        let (host, address) = self.redirect("QueryAddrInfoRequestWithOptions", text(&node))?;
+        let (host, address, port) = self.redirect(
+            "QueryAddrInfoRequestWithOptions",
+            "Queueing query for redirecting",
+            text(&node),
+            text(&service),
+        )?;
         let copied_hints = copy(&hints)?;
         let answer = || {
-            let port = port(&text(&service).unwrap_or_default())?;
+            let port = port?;
             let mut entry = match hints.is_empty() {
                 true => AddressInfo::default(),
                 false => AddressInfo::read_hints(&copied_hints).ok_or(LookupError::Fail)?,

@@ -448,5 +448,17 @@ Redirections:
             [0100000000010000]: GetHostByNameRequest(www.example.com)\n\
             [0100000000010000]: Redirecting www.example.com to 10.0.0.1\n";
         assert!(log.starts_with(start), "{log}");
+        for line in [
+            "GetAddrInfoRequest(a.example.com, 80)",
+            "GetAddrInfoRequestWithOptions(a.example.com, http)",
+            "QueryAddrInfoRequestWithOptions(other, 80)",
+            "Queued query with id 0x4",
+        ] {
+            assert!(log.contains(&format!("]: {line}\n")), "{line}");
+        }
+        for action in ["Redirecting", "Queueing query for redirecting"] {
+            let line = format!("]: {action} a.example.com:80 to 10.0.0.1\n");
+            assert!(log.contains(&line), "{line}");
+        }
     });
 }
