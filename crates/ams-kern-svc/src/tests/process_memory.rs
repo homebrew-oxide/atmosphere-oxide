@@ -73,9 +73,18 @@ fn memory_blocks_are_shown() {
         assert_eq!(others.state, MemoryState::FREE);
         let same = query(SvcId::QueryDebugProcessMemory, heap, &[debug, heap]);
         assert_eq!(same, others);
-        close(debug);
+        call(SvcId::TerminateDebugProcess, &[debug]).unwrap();
+        assert_errors(
+            SvcId::QueryDebugProcessMemory,
+            &[
+                (&[TOO_HIGH, 0, debug, heap], svc::INVALID_POINTER),
+                (&[FREE, 0, debug, heap], svc::PROCESS_TERMINATED),
+            ],
+        );
+        for handle in [debug, other.thread, other.handle] {
+            close(handle);
+        }
         slab::destroy_closed();
-        other.end();
     });
 }
 

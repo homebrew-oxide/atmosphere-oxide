@@ -63,7 +63,8 @@ pub fn query_debug_process_memory(
     check_array(out_memory_info.address(), 1, size_of::<MemoryInfo>())?;
     check_can_look()?;
     let debug: KRef<Debug> = object(debug)?;
-    query(out_memory_info, debug.process(), address.0 as u64)
+    let info = debug.query_memory(ProcessAddress::new(address.0 as u64))?;
+    out_memory_info.write(&info.user_info())
 }
 
 /// Sets which accesses to memory of a process are allowed. Memory for code can
