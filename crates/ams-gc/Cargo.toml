@@ -1,0 +1,18 @@
+[package]
+name = "ams-gc"
+description = "Headers, certificates and keys of game cards"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-crypto.workspace = true
+ams-crypto-arm64.workspace = true
+ams-ncm-types.workspace = true
+ams-results.workspace = true
+ams-util.workspace = true
+bytemuck.workspace = true
+
+[lints]
+workspace = true

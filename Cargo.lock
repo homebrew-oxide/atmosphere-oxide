@@ -525,6 +525,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-gc"
+version = "0.1.0"
+dependencies = [
+ "ams-crypto",
+ "ams-crypto-arm64",
+ "ams-ncm-types",
+ "ams-results",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-gdb-server"
 version = "0.1.0"
 dependencies = [
