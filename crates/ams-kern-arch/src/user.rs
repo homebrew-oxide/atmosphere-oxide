@@ -47,13 +47,13 @@ fn check(result: usize) -> Access<()> {
 }
 
 /// Splits a copy into a part that is copied in units, and the bytes behind it.
-/// A unit that has the right alignment is never copied in pieces.
+/// Memory needs no alignment for this, and bytes would take several times as long.
 fn split(process: ProcessAddress, kernel: *const u8, size: usize) -> (usize, usize) {
     let addresses = process.get() as usize | kernel.addr();
-    let unit = match addresses % 8 {
-        0 if size.is_multiple_of(8) => 8,
-        0 | 4 => 4,
-        _ => 1,
+    let unit = if (addresses | size).is_multiple_of(8) {
+        8
+    } else {
+        4
     };
     (unit, size - size % unit)
 }
@@ -72,8 +72,7 @@ pub unsafe fn read_raw(to: *mut u8, from: ProcessAddress, size: usize) -> Access
     let (unit, aligned) = split(from, to, size);
     let copy = match unit {
         8 => imp::ams_kern_read_user_doublewords,
-        4 => imp::ams_kern_read_user_words,
-        _ => imp::ams_kern_read_user_bytes,
+        _ => imp::ams_kern_read_user_words,
     };
     // SAFETY: The caller promises that the memory of the kernel can be written.
     // The size is a multiple of the unit.
@@ -103,8 +102,7 @@ pub unsafe fn write_raw(to: ProcessAddress, from: *const u8, size: usize) -> Acc
     let (unit, aligned) = split(to, from, size);
     let copy = match unit {
         8 => imp::ams_kern_write_user_doublewords,
-        4 => imp::ams_kern_write_user_words,
-        _ => imp::ams_kern_write_user_bytes,
+        _ => imp::ams_kern_write_user_words,
     };
     // SAFETY: The caller promises that the memory of the kernel can be read. The
     // process only gets bytes that the caller wants it to have.
