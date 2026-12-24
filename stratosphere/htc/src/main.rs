@@ -18,7 +18,9 @@ use ams_os::thread::{self, ThreadStorage};
 use ams_os::{abort_with, expect_success, target_firmware};
 use ams_results::htclow::UNKNOWN_DRIVER_TYPE;
 use ams_runtime::{SystemModule, system_module};
-use ams_settings::{FactorySettings, SettingsItemKey, SettingsName, SystemSettings};
+use ams_settings::{
+    FactorySettings, FirmwareVersion, SettingsItemKey, SettingsName, SystemSettings,
+};
 use ams_sf::Object;
 use ams_sm::ServiceManager;
 use ams_tma::{IDeprecatedFileManager, IFileManager, IHtcManager, IHtcsManager};
@@ -144,9 +146,14 @@ fn open_driver(services: &ServiceManager) {
         serial_number
             .as_ref()
             .map_or("", |number| text(number.as_bytes())),
-        text(firmware.display_version()),
+        firmware_name(&firmware),
     );
     expect_success(HTCLOW.open_driver(&USB, &device));
+}
+
+/// Returns the full name of the system, which is what tools on the computer show.
+fn firmware_name(version: &FirmwareVersion) -> &str {
+    text(&version.display_title)
 }
 
 /// Returns the start of a string that is valid and has no zero.
@@ -183,6 +190,8 @@ system_module!(Htc, name = "htc");
 
 #[cfg(test)]
 mod tests {
+    use bytemuck::Zeroable;
+
     use super::*;
 
     #[test]
@@ -201,6 +210,14 @@ mod tests {
         ] {
             assert_eq!(choose_driver(transport), driver, "{transport:?}");
         }
+    }
+
+    #[test]
+    fn the_computer_gets_the_name_of_the_system() {
+        let mut version = FirmwareVersion::zeroed();
+        version.display_version[..6].copy_from_slice(b"20.1.5");
+        version.display_title[..19].copy_from_slice(b"System for NX 20.1.");
+        assert_eq!(firmware_name(&version), "System for NX 20.1.");
     }
 
     #[test]

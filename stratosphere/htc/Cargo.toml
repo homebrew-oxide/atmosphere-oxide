@@ -24,5 +24,8 @@ ams-tma.workspace = true
 [target.'cfg(target_os = "horizon")'.dependencies]
 ams-mem.workspace = true
 
+[dev-dependencies]
+bytemuck.workspace = true
+
 [lints]
 workspace = true

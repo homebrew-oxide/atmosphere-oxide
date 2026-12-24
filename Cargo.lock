@@ -2250,6 +2250,7 @@ dependencies = [
  "ams-sf",
  "ams-sm",
  "ams-tma",
+ "bytemuck",
 ]
 
 [[package]]
