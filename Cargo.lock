@@ -420,6 +420,7 @@ dependencies = [
  "ams-ncm-types",
  "ams-os",
  "ams-results",
+ "ams-spl",
  "ams-svc-user",
  "ams-util",
  "bytemuck",

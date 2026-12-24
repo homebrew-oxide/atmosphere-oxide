@@ -13,6 +13,7 @@ ams-fs.workspace = true
 ams-ncm-types.workspace = true
 ams-os.workspace = true
 ams-results.workspace = true
+ams-spl.workspace = true
 ams-util.workspace = true
 bytemuck.workspace = true
 

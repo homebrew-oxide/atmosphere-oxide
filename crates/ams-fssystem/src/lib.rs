@@ -4,7 +4,8 @@
 //! The storages that content archives consist of, and the buffers behind them.
 //!
 //! - [`NcaReader`] checks the header of an archive, and [`NcaFileSystemDriver`] opens its sections.
-//!   The keys come from the caller, as a [`NcaCryptoConfiguration`].
+//!   The keys come from the caller, as a [`NcaCryptoConfiguration`]. [`SplNcaCrypto`] uses them with
+//!   the secure platform services.
 //! - The other storages are the layers of a section. Each one gets the storage below it.
 //! - [`buffers`] has the buffer manager, which keeps caches until somebody needs their memory.
 //! - [`BufferedStorage`] keeps blocks of another storage in such caches.
@@ -46,6 +47,7 @@ mod pooled_buffer;
 mod read_only_block_cache;
 mod sparse;
 mod speed_emulation;
+mod spl_crypto;
 mod switch;
 mod thread_priority;
 mod util;
@@ -75,6 +77,7 @@ pub use pooled_buffer::*;
 pub use read_only_block_cache::*;
 pub use sparse::*;
 pub use speed_emulation::{set_speed_emulation_mode, speed_emulation_mode};
+pub use spl_crypto::*;
 pub use switch::*;
 pub use thread_priority::{AccessMode, ScopedThreadPriorityChanger};
 

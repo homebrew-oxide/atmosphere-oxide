@@ -8,6 +8,7 @@ use core::fmt;
 
 use ams_crypto::{Block, Ctr};
 use ams_fs::{AesCtrKeyTypes, OperationId, QueryRangeInfo, Storage};
+use ams_os::Mutex;
 use ams_results::{Result, fs};
 
 use crate::cipher::{AES_BLOCK_SIZE, Aes128, AesKey};
@@ -164,8 +165,17 @@ impl AesCtrKey {
     }
 
     /// Decrypts with the help of a buffer from the pool.
+    #[doc(alias = "ComputeCtr")]
     pub(crate) fn decrypt(&self, crypto: &dyn NcaCrypto, data: &mut [u8], iv: &Block) {
-        let mut work_buffer = PooledBuffer::new_large(data.len(), AES_BLOCK_SIZE);
+        /// Keeps large requests from taking all buffers together.
+        #[doc(alias = "s_large_work_buffer_mutex")]
+        static LARGE_REQUEST: Mutex<()> = Mutex::new(());
+        const LARGE_REQUEST_SIZE_MIN: usize = 256 << 10;
+        const WORK_BUFFER_SIZE_MIN: usize = 16 << 10;
+
+        let is_large = data.len() >= LARGE_REQUEST_SIZE_MIN;
+        let _large_request = is_large.then(|| LARGE_REQUEST.lock());
+        let mut work_buffer = PooledBuffer::new_large(data.len(), WORK_BUFFER_SIZE_MIN);
         let mut iv = *iv;
         for chunk in data.chunks_mut(work_buffer.len()) {
             let decrypted = &mut work_buffer[..chunk.len()];
