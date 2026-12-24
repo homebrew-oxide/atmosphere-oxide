@@ -16,6 +16,7 @@ ams-reg.workspace = true
 ams-results.workspace = true
 ams-svc.workspace = true
 ams-tegra.workspace = true
+ams-util.workspace = true
 bitflags.workspace = true
 bytemuck.workspace = true
 

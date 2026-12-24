@@ -45,6 +45,9 @@ pub mod simulation;
 pub mod slabs;
 #[allow(unsafe_code)]
 pub mod smmu;
+#[cfg(any(test, target_os = "none", target_os = "horizon"))]
+#[allow(unsafe_code)]
+pub mod stop;
 pub mod sync;
 #[allow(unsafe_code)]
 pub mod system_control;

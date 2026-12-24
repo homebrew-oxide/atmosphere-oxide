@@ -6,7 +6,7 @@
 use core::arch::asm;
 use core::marker::PhantomData;
 
-use ams_kern_core::address::ProcessAddress;
+use ams_kern_core::address::{ProcessAddress, VirtualAddress};
 use ams_kern_core::cpu::{CoreId, NUM_CORES};
 
 use super::context::ThreadContext;
@@ -187,6 +187,46 @@ pub fn exception_registers() -> ExceptionRegisters {
         afsr0: read_register!(afsr0_el1),
         afsr1: read_register!(afsr1_el1),
     }
+}
+
+/// Reads a word of the kernel after an error. Returns `None` if there is no normal
+/// memory at the address that the kernel can write.
+#[doc(alias = "GetPhysicalAddressWritable")]
+pub fn read_kernel_memory(address: VirtualAddress) -> Option<u64> {
+    const IS_KERNEL: u64 = 1 << 63;
+    const HAS_FAILED: u64 = 1;
+    if address.get() & IS_KERNEL == 0 || !address.is_aligned(size_of::<u64>()) {
+        return None;
+    }
+    let result: u64;
+    {
+        let _interrupts = disable_interrupts();
+        // SAFETY: This only translates the address.
+        unsafe {
+            asm!(
+                "at s1e1w, {}", "isb", "mrs {}, par_el1",
+                in(reg) address.get(),
+                out(reg) result,
+                options(nostack, preserves_flags),
+            );
+        }
+    }
+    let is_device = result >> 60 == 0;
+    if result & HAS_FAILED != 0 || is_device {
+        return None;
+    }
+    let value;
+    // SAFETY: The address has normal memory. Rust does not see the access, so it
+    // does not matter what else uses the memory.
+    unsafe {
+        asm!(
+            "ldr {}, [{}]",
+            out(reg) value,
+            in(reg) address.get(),
+            options(nostack, readonly, preserves_flags),
+        );
+    }
+    Some(value)
 }
 
 /// Forgets the translation of one page of data, on all cores.

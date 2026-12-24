@@ -4,6 +4,8 @@
 //! What the console decides about the kernel, and what processes can ask of it.
 
 use core::array;
+use core::sync::atomic::AtomicBool;
+use core::sync::atomic::Ordering::Relaxed;
 
 use ams_kern_base::secure_monitor::{self, ConfigItem, KernelConfiguration};
 use ams_kern_core::address::{PAGE_SIZE, ProcessAddress};
@@ -11,6 +13,14 @@ use ams_svc::abi::Registers;
 
 use crate::current;
 use crate::kernel::{self, Settings};
+
+static SHOWS_PANIC: AtomicBool = AtomicBool::new(false);
+
+/// Returns whether the monitor shows a color when the kernel stops.
+#[doc(alias = "g_call_smc_on_panic")]
+pub fn shows_panic() -> bool {
+    SHOWS_PANIC.load(Relaxed)
+}
 
 /// Asks the monitor for the settings of the kernel. The first core calls this
 /// before it uses any of them.
@@ -54,6 +64,8 @@ pub fn configure() {
         settings.set(flag, value);
     }
     kernel::set_settings(settings);
+    let shows_panic = configuration.contains(KernelConfiguration::USE_SECURE_MONITOR_PANIC_CALL);
+    SHOWS_PANIC.store(shows_panic, Relaxed);
 }
 
 /// Calls the monitor for the current process. The number of the function says which

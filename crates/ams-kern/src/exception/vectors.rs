@@ -22,6 +22,7 @@ use ams_kern_base::{interrupt, sched};
 use ams_kern_core::address::VirtualAddress;
 
 use super::Cause;
+use crate::stop;
 
 const SYNCHRONOUS: usize = 0;
 const INTERRUPT: usize = 1;
@@ -82,9 +83,7 @@ extern "C-unwind" fn interrupt_kernel() {
 
 /// Reports an error of the kernel.
 extern "C" fn fail(context: &ExceptionContext) -> ! {
-    let core = cpu::current_core();
-    let registers = cpu::exception_registers();
-    panic!("exception in the kernel on core {core:?}: {registers:x?} {context:x?}");
+    stop::stop(context)
 }
 
 global_asm!(

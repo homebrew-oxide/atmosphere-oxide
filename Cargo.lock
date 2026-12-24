@@ -544,6 +544,7 @@ dependencies = [
  "ams-results",
  "ams-svc",
  "ams-tegra",
+ "ams-util",
  "bitflags",
  "bytemuck",
 ]
