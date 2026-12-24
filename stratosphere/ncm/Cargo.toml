@@ -1,0 +1,22 @@
+[package]
+name = "ncm"
+description = "The content manager and the location resolver, which know the installed contents"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-fs-client.workspace = true
+ams-lr.workspace = true
+ams-mem.workspace = true
+ams-ncm.workspace = true
+ams-os.workspace = true
+ams-runtime.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-spl.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true

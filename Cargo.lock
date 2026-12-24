@@ -984,12 +984,16 @@ dependencies = [
 name = "ams-lr"
 version = "0.1.0"
 dependencies = [
+ "ams-fs",
+ "ams-fs-mock",
  "ams-ncm",
  "ams-ncm-types",
  "ams-os",
  "ams-results",
  "ams-sf",
  "ams-sm",
+ "ams-svc-user",
+ "bytemuck",
 ]
 
 [[package]]
@@ -1118,9 +1122,11 @@ dependencies = [
 name = "ams-nim"
 version = "0.1.0"
 dependencies = [
+ "ams-os",
  "ams-results",
  "ams-sf",
  "ams-sm",
+ "ams-svc-user",
  "ams-util",
  "bytemuck",
 ]
@@ -2054,6 +2060,22 @@ dependencies = [
  "ams-kern-boot",
  "ams-kern-core",
  "ams-kern-memory",
+]
+
+[[package]]
+name = "ncm"
+version = "0.1.0"
+dependencies = [
+ "ams-fs-client",
+ "ams-lr",
+ "ams-mem",
+ "ams-ncm",
+ "ams-os",
+ "ams-runtime",
+ "ams-sf",
+ "ams-sm",
+ "ams-spl",
+ "ams-svc-user",
 ]
 
 [[package]]

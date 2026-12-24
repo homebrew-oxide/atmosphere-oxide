@@ -13,7 +13,6 @@ exclude = [
     "stratosphere/htc",
     "stratosphere/jpegdec",
     "stratosphere/loader",
-    "stratosphere/ncm",
     "stratosphere/pgl",
 ]
 
