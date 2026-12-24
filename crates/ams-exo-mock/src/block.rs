@@ -22,10 +22,11 @@ pub enum Event {
 type Log = Rc<RefCell<Vec<Event>>>;
 
 /// The log that all mocks of a test write to.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Bus {
     log: Log,
     time: Rc<Cell<u32>>,
+    shared: Rc<RefCell<HashMap<&'static str, Rc<State>>>>,
 }
 
 impl Bus {
@@ -36,14 +37,31 @@ impl Bus {
     /// Creates a block with only zeros in it.
     pub fn block<B: ams_reg::Block>(&self, name: &'static str) -> Block<B> {
         Block {
-            state: Rc::new(State {
-                name,
-                log: self.log.clone(),
-                memory: RefCell::new(vec![0; B::SIZE]),
-                scripts: RefCell::default(),
-                hooks: RefCell::default(),
-            }),
+            state: Rc::new(self.state(name, B::SIZE)),
             marker: PhantomData,
+        }
+    }
+
+    /// Returns the block that belongs to a name. It is new in the first call.
+    pub fn shared_block<B: ams_reg::Block>(&self, name: &'static str) -> Block<B> {
+        let mut shared = self.shared.borrow_mut();
+        let state = shared
+            .entry(name)
+            .or_insert_with(|| Rc::new(self.state(name, B::SIZE)));
+        assert_eq!(state.memory.borrow().len(), B::SIZE, "wrong type of block");
+        Block {
+            state: state.clone(),
+            marker: PhantomData,
+        }
+    }
+
+    fn state(&self, name: &'static str, size: usize) -> State {
+        State {
+            name,
+            log: self.log.clone(),
+            memory: RefCell::new(vec![0; size]),
+            scripts: RefCell::default(),
+            hooks: RefCell::default(),
         }
     }
 
@@ -68,6 +86,15 @@ impl Bus {
             _ => None,
         });
         writes.collect()
+    }
+}
+
+impl fmt::Debug for Bus {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Bus")
+            .field("log", &self.log)
+            .field("time", &self.time)
+            .finish_non_exhaustive()
     }
 }
 

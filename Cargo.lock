@@ -1196,6 +1196,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "exosphere-mariko-fatal"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-dd",
+ "ams-display",
+ "ams-exo-boot",
+ "ams-exo-mock",
+ "ams-exo-soc",
+ "ams-fat",
+ "ams-reg",
+ "ams-results",
+ "ams-sdmmc",
+ "ams-tegra",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "exosphere-program"
 version = "0.1.0"
 dependencies = [
