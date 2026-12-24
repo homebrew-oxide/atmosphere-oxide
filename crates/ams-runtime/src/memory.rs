@@ -35,6 +35,7 @@ fn readable_size(info: &MemoryInfo, address: u64, size: usize) -> usize {
 }
 
 #[cfg(target_os = "horizon")]
+#[derive(Debug)]
 pub struct OwnMemory;
 
 #[cfg(target_os = "horizon")]

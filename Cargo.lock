@@ -172,6 +172,7 @@ name = "ams-diag"
 version = "0.1.0"
 dependencies = [
  "ams-os",
+ "ams-results",
  "ams-svc-user",
  "ams-util",
 ]

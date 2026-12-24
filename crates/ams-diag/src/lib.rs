@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-//! Logs.
+//! Logs, and observers for them and for panics.
 //!
-//! [`log!`] prints a line to the debug output of the kernel. A program can send the lines to
-//! another place with [`set_log_observer`].
+//! [`log!`] prints a line to the debug output of the kernel. A program can also get the lines with
+//! [`register_log_observer`], or replace what prints them.
 //!
 //! ```
 //! let count = 3;
@@ -16,10 +16,24 @@
 //! macro does nothing, and does not evaluate its arguments.
 //!
 //! A line needs 256 bytes of stack for its text. Longer text is cut off.
+//!
+//! [`register_abort_observer`] adds a function that runs when the program panics:
+//!
+//! ```
+//! use ams_diag::{AbortObserver, register_abort_observer};
+//!
+//! static SAVE_LOG: AbortObserver = AbortObserver::new(|info| {
+//!     // The program ends after this.
+//!     ams_diag::log!("saving the log: {}", info.message);
+//! });
+//! register_abort_observer(&SAVE_LOG);
+//! ```
 
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod abort;
+mod observer;
 mod print;
 
 use core::fmt;
@@ -27,7 +41,14 @@ use core::fmt;
 use ams_os::Mutex;
 use ams_util::BufferWriter;
 
+pub use abort::{
+    AbortInfo, AbortObserver, enable_default_abort_observer, notify_abort, register_abort_observer,
+    register_sdk_abort_observer, unregister_abort_observer, unregister_sdk_abort_observer,
+};
+pub use observer::Observer;
 pub use print::print_record;
+
+use observer::ObserverList;
 
 /// Whether this build has logs.
 pub const ENABLED: bool = cfg!(any(debug_assertions, feature = "log"));
@@ -102,37 +123,57 @@ macro_rules! log {
 }
 
 /// Gets every line of the log.
-pub type LogObserver = fn(&Record<'_>);
+pub type LogObserver = Observer<fn(&Record<'_>)>;
 
-static OBSERVER: Mutex<LogObserver> = Mutex::new(print_record);
+static OBSERVERS: ObserverList<fn(&Record<'_>)> = ObserverList::new();
+static DEFAULT: Mutex<fn(&Record<'_>)> = Mutex::new(print_record);
 
-/// Sends the log to another function. [`print_record`] is the one at the start.
+/// Adds an observer for the log. They get every line in the order of their registration, after the
+/// default one.
 ///
-/// Another thread may still be in the old function after this.
-#[doc(alias(
-    "ReplaceDefaultLogObserver",
-    "ResetDefaultLogObserver",
-    "RegisterLogObserver",
-    "UnregisterLogObserver"
-))]
-pub fn set_log_observer(observer: LogObserver) {
-    *OBSERVER.lock() = observer;
+/// # Panics
+///
+/// Panics if the observer is registered already.
+#[doc(alias = "RegisterLogObserver")]
+pub fn register_log_observer(observer: &'static LogObserver) {
+    let is_new = OBSERVERS.register(observer);
+    assert!(is_new, "the observer is registered already");
+}
+
+/// Removes an observer. Another thread may still be in it after this.
+///
+/// # Panics
+///
+/// Panics if the observer is not registered.
+#[doc(alias = "UnregisterLogObserver")]
+pub fn unregister_log_observer(observer: &'static LogObserver) {
+    let was_registered = OBSERVERS.unregister(observer);
+    assert!(was_registered, "the observer is not registered");
+}
+
+/// Replaces the function that prints the log. [`print_record`] is the one at the start.
+#[doc(alias("ReplaceDefaultLogObserver", "ResetDefaultLogObserver"))]
+pub fn replace_default_log_observer(print: fn(&Record<'_>)) {
+    *DEFAULT.lock() = print;
 }
 
 const MESSAGE_SIZE: usize = 0x100;
 
 #[doc(hidden)]
+#[doc(alias = "CallAllLogObserver")]
 #[inline(never)]
 pub fn write(record: &Record<'_>, message: fmt::Arguments<'_>) {
     let mut buffer = [0; MESSAGE_SIZE];
     let mut writer = BufferWriter::new(&mut buffer);
     // The writer does not fail. If a value cannot be formatted, the line ends there.
     let _ = fmt::write(&mut writer, message);
-    let observer = *OBSERVER.lock();
-    observer(&Record {
+    let record = Record {
         message: valid_text(writer.as_bytes()),
         ..*record
-    });
+    };
+    let print = *DEFAULT.lock();
+    print(&record);
+    OBSERVERS.for_each(|observer| observer(&record));
 }
 
 /// Drops a character at the end that was cut in two.
@@ -170,10 +211,10 @@ mod tests {
     type Line = (Severity, u8, String, u32, String);
 
     #[test]
-    fn the_observer_gets_every_line() {
+    fn observers_get_every_line() {
         static LINES: Mutex<Vec<Line>> = Mutex::new(Vec::new());
-
-        set_log_observer(|record| {
+        static PRINTED: Mutex<usize> = Mutex::new(0);
+        static OBSERVER: LogObserver = Observer::new(|record| {
             assert_eq!(record.file, file!());
             assert_eq!(record.path, module_path!());
             LINES.lock().unwrap().push((
@@ -184,13 +225,21 @@ mod tests {
                 record.message.into(),
             ));
         });
+
+        register_log_observer(&OBSERVER);
+        replace_default_log_observer(|_| {
+            // The default observer is the first one.
+            assert_eq!(*PRINTED.lock().unwrap(), LINES.lock().unwrap().len());
+            *PRINTED.lock().unwrap() += 1;
+        });
         let line = line!();
         log!("one {}", 1);
         log!(module: "test", severity: Error, "two");
         log!(module: "test", severity: Trace, verbosity: 2, "{line}");
         // Three bytes for every character, so the last one does not fit.
         log!("{}", "\u{20AC}".repeat(100));
-        set_log_observer(print_record);
+        unregister_log_observer(&OBSERVER);
+        replace_default_log_observer(print_record);
         log!("not for the observer");
 
         let expected = [
@@ -203,5 +252,6 @@ mod tests {
             (severity, verbosity, module.into(), line + offset, text)
         });
         assert_eq!(*LINES.lock().unwrap(), expected);
+        assert_eq!(*PRINTED.lock().unwrap(), 4);
     }
 }

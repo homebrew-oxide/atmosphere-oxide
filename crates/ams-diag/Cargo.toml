@@ -1,6 +1,6 @@
 [package]
 name = "ams-diag"
-description = "Logs of system modules"
+description = "Logs and observers of system modules"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,6 +12,7 @@ log = []
 
 [dependencies]
 ams-os.workspace = true
+ams-results.workspace = true
 ams-svc-user.workspace = true
 ams-util.workspace = true
 

@@ -6,14 +6,14 @@ use core::panic::PanicInfo;
 use core::sync::atomic::Ordering::SeqCst;
 
 use ams_common::FatalErrorContext;
-use ams_diag::log;
+use ams_diag::{AbortInfo, log};
 use ams_os::{Mutex, abort_result, current_process_id, thread};
 use ams_results::Error;
 use ams_svc_user::{
     Handle, current_thread_handle, synchronize_preemption_state, with_thread_local_region,
 };
 
-use crate::{crash::return_addresses, memory::OwnMemory};
+use crate::backtrace::{backtrace, start_after_panic};
 
 /// Crashes in the way that the crash handler recognizes. The value ends up in `x0` of the report.
 #[doc(alias("AbortImpl", "AbortWithValue"))]
@@ -44,8 +44,8 @@ fn allow_preemption() {
     }
 }
 
-#[doc(alias("DefaultAbortObserver", "TentativeDumpStackTrace"))]
-fn print(info: &PanicInfo<'_>) {
+#[doc(alias = "DefaultAbortObserver")]
+fn print(info: &AbortInfo<'_>) {
     let thread = thread::current();
     log!(
         "Abort: process={:#04x}, thread={} ({})",
@@ -53,16 +53,13 @@ fn print(info: &PanicInfo<'_>) {
         thread.id(),
         thread.name(),
     );
-    if let Some(location) = info.location() {
+    if let Some(location) = info.location {
         log!("{location}");
     }
-    log!("{}", info.message());
+    log!("{}", info.message);
 
-    let frame: u64;
-    // SAFETY: this only reads a register.
-    unsafe { asm!("mov {}, x29", out(reg) frame, options(nomem, nostack, preserves_flags)) };
     log!("----------------Stack Trace----------------");
-    for address in return_addresses(&OwnMemory, frame).take(FatalErrorContext::MAX_STACK_TRACE) {
+    for address in backtrace(&mut [0; FatalErrorContext::MAX_STACK_TRACE]) {
         log!("{address:#018x}");
     }
     log!("-------------------------------------------");
@@ -74,15 +71,20 @@ fn panic(info: &PanicInfo<'_>) -> ! {
     static ABORTING: Mutex<()> = Mutex::new(());
 
     allow_preemption();
-    let value = abort_result().map_or(0, Error::raw).into();
+    let result = abort_result();
+    let value = result.map_or(0, Error::raw).into();
     // Without a handle the thread cannot use locks, for example before the main thread has its own.
     let has_handle = current_thread_handle() != Handle::INVALID;
     if !has_handle || ABORTING.is_locked_by_current_thread() {
         abort_with_value(value);
     }
     let _guard = ABORTING.lock();
-    if ams_diag::ENABLED {
-        print(info);
-    }
+    start_after_panic();
+    let info = AbortInfo {
+        message: format_args!("{}", info.message()),
+        location: info.location(),
+        result,
+    };
+    ams_diag::notify_abort(&info, print);
     abort_with_value(value)
 }

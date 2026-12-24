@@ -2,6 +2,7 @@
 // Copyright (c) Atmosphère-NX
 
 use core::cell::UnsafeCell;
+use core::ops::Range;
 
 use ams_os::thread::register_main_thread;
 use ams_os::{expect_success, set_target_firmware};
@@ -25,6 +26,12 @@ struct ExceptionStack(UnsafeCell<[u8; EXCEPTION_STACK_SIZE]>);
 unsafe impl Sync for ExceptionStack {}
 
 static EXCEPTION_STACK: ExceptionStack = ExceptionStack(UnsafeCell::new([0; EXCEPTION_STACK_SIZE]));
+
+/// Returns the addresses of the stack that the handler for exceptions runs on.
+pub fn exception_stack_region() -> Range<u64> {
+    let start = EXCEPTION_STACK.0.get().addr() as u64;
+    start..start + EXCEPTION_STACK_SIZE as u64
+}
 
 /// Runs a system module.
 ///

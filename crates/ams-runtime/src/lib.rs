@@ -26,7 +26,8 @@
 //! A panic or an exception ends in [`SystemModule::handle_fatal_error`]. By default it hands the
 //! report to `bpc`, which reboots the console and shows it. The report has the format that the rest
 //! of the system expects. For a panic because of an error result, register `x0` holds the error. If
-//! the build has logs, a panic also prints its message and the return addresses on the stack.
+//! the build has logs, a panic also prints its message and the return addresses on the stack. A
+//! program can add its own functions for panics with `ams_diag::register_abort_observer`.
 //!
 //! Return addresses are only found in programs with frame pointers, which need the compiler option
 //! `-Cforce-frame-pointers=yes`.
@@ -36,6 +37,9 @@
 
 #[cfg_attr(not(target_os = "horizon"), allow(dead_code))]
 mod arguments;
+#[cfg_attr(not(target_os = "horizon"), allow(dead_code))]
+#[allow(unsafe_code)]
+mod backtrace;
 #[cfg_attr(not(target_os = "horizon"), allow(dead_code))]
 #[allow(unsafe_code)]
 mod bpc;
@@ -59,6 +63,8 @@ mod start;
 pub use arguments::Arguments;
 #[cfg(target_os = "horizon")]
 pub use arguments::arguments;
+#[cfg(target_os = "horizon")]
+pub use backtrace::{Backtrace, backtrace};
 #[cfg(target_os = "horizon")]
 pub use bpc::{reboot_to_fatal_error, set_reboot_payload};
 #[cfg(target_os = "horizon")]

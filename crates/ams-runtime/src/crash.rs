@@ -31,8 +31,7 @@ fn describe(report: &mut FatalErrorContext, dump: &ThreadExceptionDump, memory: 
 }
 
 /// Follows the chain of frames on a stack. A damaged one can be endless.
-#[doc(alias = "GetBacktrace")]
-pub fn return_addresses(memory: &impl Memory, mut frame: u64) -> impl Iterator<Item = u64> {
+fn return_addresses(memory: &impl Memory, mut frame: u64) -> impl Iterator<Item = u64> {
     core::iter::from_fn(move || {
         if frame == 0 || !frame.is_multiple_of(16) {
             return None;
