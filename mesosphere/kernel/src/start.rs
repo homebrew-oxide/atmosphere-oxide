@@ -38,13 +38,21 @@ global_asm!(
     "start_page:",
     "start_first_core:",
     "bl enter_real_mode",
-    // The version of the system from the secure monitor.
+    // The version of the system from the secure monitor. The board of QEMU has none,
+    // so there it is the one that the package is for.
+    #[cfg(not(feature = "qemu-virt"))]
     "mov w0, #0x0004",
+    #[cfg(not(feature = "qemu-virt"))]
     "movk w0, #0xC300, lsl #16",
+    #[cfg(not(feature = "qemu-virt"))]
     "mov w1, #{version}",
+    #[cfg(not(feature = "qemu-virt"))]
     "smc #1",
+    #[cfg(not(feature = "qemu-virt"))]
     "cbnz x0, stop",
+    #[cfg(not(feature = "qemu-virt"))]
     "adr x0, metadata_firmware",
+    #[cfg(not(feature = "qemu-virt"))]
     "str w1, [x0]",
     // The loader maps the kernel and returns to where this page is then. It also
     // returns what it leaves behind, and the distance to the virtual address.
@@ -209,6 +217,7 @@ global_asm!(
     ".global system_registers",
     "system_registers:",
     ".fill {registers_size}, 1, 0",
+    #[cfg(not(feature = "qemu-virt"))]
     version = const secure_monitor::ConfigItem::ExosphereApiVersion as u32,
     prepare = sym prepare,
     enter = sym enter,

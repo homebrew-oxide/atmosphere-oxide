@@ -90,15 +90,16 @@ mod console {
         const SIZE: usize = 256 * KIB - Self::START;
         const REPORT: usize = 0x2_E000;
 
+        /// Returns `None` if the board has none.
+        ///
         /// # Panics
         ///
-        /// Panics before the kernel has mapped the devices.
-        fn find() -> Self {
-            let memory = memory::get()
-                .layout()
-                .device_address(RegionType::LEGACY_LPS_IRAM);
-            let start = memory + Self::START;
-            Self(core::ptr::with_exposed_provenance_mut(start.get() as usize))
+        /// Panics before the kernel has its layout.
+        fn find() -> Option<Self> {
+            let regions = &memory::get().layout().physical_regions;
+            let memory = regions.find_type(RegionType::LEGACY_LPS_IRAM)?.pair?;
+            let start = memory as usize + Self::START;
+            Some(Self(core::ptr::with_exposed_provenance_mut(start)))
         }
 
         fn write(&self, offset: usize, words: impl Iterator<Item = u32>) {
@@ -125,7 +126,9 @@ mod console {
         const NUM_WORDS: usize = size_of::<FatalErrorContext>() / size_of::<u32>();
 
         let memory = memory::get();
-        let internal = InternalMemory::find();
+        let Some(internal) = InternalMemory::find() else {
+            return;
+        };
         let mut report: FatalErrorContext = bytemuck::Zeroable::zeroed();
         bytemuck::bytes_of_mut(&mut report).fill(UNUSED);
         describe(&mut report, context, |address| {

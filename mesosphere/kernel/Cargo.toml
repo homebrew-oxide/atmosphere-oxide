@@ -9,6 +9,8 @@ publish.workspace = true
 [features]
 # The program itself, which is only for the main processor.
 program = ["dep:ams-kern-boot", "dep:ams-kern-svc", "dep:ams-reg"]
+# Builds for the `virt` board of QEMU instead of the console.
+qemu-virt = ["ams-kern/qemu-virt"]
 
 [[bin]]
 name = "kernel"

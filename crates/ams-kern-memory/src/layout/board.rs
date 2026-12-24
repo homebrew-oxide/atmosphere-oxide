@@ -3,138 +3,33 @@
 
 use ams_common::TargetFirmware;
 use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress};
-use ams_util::{GIB, KIB, MIB};
+use ams_util::{KIB, MIB};
 
 use super::Layout;
 use super::region::RegionType;
 use crate::pages::manager::management_size;
 
-#[doc(alias = "MainMemoryAddress")]
-pub const MAIN_MEMORY_START: PhysicalAddress = PhysicalAddress::new(0x8000_0000);
-#[doc(alias = "MainMemorySize")]
-pub const MAIN_MEMORY_SIZE: usize = 4 * GIB;
-#[doc(alias = "MainMemorySizeMax")]
-pub const MAIN_MEMORY_SIZE_MAX: usize = 8 * GIB;
+#[cfg(not(feature = "qemu-virt"))]
+mod console;
+#[cfg(feature = "qemu-virt")]
+mod qemu_virt;
 
-/// Memory that the kernel never uses.
-const RESERVED_SIZE: usize = 0x6_0000;
+#[cfg(not(feature = "qemu-virt"))]
+use console as imp;
+#[cfg(feature = "qemu-virt")]
+use qemu_virt as imp;
+
+use imp::{DEVICES, DEVICES_BEFORE_2_0_0, DEVICES_SINCE_2_0_0, RESERVED_SIZE, UARTS};
+pub use imp::{MAIN_MEMORY_SIZE, MAIN_MEMORY_SIZE_MAX, MAIN_MEMORY_START};
+
+const KERNEL_MAP: RegionType = RegionType::SHOULD_KERNEL_MAP;
+
+/// The address, the size and the type of a device, and who can use it.
+type Device = (u64, usize, RegionType, RegionType);
 
 /// The alignment and the largest size of a range that is protected from devices.
 const PROTECTED_ALIGNMENT: usize = 0x2_0000;
 const MAX_PROTECTED_SIZE: usize = 512 * MIB - PROTECTED_ALIGNMENT;
-
-const NO_USER_MAP: RegionType = RegionType::NO_USER_MAP;
-const KERNEL_MAP: RegionType = RegionType::SHOULD_KERNEL_MAP;
-
-/// The serial ports that logs can go to.
-const UARTS: [(u64, usize); 4] = [
-    (0x7000_6000, 0x40),
-    (0x7000_6040, 0x40),
-    (0x7000_6200, 0x100),
-    (0x7000_6300, 0x100),
-];
-
-const DEVICES: &[(u64, usize, RegionType, RegionType)] = &[
-    (
-        0x7001_9000,
-        0x1000,
-        RegionType::MEMORY_CONTROLLER,
-        NO_USER_MAP,
-    ),
-    (
-        0x7001_C000,
-        0x1000,
-        RegionType::MEMORY_CONTROLLER_0,
-        NO_USER_MAP,
-    ),
-    (
-        0x7001_D000,
-        0x1000,
-        RegionType::MEMORY_CONTROLLER_1,
-        NO_USER_MAP,
-    ),
-    (0x5004_0000, 0x1000, RegionType::NONE, NO_USER_MAP),
-    (
-        0x5004_1000,
-        0x1000,
-        RegionType::INTERRUPT_DISTRIBUTOR,
-        KERNEL_MAP,
-    ),
-    (
-        0x5004_2000,
-        0x1000,
-        RegionType::INTERRUPT_CPU_INTERFACE,
-        KERNEL_MAP,
-    ),
-    (0x5004_3000, 0x1_D000, RegionType::NONE, NO_USER_MAP),
-    // For logs that stay in the internal memory.
-    (
-        0x4000_0000,
-        0x4_0000,
-        RegionType::LEGACY_LPS_IRAM,
-        KERNEL_MAP,
-    ),
-];
-
-/// Processes can no longer reach the real time clock, the power management, the
-/// exception vectors of the boot processor and the patches of its ROM.
-const DEVICES_SINCE_2_0_0: &[(u64, usize, RegionType, RegionType)] = &[
-    (0x7000_E000, 0x400, RegionType::NONE, NO_USER_MAP),
-    (
-        0x7000_E400,
-        0xC00,
-        RegionType::POWER_MANAGEMENT_CONTROLLER,
-        NO_USER_MAP,
-    ),
-    (0x6000_F000, 0x1000, RegionType::NONE, NO_USER_MAP),
-    (0x6001_DC00, 0x400, RegionType::NONE, NO_USER_MAP),
-];
-
-/// The kernel itself uses these to sleep.
-const DEVICES_BEFORE_2_0_0: &[(u64, usize, RegionType, RegionType)] = &[
-    (
-        0x7000_E400,
-        0xC00,
-        RegionType::POWER_MANAGEMENT_CONTROLLER,
-        KERNEL_MAP,
-    ),
-    (
-        0x6000_F000,
-        0x1000,
-        RegionType::LEGACY_LPS_EXCEPTION_VECTORS,
-        KERNEL_MAP,
-    ),
-    (
-        0x6000_7000,
-        0x1000,
-        RegionType::LEGACY_LPS_FLOW_CONTROLLER,
-        KERNEL_MAP,
-    ),
-    (
-        0x6000_4000,
-        0x1000,
-        RegionType::LEGACY_LPS_PRIMARY_INTERRUPTS,
-        KERNEL_MAP,
-    ),
-    (
-        0x6000_1000,
-        0x1000,
-        RegionType::LEGACY_LPS_SEMAPHORE,
-        KERNEL_MAP,
-    ),
-    (
-        0x7001_6000,
-        0x1000,
-        RegionType::LEGACY_LPS_ATOMICS,
-        KERNEL_MAP,
-    ),
-    (
-        0x6000_6000,
-        0x1000,
-        RegionType::LEGACY_LPS_CLOCK_AND_RESET,
-        KERNEL_MAP,
-    ),
-];
 
 /// How the memory is shared between the pools.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

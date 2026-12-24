@@ -17,20 +17,54 @@ use ams_svc::UserPointer;
 use crate::kernel::{self, Settings};
 use crate::memory;
 use crate::process::Process;
+use port::{DATA, IS_EMPTY, IS_FULL, STATUS, SerialPort};
 
-registers! {
-    pub block SerialPort: 0x40;
+#[cfg(not(feature = "qemu-virt"))]
+mod port {
+    use super::*;
 
-    #[doc(alias = "UartRegister_THR")]
-    DATA = 0x00;
-    #[doc(alias = "UartRegister_IER")]
-    INTERRUPTS = 0x04;
-    #[doc(alias = "UartRegister_LSR")]
-    STATUS = 0x14;
+    registers! {
+        pub block SerialPort: 0x40;
+
+        #[doc(alias = "UartRegister_THR")]
+        DATA = 0x00;
+        #[doc(alias = "UartRegister_IER")]
+        INTERRUPTS = 0x04;
+        #[doc(alias = "UartRegister_LSR")]
+        STATUS = 0x14;
+    }
+
+    pub const IS_FULL: u32 = 1 << 8;
+    pub const IS_EMPTY: u32 = 1 << 6;
+
+    pub fn prepare(port: &impl Registers<SerialPort>) {
+        port.write(INTERRUPTS, 0);
+    }
 }
 
-const IS_FULL: u32 = 1 << 8;
-const IS_EMPTY: u32 = 1 << 6;
+/// The PL011 of the `virt` board of QEMU.
+#[cfg(feature = "qemu-virt")]
+mod port {
+    use super::*;
+
+    registers! {
+        pub block SerialPort: 0x1000;
+
+        DATA = 0x00;
+        STATUS = 0x18;
+        CONTROL = 0x30;
+        INTERRUPTS = 0x38;
+    }
+
+    pub const IS_FULL: u32 = 1 << 5;
+    pub const IS_EMPTY: u32 = 1 << 7;
+
+    pub fn prepare(port: &impl Registers<SerialPort>) {
+        const CAN_SEND: u32 = 1 << 8 | 1 << 0;
+        port.write(INTERRUPTS, 0);
+        port.write(CONTROL, CAN_SEND);
+    }
+}
 
 /// A serial port that the secure monitor has prepared.
 struct Log<R>(R);
@@ -91,7 +125,7 @@ pub fn initialize() {
     // SAFETY: The kernel has mapped the port here, and only this module uses it. It
     // does not access any memory.
     let port = unsafe { Mmio::new(address as usize) };
-    port.write(INTERRUPTS, 0);
+    port::prepare(&port);
     *LOG.lock() = Some(Log(port));
 }
 
