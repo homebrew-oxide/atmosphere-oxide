@@ -43,6 +43,7 @@ ams-ddsf = { path = "crates/ams-ddsf" }
 ams-diag = { path = "crates/ams-diag" }
 ams-display = { path = "crates/ams-display" }
 ams-dmnt = { path = "crates/ams-dmnt" }
+ams-dns-mitm = { path = "crates/ams-dns-mitm" }
 ams-emummc = { path = "emummc/core" }
 ams-emummc-api = { path = "crates/ams-emummc-api" }
 ams-erpt = { path = "crates/ams-erpt" }
@@ -101,6 +102,7 @@ ams-ncm = { path = "crates/ams-ncm" }
 ams-ncm-types = { path = "crates/ams-ncm-types" }
 ams-nim = { path = "crates/ams-nim" }
 ams-ns-mitm = { path = "crates/ams-ns-mitm" }
+ams-nsd = { path = "crates/ams-nsd" }
 ams-os = { path = "crates/ams-os" }
 ams-osdbg = { path = "crates/ams-osdbg" }
 ams-patcher = { path = "crates/ams-patcher" }

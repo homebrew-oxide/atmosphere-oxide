@@ -1,0 +1,28 @@
+[package]
+name = "ams-dns-mitm"
+description = "Redirects host names with a hosts file on the SD card"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-diag.workspace = true
+ams-fs.workspace = true
+ams-mitm.workspace = true
+ams-mitm-core.workspace = true
+ams-nsd.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-socket.workspace = true
+
+[dev-dependencies]
+ams-crypto.workspace = true
+ams-mitm-mock.workspace = true
+ams-sm-mock.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true

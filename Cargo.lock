@@ -275,6 +275,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-dns-mitm"
+version = "0.1.0"
+dependencies = [
+ "ams-crypto",
+ "ams-diag",
+ "ams-fs",
+ "ams-mitm",
+ "ams-mitm-core",
+ "ams-mitm-mock",
+ "ams-nsd",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-sm-mock",
+ "ams-socket",
+ "ams-svc-user",
+]
+
+[[package]]
 name = "ams-emummc"
 version = "0.1.0"
 dependencies = [
@@ -1112,6 +1132,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-nsd"
+version = "0.1.0"
+
+[[package]]
 name = "ams-os"
 version = "0.1.0"
 dependencies = [
@@ -1608,6 +1632,7 @@ version = "0.1.0"
 dependencies = [
  "ams-bpc-mitm",
  "ams-common",
+ "ams-dns-mitm",
  "ams-fs-client",
  "ams-key-input",
  "ams-mem",

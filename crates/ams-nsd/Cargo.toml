@@ -1,0 +1,10 @@
+[package]
+name = "ams-nsd"
+description = "The environment of Nintendo's servers that a console uses"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

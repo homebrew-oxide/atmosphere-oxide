@@ -15,6 +15,7 @@ doc = false
 [dependencies]
 ams-mitm.workspace = true
 ams-bpc-mitm.workspace = true
+ams-dns-mitm.workspace = true
 ams-mitm-core.workspace = true
 ams-ns-mitm.workspace = true
 ams-os.workspace = true
