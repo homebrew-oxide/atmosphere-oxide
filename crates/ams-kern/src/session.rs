@@ -215,6 +215,25 @@ impl Session {
         self.key.expect("the session is not set up")
     }
 
+    /// Returns the port that a client has connected to for this session.
+    pub fn port(&self) -> Option<&KRef<Port>> {
+        self.port.as_ref()
+    }
+
+    /// Calls `visit` with the thread of each request, and whether the server has
+    /// received it.
+    #[doc(alias = "KServerSession::Dump")]
+    pub(crate) fn for_each_request(&self, mut visit: impl FnMut(&Thread, bool)) {
+        let exchange = self.exchange.lock();
+        if let Some(request) = &exchange.request {
+            visit(&request.thread, true);
+        }
+        let mut guard = sched::lock();
+        REQUESTS.for_each(guard.split().1, &self.requests, |request| {
+            visit(&request.thread, false);
+        });
+    }
+
     #[doc(alias = "IsSignaled")]
     fn update_signal(&self, scheduler: &mut Scheduler, token: &Token) {
         let state = self.state.borrow(token);

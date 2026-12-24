@@ -48,6 +48,7 @@ use crate::{address, current, sync};
 
 mod debug;
 mod device_space;
+mod dump;
 mod memory;
 mod port;
 mod process;

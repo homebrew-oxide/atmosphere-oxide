@@ -80,6 +80,16 @@ impl<T> QueuePool<T> {
         Some(node.value)
     }
 
+    /// Returns the values from the first to the last.
+    pub fn iter(&self, queue: &Queue) -> impl Iterator<Item = &T> {
+        let mut next = queue.first;
+        core::iter::from_fn(move || {
+            let node = self.nodes.at(next.get()?);
+            next = node.next;
+            Some(&node.value)
+        })
+    }
+
     /// Returns the first value for which `test` is true.
     pub fn find(&mut self, queue: &Queue, test: impl Fn(&T) -> bool) -> Option<&mut T> {
         let mut next = queue.first;
@@ -133,6 +143,7 @@ mod tests {
         assert!(!pool.push(&mut b, 11));
         assert_eq!(pool.pop(&mut a), Some(1));
         assert!(pool.push(&mut b, 12));
+        assert!(pool.iter(&b).eq(&[10, 12]));
         assert_eq!(pool.pop(&mut b), Some(10));
         assert_eq!(pool.pop(&mut b), Some(12));
         assert_eq!(pool.pop(&mut b), None);

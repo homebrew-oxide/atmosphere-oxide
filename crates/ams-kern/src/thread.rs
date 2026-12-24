@@ -16,7 +16,7 @@ use ams_kern_base::cell::SchedulerCell;
 use ams_kern_base::mutex::LightMutex;
 use ams_kern_base::resource_limit::Reservation;
 use ams_kern_base::slab::{self, KRef, Kind, Object, Slab, UniqueRef};
-use ams_kern_base::thread::{self, NUM_BOOT_THREADS, Start, ThreadControl};
+use ams_kern_base::thread::{self, NUM_BOOT_THREADS, Start, ThreadControl, UserFrame};
 use ams_kern_base::{interrupt, sched};
 use ams_kern_core::address::{PAGE_SIZE, ProcessAddress};
 use ams_kern_core::cpu::Priority;
@@ -416,6 +416,25 @@ impl Thread {
         // SAFETY: The thread is paused, so it does not run while the scheduler is
         // locked. `set_activity` has waited for that with the same lock.
         Ok(unsafe { self.control().paused_context() })
+    }
+
+    /// Returns the registers of the process, or `None` while the thread runs on
+    /// another core. A thread of the kernel has none either.
+    pub(crate) fn registers(&self) -> Option<ExceptionContext> {
+        self.process.as_ref()?;
+        if self.key() == thread::current().key() {
+            return UserFrame::current().map(|frame| frame.read());
+        }
+        let scheduler = sched::lock();
+        // SAFETY: The thread belongs to a process, and it does not run while the
+        // scheduler is locked.
+        (scheduler.is_stopped(self.key())).then(|| unsafe { self.control().frame().read() })
+    }
+
+    /// Returns how many bytes of its stack the thread has used so far.
+    #[doc(alias = "GetKernelStackUsage")]
+    pub(crate) fn stack_usage(&self) -> usize {
+        self.stack.as_ref().map_or(0, KernelStack::usage)
     }
 
     /// Remembers an exception that the process handles itself.

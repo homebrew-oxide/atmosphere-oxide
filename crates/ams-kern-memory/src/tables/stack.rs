@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
+use core::sync::atomic::Ordering::Relaxed;
+
 use ams_kern_core::address::{PAGE_SIZE, ProcessAddress, VirtualAddress};
 use ams_kern_core::memory::{Permission, State};
 use ams_results::{Error, svc};
 
 use crate::memory::KernelMemory;
 use crate::pages::buffer::PageBuffer;
+
+/// The value of the bytes that a thread has not used yet.
+const UNUSED: u8 = 0xCC;
 
 /// The stack of a thread in the kernel, which is one page.
 ///
@@ -24,6 +29,9 @@ pub struct KernelStack {
 impl KernelStack {
     pub fn new(memory: &'static KernelMemory) -> Result<Self, Error> {
         let page = PageBuffer::new(memory).ok_or(svc::OUT_OF_RESOURCE)?;
+        if cfg!(debug_assertions) {
+            memory.linear().fill(page.address(), PAGE_SIZE, UNUSED);
+        }
         let address = memory.page_table().map_physical_in(
             memory.stack_region(),
             page.address(),
@@ -33,6 +41,21 @@ impl KernelStack {
             Permission::KERNEL_READ_WRITE,
         )?;
         Ok(Self { page, address })
+    }
+
+    /// Returns how many bytes of the stack were ever in use. Only a kernel with debug
+    /// assertions knows that, for others it is the whole stack.
+    #[doc(alias = "GetKernelStackUsage")]
+    pub fn usage(&self) -> usize {
+        const UNUSED_WORD: u64 = u64::from_ne_bytes([UNUSED; _]);
+        const WORD_SIZE: usize = size_of::<u64>();
+
+        let memory = self.page.memory().linear();
+        let is_used = |&offset: &usize| {
+            memory.word(self.page.address() + offset).load(Relaxed) != UNUSED_WORD
+        };
+        let first = (0..PAGE_SIZE).step_by(WORD_SIZE).find(is_used);
+        PAGE_SIZE - first.unwrap_or(PAGE_SIZE)
     }
 
     /// Returns the address after the last byte, where an empty stack starts.

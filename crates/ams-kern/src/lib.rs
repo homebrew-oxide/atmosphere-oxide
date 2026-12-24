@@ -24,6 +24,7 @@ pub mod current;
 #[allow(unsafe_code)]
 pub mod debug;
 pub mod device_space;
+pub mod dump;
 pub mod ends;
 pub mod event;
 #[allow(unsafe_code)]

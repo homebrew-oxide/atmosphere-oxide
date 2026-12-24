@@ -61,6 +61,12 @@ impl InterruptEvent {
         self.key.expect("the event is not set up")
     }
 
+    /// Returns the number of the interrupt.
+    #[doc(alias = "GetInterruptId")]
+    pub fn id(&self) -> InterruptId {
+        self.id.expect("the event is not set up")
+    }
+
     /// Lets the interrupt arrive again. Fails if it did not arrive since the last
     /// call.
     #[doc(alias = "Reset")]
@@ -70,7 +76,7 @@ impl InterruptEvent {
             return Err(svc::INVALID_STATE);
         }
         scheduler.set_signaled(self.key(), false);
-        interrupt::clear(self.id.expect("the event is not set up"));
+        interrupt::clear(self.id());
         Ok(())
     }
 }

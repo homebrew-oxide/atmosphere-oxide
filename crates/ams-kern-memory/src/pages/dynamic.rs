@@ -74,11 +74,17 @@ impl DynamicPages {
     }
 
     pub fn used(&self) -> usize {
-        self.count - self.state.lock().free.count()
+        self.usage().used
     }
 
-    pub fn peak(&self) -> usize {
-        self.state.lock().peak
+    #[doc(alias = "GetPeak")]
+    pub fn usage(&self) -> Usage {
+        let state = self.state.lock();
+        Usage {
+            used: self.count - state.free.count(),
+            peak: state.peak,
+            count: self.count,
+        }
     }
 
     pub fn allocate(&self, memory: &LinearMap) -> Option<PhysicalAddress> {
@@ -89,6 +95,15 @@ impl DynamicPages {
         state.peak = state.peak.max(self.count - state.free.count());
         Some(self.start + page * PAGE_SIZE)
     }
+}
+
+/// How much of an allocator is in use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Usage {
+    pub used: usize,
+    /// The most that was in use at the same time.
+    pub peak: usize,
+    pub count: usize,
 }
 
 /// Hands out objects of one size. It grows by one page at a time.
@@ -180,11 +195,17 @@ impl DynamicSlab {
     }
 
     pub fn used(&self) -> usize {
-        self.state.lock().used
+        self.usage().used
     }
 
-    pub fn peak(&self) -> usize {
-        self.state.lock().peak
+    #[doc(alias = "GetPeak")]
+    pub fn usage(&self) -> Usage {
+        let state = self.state.lock();
+        Usage {
+            used: state.used,
+            peak: state.peak,
+            count: state.count,
+        }
     }
 }
 
@@ -313,7 +334,7 @@ mod tests {
                 .all(|offset| memory.word(*page + offset).load(Relaxed) == 0);
             assert!(is_zero);
         }
-        assert_eq!((pages.used(), pages.peak()), (8, 8));
+        assert_eq!((pages.used(), pages.usage().peak), (8, 8));
         let error = DynamicPages::new(&memory, START, PAGE_SIZE, 1).unwrap_err();
         assert_eq!(error, svc::OUT_OF_MEMORY);
     }
@@ -339,7 +360,7 @@ mod tests {
         for object in used {
             slab.free(&memory, object);
         }
-        assert_eq!((slab.count(), slab.used(), slab.peak()), (12, 0, 12));
+        assert_eq!((slab.count(), slab.used(), slab.usage().peak), (12, 0, 12));
     }
 
     #[test]

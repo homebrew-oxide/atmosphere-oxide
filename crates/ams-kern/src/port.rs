@@ -149,6 +149,16 @@ impl Port {
         self.name
     }
 
+    #[doc(alias = "GetNumSessions")]
+    pub fn num_sessions(&self) -> i32 {
+        self.state.borrow(sched::lock().split().1).num_sessions
+    }
+
+    #[doc(alias = "GetMaxSessions")]
+    pub fn max_sessions(&self) -> i32 {
+        self.max_sessions
+    }
+
     pub fn is_server_closed(&self) -> bool {
         self.state.borrow(sched::lock().split().1).is_server_closed
     }

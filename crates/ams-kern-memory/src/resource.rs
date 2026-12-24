@@ -15,10 +15,23 @@ use ams_results::{Error, svc};
 
 use crate::blocks::MemoryBlock;
 use crate::memory::KernelMemory;
-use crate::pages::dynamic::{DynamicPages, DynamicSlab, TablePages};
+use crate::pages::dynamic::{DynamicPages, DynamicSlab, TablePages, Usage};
 use crate::pages::group::PageRange;
 use crate::pages::manager::Pool;
 use crate::secure;
+
+/// How much of a [`SystemResource`] is in use.
+#[derive(Clone, Copy, Debug)]
+pub struct Usages {
+    #[doc(alias = "GetMemoryBlockSlabManager")]
+    pub blocks: Usage,
+    #[doc(alias = "GetBlockInfoManager")]
+    pub block_infos: Usage,
+    pub tables: Usage,
+    /// The pages that the others still can get.
+    #[doc(alias = "GetDynamicPageManager")]
+    pub pages: Option<Usage>,
+}
 
 /// The allocators for the page table, the memory blocks and the page groups of a
 /// process.
@@ -89,6 +102,15 @@ impl SystemResource {
         match self {
             Self::Application(memory) | Self::System(memory) => &memory.resources().tables,
             Self::Secure(resource) => &resource.setup().tables,
+        }
+    }
+
+    pub fn usages(&self) -> Usages {
+        Usages {
+            blocks: self.blocks().usage(),
+            block_infos: self.block_infos().usage(),
+            tables: self.tables().slab().usage(),
+            pages: self.pages().map(DynamicPages::usage),
         }
     }
 

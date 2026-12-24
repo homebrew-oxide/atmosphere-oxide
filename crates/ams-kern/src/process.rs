@@ -354,6 +354,12 @@ impl Process {
         }
     }
 
+    /// Returns where the page table has its memory from.
+    #[doc(alias = "GetSystemResource")]
+    pub(crate) fn resource(&self) -> Option<&SystemResource> {
+        self.resource.as_ref()
+    }
+
     #[doc(alias = "GetMemoryPool")]
     pub fn pool(&self) -> Pool {
         self.pool
@@ -429,6 +435,15 @@ impl Process {
         (handles.len(), handles.size())
     }
 
+    /// Returns a handle by its position, which is less than the number of handles
+    /// that the process can have.
+    #[doc(alias = "GetObjectByIndex")]
+    pub(crate) fn handle_at(&self, index: usize) -> Option<(Handle, KernelObject)> {
+        let handles = self.handles.lock();
+        let (handle, object) = handles.get_by_index(index)?;
+        Some((handle, object.clone()))
+    }
+
     #[doc(alias = "FinalizeHandleTable")]
     fn close_handles(&self) {
         self.handles.lock().close();
@@ -472,6 +487,29 @@ impl Process {
             }
         }
         Ok(())
+    }
+
+    /// Lets the other threads of the process wait while `run` looks at `thread`,
+    /// which belongs to it.
+    pub(crate) fn while_stopped<R>(&self, thread: &Thread, run: impl FnOnce() -> R) -> R {
+        let _state = self.state_lock.lock();
+        let threads = self.threads.lock();
+        let current = thread::current().key();
+        let others = || {
+            let keys = threads.iter().map(|thread| thread.key());
+            keys.filter(|&key| key != current)
+        };
+        {
+            let mut scheduler = sched::lock();
+            others().for_each(|key| scheduler.request_suspend(key, Suspension::BACKTRACE));
+        }
+        if thread.key() != current {
+            sched::wait_until_stopped(thread.key());
+        }
+        let result = run();
+        let mut scheduler = sched::lock();
+        others().for_each(|key| scheduler.resume(key, Suspension::BACKTRACE));
+        result
     }
 
     /// Reserves memory for a thread.

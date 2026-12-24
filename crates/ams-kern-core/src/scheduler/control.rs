@@ -65,6 +65,14 @@ impl Scheduler {
         self.threads.at(index).is_suspend_requested(kind)
     }
 
+    /// Returns the reasons for which a thread shall not run.
+    #[doc(alias = "GetSuspendFlags")]
+    pub fn requested_suspension(&self, thread: ThreadKey) -> Suspension {
+        self.threads
+            .at(self.threads.locate(thread))
+            .suspend_requested
+    }
+
     /// Takes back one reason for which a thread is suspended.
     pub fn resume(&mut self, thread: ThreadKey, kind: Suspension) {
         let index = self.threads.locate(thread);

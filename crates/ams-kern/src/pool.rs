@@ -35,6 +35,11 @@ impl<T: Send> Pool<T> {
         self.with(token, queue, QueuePool::pop).flatten()
     }
 
+    /// Calls `visit` with every value.
+    pub fn for_each(&self, token: &mut Token, queue: &SchedulerCell<Queue>, visit: impl FnMut(&T)) {
+        let _ = self.with(token, queue, |pool, queue| pool.iter(queue).for_each(visit));
+    }
+
     /// Only one cell can be borrowed at a time, so the queue leaves its own.
     fn with<R>(
         &self,

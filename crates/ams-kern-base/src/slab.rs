@@ -283,6 +283,13 @@ impl<T: Object> KRef<T> {
         self.0.index.load(Relaxed) as usize
     }
 
+    /// Returns the number of references with this one, which others can change at any
+    /// time.
+    #[doc(alias = "GetReferenceCount")]
+    pub fn count(&self) -> u32 {
+        self.0.references.load(Relaxed)
+    }
+
     /// Returns whether both are the same object.
     pub fn is(&self, other: &Self) -> bool {
         core::ptr::eq(self.0, other.0)
