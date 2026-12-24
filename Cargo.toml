@@ -114,6 +114,7 @@ ams-reg = { path = "crates/ams-reg" }
 ams-results = { path = "crates/ams-results" }
 ams-ro = { path = "crates/ams-ro" }
 ams-runtime = { path = "crates/ams-runtime" }
+ams-scs = { path = "crates/ams-scs" }
 ams-sdmmc = { path = "crates/ams-sdmmc" }
 ams-settings = { path = "crates/ams-settings" }
 ams-settings-store = { path = "crates/ams-settings-store" }

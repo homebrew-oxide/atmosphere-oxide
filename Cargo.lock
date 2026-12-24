@@ -1177,6 +1177,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-scs"
+version = "0.1.0"
+dependencies = [
+ "ams-host-socket",
+ "ams-ldr",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-pgl",
+ "ams-pm",
+ "ams-results",
+ "ams-sf",
+ "ams-svc-user",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-sdmmc"
 version = "0.1.0"
 dependencies = [

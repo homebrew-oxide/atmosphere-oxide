@@ -43,7 +43,7 @@ impl<T> Shared<T> {
 struct Port {
     name: String,
     is_listening: bool,
-    waiting: VecDeque<Arc<Connection>>,
+    waiting: VecDeque<ModuleSocket>,
 }
 
 #[derive(Default)]
@@ -77,7 +77,7 @@ impl Computer {
             let port = port
                 .into_iter()
                 .find(|port| port.name == name && port.is_listening)?;
-            port.waiting.push_back(connection.clone());
+            port.waiting.push_back(ModuleSocket(connection.clone()));
             Some(())
         });
         ComputerSocket(connection)
@@ -122,7 +122,7 @@ impl HostListener for Listener {
         self.computer.0.wait_for(|ports| {
             match ports.open.iter_mut().find(|port| port.name == self.name) {
                 Some(port) => port.waiting.pop_front().map(|connection| {
-                    let connection: Arc<dyn HostConnection> = connection;
+                    let connection: Arc<dyn HostConnection> = Arc::new(connection);
                     Some(connection)
                 }),
                 None => Some(None),
@@ -154,10 +154,13 @@ struct Connection(Shared<Data>);
 /// The most bytes that one call sends, so that callers have to go on with the rest.
 const MAX_SEND_SIZE: usize = 1000;
 
-impl HostConnection for Connection {
+/// The end of a connection at the module.
+struct ModuleSocket(Arc<Connection>);
+
+impl HostConnection for ModuleSocket {
     fn send(&self, data: &[u8]) -> Option<usize> {
         let size = data.len().min(MAX_SEND_SIZE);
-        self.0.change(|connection| {
+        self.0.0.change(|connection| {
             if connection.is_closed {
                 return None;
             }
@@ -167,7 +170,7 @@ impl HostConnection for Connection {
     }
 
     fn receive(&self, buffer: &mut [u8]) -> Option<usize> {
-        self.0.wait_for(|connection| {
+        self.0.0.wait_for(|connection| {
             if connection.to_module.is_empty() {
                 return connection.is_closed.then_some(Some(0));
             }
@@ -180,7 +183,13 @@ impl HostConnection for Connection {
     }
 
     fn shut_down(&self) {
-        self.0.change(|connection| connection.is_closed = true);
+        self.0.0.change(|connection| connection.is_closed = true);
+    }
+}
+
+impl Drop for ModuleSocket {
+    fn drop(&mut self) {
+        self.shut_down();
     }
 }
 
@@ -207,7 +216,7 @@ impl ComputerSocket {
     }
 
     pub fn close(&self) {
-        self.0.shut_down();
+        self.0.0.change(|connection| connection.is_closed = true);
     }
 
     /// Returns whether the module or the computer ended the connection.
