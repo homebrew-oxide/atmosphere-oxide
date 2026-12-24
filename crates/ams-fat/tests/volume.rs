@@ -524,6 +524,44 @@ fn partitions_are_found() {
 }
 
 #[test]
+fn unusual_volumes_are_found() {
+    for (kind, clusters, sectors) in FORMATS {
+        let mut volume = format(kind, clusters, sectors);
+        if kind != Format::ExFat {
+            volume[0] = 0xE8;
+        }
+        let mut data = with_partition(&volume);
+        // The first partition is not on the device, the second one has no type.
+        data[446 + 8..][..4].fill(0xFF);
+        data[462 + 4] = 0;
+        let mut disk = Disk::new(data);
+        let mut buffers = Buffers::new();
+        let volume = Volume::mount(&mut disk, &mut buffers).unwrap();
+        assert_eq!(volume.format(), kind);
+    }
+}
+
+#[test]
+fn exfat_works_without_a_case_table() {
+    let (kind, clusters, sectors) = FORMATS[4];
+    let intact = format(kind, clusters, sectors);
+    let directory = intact
+        .chunks(512)
+        .position(|sector| sector[32] == 0x81 && sector[64] == 0x82);
+    let entry = directory.unwrap() * 512 + 64;
+    // An unused entry, a table without clusters, and one that is too big.
+    for (offset, bytes) in [(0, &[0x02][..]), (20, &[0; 4]), (24, &[0xFF; 8])] {
+        let mut data = intact.clone();
+        data[entry + offset..][..bytes.len()].copy_from_slice(bytes);
+        let mut disk = Disk::new(data);
+        let mut buffers = Buffers::new();
+        let mut volume = Volume::mount(&mut disk, &mut buffers).unwrap();
+        write(&mut volume, "\u{E4}", b"1");
+        assert_eq!(read(&mut volume, "\u{C4}"), b"1");
+    }
+}
+
+#[test]
 fn attributes_and_times_are_stored() {
     on_all(|volume| {
         let time = Timestamp::new(2024, 2, 29, 23, 59, 58);

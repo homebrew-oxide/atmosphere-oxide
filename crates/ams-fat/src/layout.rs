@@ -65,8 +65,9 @@ pub(crate) fn has_signature(sector: &Sector) -> bool {
 pub(crate) fn partitions(sector: &Sector) -> [Option<u32>; 4] {
     core::array::from_fn(|index| {
         let entry = &sector[446 + 16 * index..][..16];
+        // The type does not matter, also none at all.
         let start = get_u32(entry, 8);
-        (entry[4] != 0 && start != 0).then_some(start)
+        (start != 0).then_some(start)
     })
 }
 
@@ -89,7 +90,7 @@ impl Layout {
         let fat_count = u32::from(sector[16]);
         let root_entries = u32::from(get_u16(sector, 17));
         let small_fat_sectors = u32::from(get_u16(sector, 22));
-        if !matches!(sector[0], 0xEB | 0xE9)
+        if !matches!(sector[0], 0xE8 | 0xE9 | 0xEB)
             || usize::from(get_u16(sector, 11)) != SECTOR_SIZE
             || !sectors_per_cluster.is_power_of_two()
             || reserved == 0

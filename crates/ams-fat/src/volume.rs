@@ -172,13 +172,15 @@ impl<'a, D: BlockDevice> Volume<'a, D> {
         let mut has_bitmap = false;
         let mut root = self.root();
         while !has_bitmap || self.case_table.is_none() {
-            let slot = self.next_slot(&mut root)?.ok_or(Error::Corrupted)?;
+            let Some(slot) = self.next_slot(&mut root)? else {
+                break;
+            };
             let entry = self.read_slot(slot)?;
             let first = get_u32(entry, 20);
             let size = get_u64(entry, 24);
             let checksum = get_u32(entry, 4);
             match entry[0] {
-                0 => return Err(Error::Corrupted),
+                0 => break,
                 BITMAP => {
                     if size < u64::from(self.layout.cluster_count.div_ceil(8)) {
                         return Err(Error::Corrupted);
@@ -186,20 +188,22 @@ impl<'a, D: BlockDevice> Volume<'a, D> {
                     self.bitmap_start = self.system_file(first, size)?;
                     has_bitmap = true;
                 }
-                CASE_TABLE => {
-                    if size > MAX_CASE_TABLE_SIZE {
-                        return Err(Error::Corrupted);
-                    }
-                    self.case_table = Some(CaseTable {
-                        start: self.system_file(first, size)?,
-                        size: size as u32,
-                        checksum,
-                    });
+                CASE_TABLE if size <= MAX_CASE_TABLE_SIZE => {
+                    self.case_table = match self.system_file(first, size) {
+                        Ok(start) => Some(CaseTable {
+                            start,
+                            size: size as u32,
+                            checksum,
+                        }),
+                        Err(Error::Corrupted) => None,
+                        Err(error) => return Err(error),
+                    };
                 }
                 _ => {}
             }
         }
-        Ok(())
+        // Without a table, the rules of this crate count.
+        has_bitmap.then_some(()).ok_or(Error::Corrupted)
     }
 
     /// Returns the first sector of a file that must be in one piece.
@@ -299,11 +303,17 @@ fn find_volume<D: BlockDevice>(cache: &mut Cache<'_, D>) -> Result<Layout, D::Er
     if !layout::has_signature(sector) {
         return Err(Error::NoFileSystem);
     }
+    let mut result = Err(Error::NoFileSystem);
     for start in layout::partitions(sector).into_iter().flatten() {
-        let sector = cache.get(Slot::Metadata, start)?;
-        if let Some(layout) = Layout::parse(sector, start) {
-            return Ok(layout);
+        // A partition that is out of range must not hide the next one.
+        match cache.get(Slot::Metadata, start) {
+            Ok(sector) => {
+                if let Some(layout) = Layout::parse(sector, start) {
+                    return Ok(layout);
+                }
+            }
+            Err(error) => result = Err(error.into()),
         }
     }
-    Err(Error::NoFileSystem)
+    result
 }
