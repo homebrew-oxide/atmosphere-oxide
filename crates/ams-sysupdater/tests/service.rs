@@ -239,7 +239,21 @@ fn information_is_about_the_whole_package() {
             ..Default::default()
         };
         assert_eq!(information(), Ok(old));
-        console.delete_from_package(&format!("{id}.cnmt.nca"));
+
+        // The installation finds the content meta by its name.
+        let name = format!("{id}.cnmt.nca");
+        let data = console.sd_card.read(&format!("{PACKAGE}/{name}")).unwrap();
+        console.delete_from_package(&name);
+        console.write_to_package("update.cnmt.nca", &data);
+        assert_eq!(information(), Err(ncm::INVALID_PACKAGE_FORMAT));
+        console.delete_from_package("update.cnmt.nca");
+        let copy = format!("{id}-copy.cnmt.nca");
+        console.write_to_package(&copy, &data);
+        assert_eq!(information(), Err(fs::PATH_NOT_FOUND));
+        console.write_to_package(&name, &data);
+        assert_eq!(information(), Ok(old));
+        console.delete_from_package(&copy);
+        console.delete_from_package(&name);
 
         for (count, expected) in [(16, Ok(16)), (17, Err(ncm::INVALID_FIRMWARE_VARIATION))] {
             let mut data = [2, count, 0, 0].map(u32::to_le_bytes).concat();
@@ -255,14 +269,6 @@ fn information_is_about_the_whole_package() {
             assert_eq!(information, expected);
             console.delete_from_package(&format!("{id}.cnmt.nca"));
         }
-
-        // The installation finds the content meta by its name.
-        let id = console.add_meta(&update.meta);
-        let name = format!("{id}.cnmt.nca");
-        let data = console.sd_card.read(&format!("{PACKAGE}/{name}")).unwrap();
-        console.delete_from_package(&name);
-        console.write_to_package("update.cnmt.nca", &data);
-        assert_eq!(information(), Err(ncm::INVALID_PACKAGE_FORMAT));
     });
 }
 

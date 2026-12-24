@@ -3,6 +3,7 @@
 
 //! Directories with system updates.
 
+use alloc::format;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::iter;
@@ -137,12 +138,10 @@ impl<'a> Package<'a> {
             if reader.header().content_type != ContentMetaType::SYSTEM_UPDATE {
                 continue;
             }
-            // The installation finds the file by its ID.
-            let id = entry.name().strip_suffix(CONTENT_META_SUFFIX);
-            return match id.and_then(ContentId::parse) {
-                Some(_) => Ok(data),
-                None => Err(ncm::INVALID_PACKAGE_FORMAT),
-            };
+            // The installation finds the file by its ID, whatever comes after it in the name.
+            let id = entry.name().get(..32).and_then(ContentId::parse);
+            let id = id.ok_or(ncm::INVALID_PACKAGE_FORMAT)?;
+            return self.read_content_meta(format!("{id}.cnmt.nca").as_bytes());
         }
         Err(ncm::SYSTEM_UPDATE_NOT_FOUND_IN_PACKAGE)
     }
