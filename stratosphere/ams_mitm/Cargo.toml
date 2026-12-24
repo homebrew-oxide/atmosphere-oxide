@@ -16,6 +16,7 @@ doc = false
 ams-mitm.workspace = true
 ams-bpc-mitm.workspace = true
 ams-mitm-core.workspace = true
+ams-ns-mitm.workspace = true
 ams-os.workspace = true
 ams-runtime.workspace = true
 ams-set-mitm.workspace = true

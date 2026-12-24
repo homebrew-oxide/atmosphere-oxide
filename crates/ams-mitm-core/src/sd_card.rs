@@ -168,6 +168,16 @@ fn has_romfs_files(program_id: ProgramId) -> Result<bool> {
     Ok(directory.entry_count()? > 0)
 }
 
+/// Returns whether there is a folder with pages for a program.
+#[doc(alias = "HasSdManualHtmlContent")]
+pub fn has_manual_html(program_id: ProgramId) -> bool {
+    let path = contents_path(program_id, "manual_html");
+    let directory = path.and_then(|path| {
+        file_system()?.open_directory(path.as_path(), OpenDirectoryMode::DIRECTORY)
+    });
+    directory.is_ok()
+}
+
 /// Opens a file with exactly this size. Creates it if it is not there.
 #[doc(alias = "CreateAndOpenAtmosphereSdFile")]
 pub fn create_and_open(

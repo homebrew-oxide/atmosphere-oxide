@@ -1,0 +1,26 @@
+[package]
+name = "ams-ns-mitm"
+description = "Lets the web applets open pages of homebrew and pages on the SD card"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-fs.workspace = true
+ams-mitm.workspace = true
+ams-mitm-core.workspace = true
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-pm.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+
+[dev-dependencies]
+ams-mitm-mock.workspace = true
+ams-sm-mock.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true
