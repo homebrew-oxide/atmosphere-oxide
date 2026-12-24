@@ -569,6 +569,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-htcs"
+version = "0.1.0"
+dependencies = [
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc",
+ "ams-svc-user",
+ "ams-tma",
+ "ams-util",
+]
+
+[[package]]
+name = "ams-htcs-server"
+version = "0.1.0"
+dependencies = [
+ "ams-htc",
+ "ams-htclow",
+ "ams-htclow-mock",
+ "ams-htcs",
+ "ams-mem",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc",
+ "ams-svc-user",
+ "ams-tma",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-i2c"
 version = "0.1.0"
 dependencies = [
@@ -1135,6 +1169,17 @@ dependencies = [
  "ams-sm",
  "ams-svc-user",
  "ams-util",
+ "bytemuck",
+]
+
+[[package]]
+name = "ams-tma"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-fssrv-sf",
+ "ams-sf",
+ "bitflags",
  "bytemuck",
 ]
 

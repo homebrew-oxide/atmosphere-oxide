@@ -72,6 +72,8 @@ ams-gpio = { path = "crates/ams-gpio" }
 ams-htc = { path = "crates/ams-htc" }
 ams-htclow = { path = "crates/ams-htclow" }
 ams-htclow-mock = { path = "crates/ams-htclow-mock" }
+ams-htcs = { path = "crates/ams-htcs" }
+ams-htcs-server = { path = "crates/ams-htcs-server" }
 ams-i2c = { path = "crates/ams-i2c" }
 ams-ini = { path = "crates/ams-ini" }
 ams-kern = { path = "crates/ams-kern" }
@@ -118,6 +120,7 @@ ams-svc = { path = "crates/ams-svc" }
 ams-svc-user = { path = "crates/ams-svc-user" }
 ams-tegra = { path = "crates/ams-tegra" }
 ams-time = { path = "crates/ams-time" }
+ams-tma = { path = "crates/ams-tma" }
 ams-truetype = { path = "crates/ams-truetype" }
 ams-updater = { path = "crates/ams-updater" }
 ams-usb = { path = "crates/ams-usb" }
