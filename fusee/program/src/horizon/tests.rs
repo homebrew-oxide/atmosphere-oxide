@@ -4,6 +4,7 @@
 use ams_exo_boot::ConfigurationFlags;
 use ams_exo_mock::Event;
 use ams_fusee_core::emummc::PARTITION_USER_DATA;
+use ams_fusee_core::ini;
 use ams_fusee_core::package3::{self, Header, KipEntry};
 use ams_fusee_core::process::FS_PROGRAM_ID;
 use ams_fusee_core::testing::{self, TestConsole};
@@ -301,6 +302,17 @@ fn prefers_the_files_of_the_user() {
 }
 
 #[test]
+fn ignores_the_end_of_long_settings() {
+    let mut text = b"[exosphere]\ndebugmode_user=1\n".to_vec();
+    text.resize(ini::FILE_SIZE_MAX, b'\n');
+    text.extend_from_slice(b"debugmode_user=0\n[");
+    let outcome = Setup::new().start(&[(MONITOR_SETTINGS, &text)]);
+    assert_eq!(outcome.result, Ok(()));
+    let flag = ConfigurationFlags::DEVELOPMENT_FUNCTION_ENABLED_FOR_USER;
+    assert!(outcome.configuration.flags.contains(flag));
+}
+
+#[test]
 fn stops_at_damaged_files() {
     let error = |path: &'static str, content: &[u8]| {
         let outcome = Setup::new().start(&[(path, content)]);
@@ -316,8 +328,6 @@ fn stops_at_damaged_files() {
         STRATOSPHERE_SETTINGS,
     ] {
         assert_eq!(error(path, b"[section"), Error::Settings(path));
-        let long = [b'\n'; 0x1_0001];
-        assert_eq!(error(path, &long), Error::FileSize(path, 0x1_0001));
     }
     let path = "/atmosphere/exosphere.bin";
     let size = EXOSPHERE_SIZE + 1;

@@ -175,22 +175,41 @@ impl<'a, D: BlockDevice<Error = ams_results::Error>> Card<'a, D> {
             return Ok(None);
         };
         let size = file_size(&file, size_max, name)?;
-        let buffer = heap.allocate(size, FILE_ALIGNMENT)?;
-        self.volume
-            .read(&mut file, buffer)
-            .map_err(|error| Error::Read(name, error))?;
-        Ok(Some(buffer))
+        self.load(&mut file, size, heap, name).map(Some)
     }
 
-    /// Loads a file with settings, which is empty if there is none.
+    fn load<'h>(
+        &mut self,
+        file: &mut File,
+        size: usize,
+        heap: &mut Heap<'h>,
+        name: &'static str,
+    ) -> Result<&'h mut [u8], Error> {
+        let buffer = heap.allocate(size, FILE_ALIGNMENT)?;
+        self.volume
+            .read(file, buffer)
+            .map_err(|error| Error::Read(name, error))?;
+        Ok(buffer)
+    }
+
+    /// Loads a file with settings, which is empty if there is none or if the card
+    /// cannot read it. Of a larger file, only the first [`ini::FILE_SIZE_MAX`]
+    /// bytes count.
     #[doc(alias = "ParseIniSafe")]
     pub fn load_settings<'h>(
         &mut self,
         path: &'static str,
         heap: &mut Heap<'h>,
     ) -> Result<&'h [u8], Error> {
-        let text = self.load_file(path, ini::FILE_SIZE_MAX, heap, path)?;
-        Ok(text.unwrap_or_default())
+        let Ok(mut file) = self.open(path) else {
+            return Ok(&[]);
+        };
+        let size = file.len().min(ini::FILE_SIZE_MAX as u64) as usize;
+        match self.load(&mut file, size, heap, path) {
+            Ok(text) => Ok(text),
+            Err(Error::Read(..)) => Ok(&[]),
+            Err(error) => Err(error),
+        }
     }
 
     #[doc(alias = "IsFileExist")]
@@ -276,8 +295,8 @@ mod tests {
             );
             let buffer = &mut buffer[..4999];
             assert_eq!(card.read_file("/folder/file", buffer, "file"), size);
-            let size = Err(Error::FileSize("/big.ini", 0x1_0001));
-            assert_eq!(card.load_settings("/big.ini", &mut heap), size);
+            let settings = card.load_settings("/big.ini", &mut heap);
+            assert_eq!(settings, Ok(&[b'#'; ini::FILE_SIZE_MAX][..]));
             let result = card.load_file("/big.ini", usize::MAX, &mut Heap::new(&mut []), "");
             assert_eq!(result, Err(Error::OutOfMemory));
 
@@ -301,6 +320,9 @@ mod tests {
                 result,
                 Err(Error::Read("file", FileError::Device(_)))
             ));
+            let mut memory = [0; 0x5000];
+            let settings = card.load_settings("/file", &mut Heap::new(&mut memory));
+            assert_eq!(settings, Ok(&[][..]));
         });
     }
 
