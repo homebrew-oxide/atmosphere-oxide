@@ -193,7 +193,7 @@ fn chunks(data: &[u8]) -> Vec<Chunks> {
         .map(|packet| {
             size += PacketHeader::SIZE + packet.payload.len();
             let keys = packet.chunks().map(|chunk| chunk.key);
-            let is_from_server = keys.eq([ChunkKey::LOG_PACKET_DROP_COUNT]);
+            let is_from_server = keys.eq([ChunkKey::LINE_NUMBER]);
             let process_id = if is_from_server {
                 0
             } else {
@@ -235,10 +235,7 @@ fn text(time: i64, text: &str) -> Chunks {
 }
 
 fn dropped(count: u64) -> Chunks {
-    vec![(
-        ChunkKey::LOG_PACKET_DROP_COUNT,
-        count.to_le_bytes().to_vec(),
-    )]
+    vec![(ChunkKey::LINE_NUMBER, count.to_le_bytes().to_vec())]
 }
 
 #[test]
@@ -513,7 +510,7 @@ fn does_not_wait_while_the_console_sleeps() {
         let count = packets.iter().filter(|chunks| chunks.len() == 2).count();
         let lost: u64 = packets
             .iter()
-            .filter(|chunks| chunks[0].0 == ChunkKey::LOG_PACKET_DROP_COUNT)
+            .filter(|chunks| chunks[0].0 == ChunkKey::LINE_NUMBER)
             .map(|chunks| u64::from_le_bytes(chunks[0].1[..].try_into().unwrap()))
             .sum();
         assert_eq!(count + lost as usize, 3 * fitting);

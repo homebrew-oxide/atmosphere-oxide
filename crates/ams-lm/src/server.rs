@@ -175,7 +175,8 @@ impl LogManager {
         if *count == 0 {
             return;
         }
-        let key = ChunkKey::LOG_PACKET_DROP_COUNT;
+        // There is an own key for it, but logs have the number under this one.
+        let key = ChunkKey::LINE_NUMBER;
         *count = match self.push_event(0, key, &count.to_le_bytes()) {
             true => 0,
             false => *count + 1,
