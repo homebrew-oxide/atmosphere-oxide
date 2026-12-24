@@ -59,6 +59,7 @@ ams-fs = { path = "crates/ams-fs" }
 ams-fs-client = { path = "crates/ams-fs-client" }
 ams-fs-mitm = { path = "crates/ams-fs-mitm" }
 ams-fs-mock = { path = "crates/ams-fs-mock" }
+ams-fssrv = { path = "crates/ams-fssrv" }
 ams-fssrv-adapters = { path = "crates/ams-fssrv-adapters" }
 ams-fssrv-sf = { path = "crates/ams-fssrv-sf" }
 ams-fssystem = { path = "crates/ams-fssystem" }

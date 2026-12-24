@@ -493,6 +493,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-fssrv"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-crypto",
+ "ams-fs",
+ "ams-fs-client",
+ "ams-fssrv-adapters",
+ "ams-fssrv-sf",
+ "ams-fssystem",
+ "ams-fssystem-fs",
+ "ams-mem",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-smc",
+ "ams-spl",
+ "ams-spl-server",
+ "ams-svc",
+ "ams-svc-user",
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-fssrv-adapters"
 version = "0.1.0"
 dependencies = [
