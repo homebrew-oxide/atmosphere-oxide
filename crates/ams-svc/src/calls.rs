@@ -668,7 +668,7 @@ macro_rules! __call_wrappers {
                 $crate::__call_wrappers!(@store $direction call index $parameter);
                 index += 1;
             )*
-            *registers = call.finish();
+            call.finish();
         }
     };
 

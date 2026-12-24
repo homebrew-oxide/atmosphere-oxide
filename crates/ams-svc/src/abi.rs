@@ -417,21 +417,19 @@ impl_value_for_structures! {
 }
 
 /// Moves the parameters of one call between the registers and typed values.
+///
+/// Inputs and outputs share the registers, so read all inputs before you set
+/// the first output. There is no copy, because kernel stacks are small.
 #[derive(Debug)]
 #[doc(alias = "KernelSvcWrapper")]
 pub struct Call<'a> {
     layout: &'a Layout,
-    inputs: Registers,
-    outputs: Registers,
+    registers: &'a mut Registers,
 }
 
 impl<'a> Call<'a> {
-    pub const fn new(layout: &'a Layout, registers: &Registers) -> Self {
-        Self {
-            layout,
-            inputs: *registers,
-            outputs: [0; 8],
-        }
+    pub const fn new(layout: &'a Layout, registers: &'a mut Registers) -> Self {
+        Self { layout, registers }
     }
 
     /// Returns the value of an input.
@@ -441,7 +439,7 @@ impl<'a> Call<'a> {
         let registers = self.layout.parameters[index];
         let words_per_parameter = words.chunks_mut(words_per_register);
         for (&register, words) in registers.as_slice().iter().zip(words_per_parameter) {
-            let value = self.inputs[usize::from(register)];
+            let value = self.registers[usize::from(register)];
             for (i, word) in words.iter_mut().enumerate() {
                 *word = (value >> (32 * i)) as u32;
             }
@@ -469,22 +467,18 @@ impl<'a> Call<'a> {
             .zip(words.chunks(words_per_register))
         {
             let halves = words.iter().rev();
-            self.outputs[usize::from(register)] =
+            self.registers[usize::from(register)] =
                 halves.fold(0, |value, &word| value << 32 | u64::from(word));
         }
     }
 
-    /// Returns the registers for the caller. Unused ones are clear, so nothing
-    /// from the kernel leaks out.
-    pub fn finish(self) -> Registers {
-        core::array::from_fn(|i| {
-            if self.layout.outputs & 1 << i != 0 {
-                self.outputs[i]
-            } else if self.layout.kept & 1 << i != 0 {
-                self.inputs[i]
-            } else {
-                0
+    /// Clears the registers of inputs that hold no output now.
+    pub fn finish(self) {
+        let used = self.layout.outputs | self.layout.kept;
+        for (i, register) in self.registers.iter_mut().enumerate() {
+            if used & 1 << i == 0 {
+                *register = 0;
             }
-        })
+        }
     }
 }
