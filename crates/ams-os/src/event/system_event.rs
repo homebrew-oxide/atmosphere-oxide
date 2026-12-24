@@ -2,6 +2,8 @@
 // Copyright (c) Atmosphère-NX
 
 use ams_results::Result;
+use ams_svc::Handle;
+use ams_svc_user::OwnedHandle;
 use ams_util::TimeSpan;
 
 use super::{ClearMode, Event, KernelEvent};
@@ -36,6 +38,43 @@ impl SystemEvent {
             true => Self::Kernel(KernelEvent::create(clear_mode)?),
             false => Self::Process(Event::new(false, clear_mode)),
         })
+    }
+
+    /// Returns the end that waits, which a service can copy to its client. An event of
+    /// [`Self::Process`] has no handles.
+    #[doc(alias = "GetReadableHandleOfSystemEvent")]
+    pub fn readable(&self) -> Option<Handle> {
+        match self {
+            Self::Process(_) => None,
+            Self::Kernel(event) => event.readable(),
+        }
+    }
+
+    /// Returns the end that signals.
+    #[doc(alias = "GetWritableHandleOfSystemEvent")]
+    pub fn writable(&self) -> Option<Handle> {
+        match self {
+            Self::Process(_) => None,
+            Self::Kernel(event) => event.writable(),
+        }
+    }
+
+    /// Gives away the end that waits.
+    #[doc(alias = "DetachReadableHandleOfSystemEvent")]
+    pub fn take_readable(&mut self) -> Option<OwnedHandle> {
+        match self {
+            Self::Process(_) => None,
+            Self::Kernel(event) => event.take_readable(),
+        }
+    }
+
+    /// Gives away the end that signals.
+    #[doc(alias = "DetachWritableHandleOfSystemEvent")]
+    pub fn take_writable(&mut self) -> Option<OwnedHandle> {
+        match self {
+            Self::Process(_) => None,
+            Self::Kernel(event) => event.take_writable(),
+        }
     }
 
     #[doc(alias = "SignalSystemEvent")]

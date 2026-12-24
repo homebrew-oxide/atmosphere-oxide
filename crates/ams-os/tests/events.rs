@@ -138,6 +138,26 @@ fn kernel_event_moves_between_processes() {
 }
 
 #[test]
+fn system_event_gives_its_ends_to_other_processes() {
+    run(|| {
+        let mut event = SystemEvent::create(ClearMode::Manual, true).unwrap();
+        let (readable, writable) = (event.readable().unwrap(), event.writable().unwrap());
+        ams_svc_user::signal_event(writable).unwrap();
+        assert!(event.try_wait());
+        ams_svc_user::clear_event(readable).unwrap();
+        assert!(!event.try_wait());
+
+        let taken = [event.take_readable(), event.take_writable()].map(|end| end.unwrap().raw());
+        assert_eq!(taken, [readable, writable]);
+        assert_eq!((event.readable(), event.writable()), (None, None));
+
+        let mut event = SystemEvent::create(ClearMode::Manual, false).unwrap();
+        assert_eq!((event.readable(), event.writable()), (None, None));
+        assert!(event.take_readable().is_none() && event.take_writable().is_none());
+    });
+}
+
+#[test]
 fn kernel_event_goes_to_one_thread_in_any_order() {
     for seed in 0..50 {
         run_shuffled(seed, || {
