@@ -14,6 +14,7 @@ mod content;
 mod context;
 mod data;
 mod device;
+mod directories;
 mod files;
 mod host;
 mod mount_name;
@@ -36,6 +37,7 @@ pub use context::{
 };
 pub use data::*;
 pub use device::*;
+pub use directories::*;
 pub use files::*;
 pub use host::{mount_host, mount_host_root, open_host_file_system, unmount_host_root};
 pub use mount_name::*;

@@ -12,6 +12,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use ams_fs::path::ENTRY_NAME_LENGTH_MAX;
 use ams_fs::*;
 use ams_fs_client::*;
+// `ams-fs` has functions with these names for file systems that are not mounted.
+use ams_fs_client::{ensure_directory, has_directory, has_file};
 use ams_results::{Result, fs};
 use ams_svc_user::simulation;
 use common::{Tree, assert_aborts};
@@ -408,5 +410,37 @@ fn a_mounted_file_system_is_an_object() {
         mount("object");
         assert_eq!(file_system.entry_type(path), Err(fs::PATH_NOT_FOUND));
         unmount("object");
+    });
+}
+
+#[test]
+fn directories_above_a_path_are_created() {
+    run(|| {
+        mount("ensure");
+        ensure_directory("ensure:/a/b/c").unwrap();
+        ensure_directory("ensure:/a/b/c").unwrap();
+        assert_eq!(has_directory("ensure:/a/b/c"), Ok(true));
+        assert_eq!(has_file("ensure:/a/b/c"), Ok(false));
+
+        ensure_parent_directory("ensure:/a/d/file").unwrap();
+        assert_eq!(has_directory("ensure:/a/d"), Ok(true));
+        assert_eq!(has_directory("ensure:/a/d/file"), Ok(false));
+        assert_eq!(
+            ensure_parent_directory("ensure:/"),
+            Err(fs::NOT_IMPLEMENTED)
+        );
+
+        create("ensure:/a/d/file");
+        assert_eq!(has_file("ensure:/a/d/file"), Ok(true));
+        assert_eq!(has_directory("ensure:/a/d/file"), Ok(false));
+        assert_eq!(ensure_directory("ensure:/a/d/file"), Ok(()));
+        assert_eq!(
+            ensure_directory("ensure:/a/d/file/below"),
+            Err(fs::PATH_ALREADY_EXISTS)
+        );
+
+        assert_eq!(has_file("ensure:a"), Err(fs::INVALID_PATH_FORMAT));
+        unmount("ensure");
+        assert_eq!(has_file("ensure:/a"), Err(fs::NOT_MOUNTED));
     });
 }
