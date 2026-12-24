@@ -6,7 +6,7 @@ use ams_fs::{
     QueryId, QueryRangeInfo, ReadOption, WriteOption,
 };
 use ams_sf::{
-    InNonSecureBuffer, InStruct, Object, OutBuffer, OutNonSecureBuffer, Result, interface,
+    InNonSecureBuffer, InStruct, ObjectWithId, OutBuffer, OutNonSecureBuffer, Result, interface,
 };
 
 use crate::Path;
@@ -73,9 +73,9 @@ interface! {
         #[doc(alias = "GetEntryType")]
         [7] fn entry_type(&self, path: InStruct<'_, Path>) -> Result<DirectoryEntryType>;
         [8] fn open_file(&self, path: InStruct<'_, Path>, mode: OpenMode)
-            -> Result<Object<dyn IFile>>;
+            -> Result<ObjectWithId<dyn IFile>>;
         [9] fn open_directory(&self, path: InStruct<'_, Path>, mode: OpenDirectoryMode)
-            -> Result<Object<dyn IDirectory>>;
+            -> Result<ObjectWithId<dyn IDirectory>>;
         [10] fn commit(&self) -> Result;
         #[doc(alias = "GetFreeSpaceSize")]
         [11] fn free_space_size(&self, path: InStruct<'_, Path>) -> Result<i64>;

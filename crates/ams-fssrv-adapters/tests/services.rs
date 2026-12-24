@@ -13,7 +13,7 @@ use ams_fs_client::{RemoteFileSystem, RemoteStorage, RemoteStorageForBatchRead};
 use ams_fssrv_adapters::*;
 use ams_fssrv_sf::*;
 use ams_results::{Result, fs};
-use ams_sf::{Object, ObjectPool, Session};
+use ams_sf::{DomainObject, Object, ObjectId, ObjectPool, Session};
 use ams_svc_user::simulation;
 use common::{RunningServer, Tree, shared};
 
@@ -50,13 +50,46 @@ fn with_connections(test: impl Fn(&dyn FileSystem, &Tree) + Copy + Send + 'stati
         test(&RemoteFileSystem::from(client), &tree);
 
         let tree = Arc::new(Tree::new());
-        let object = Object::<dyn IFileSystem>::from_static(shared(adapter(&tree)));
-        let session = Session::new(server.manager.connect(object).unwrap()).unwrap();
-        let domain = Box::leak(Box::new(session.into_domain().unwrap()));
-        test(
-            &RemoteFileSystem::from(FileSystemClient::from(domain.root())),
-            &tree,
-        );
+        test(&connect_domain(&server, adapter(&tree)), &tree);
+    });
+}
+
+/// Connects with a domain. The first object always has the ID one.
+fn connect_domain(
+    server: &RunningServer,
+    adapter: FileSystemInterfaceAdapter,
+) -> RemoteFileSystem<DomainObject<'static>> {
+    let object = Object::<dyn IFileSystem>::from_static(shared(adapter));
+    let session = Session::new(server.manager.connect(object).unwrap()).unwrap();
+    let domain = shared(session.into_domain().unwrap());
+    FileSystemClient::from(domain.root()).into()
+}
+
+#[test]
+fn servers_in_the_middle_keep_the_ids_of_objects() {
+    simulation::run(|| {
+        let real_server = RunningServer::start();
+        let server = RunningServer::start();
+        let tree = Arc::new(Tree::new());
+        for name in ["/a", "/b"] {
+            tree.create_file(path(name), 0, NO_CREATE_OPTION).unwrap();
+        }
+        let real = Arc::new(connect_domain(&real_server, adapter(&tree)));
+        // The real domain now has more objects than the ones in front of it.
+        let first = real.open_file(path("/a"), READ).unwrap();
+        assert_eq!(first.object_id(), Some(ObjectId(2)));
+
+        let pools = shared(FileSystemObjectPools::<3, 1>::new());
+        let middle = || FileSystemInterfaceAdapter::new(real.clone(), pools);
+        let mode = OpenDirectoryMode::ALL;
+        for (adapter, ids) in [(middle(), [2, 3]), (middle().with_object_ids(), [3, 4])] {
+            let file_system = connect_domain(&server, adapter);
+            let file = file_system.open_file(path("/b"), READ).unwrap();
+            let directory = file_system.open_directory(path("/"), mode).unwrap();
+            assert_eq!(file.object_id(), Some(ObjectId(ids[0])));
+            assert_eq!(directory.object_id(), Some(ObjectId(ids[1])));
+            assert_eq!(directory.entry_count(), Ok(2));
+        }
     });
 }
 

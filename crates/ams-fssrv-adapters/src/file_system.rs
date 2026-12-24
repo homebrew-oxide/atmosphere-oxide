@@ -14,7 +14,9 @@ use ams_fs::{
 };
 use ams_fssrv_sf::{IDirectory, IFile, IFileSystem, Path as EncodedPath};
 use ams_results::{Result, fs};
-use ams_sf::{InNonSecureBuffer, InStruct, Object, ObjectPool, OutBuffer, OutNonSecureBuffer};
+use ams_sf::{
+    InNonSecureBuffer, InStruct, Object, ObjectPool, ObjectWithId, OutBuffer, OutNonSecureBuffer,
+};
 use bytemuck::Zeroable;
 
 use crate::transfer::{allocate, check_transfer, pieces, retry_for_data_corrupted};
@@ -242,6 +244,7 @@ pub struct FileSystemInterfaceAdapter {
     objects: &'static dyn FileSystemObjectFactory,
     path_flags: PathFlags,
     allow_all_operations: bool,
+    keeps_object_ids: bool,
 }
 
 impl FileSystemInterfaceAdapter {
@@ -255,6 +258,7 @@ impl FileSystemInterfaceAdapter {
             objects,
             path_flags: PathFlags::empty(),
             allow_all_operations: false,
+            keeps_object_ids: false,
         }
     }
 
@@ -269,6 +273,16 @@ impl FileSystemInterfaceAdapter {
     #[must_use]
     pub const fn with_all_operations(mut self) -> Self {
         self.allow_all_operations = true;
+        self
+    }
+
+    /// Gives files and directories the IDs that they have in the domain of the service below.
+    ///
+    /// Servers between a service and its clients need this.
+    #[doc(alias = "is_mitm_interface")]
+    #[must_use]
+    pub const fn with_object_ids(mut self) -> Self {
+        self.keeps_object_ids = true;
         self
     }
 
@@ -288,6 +302,7 @@ impl fmt::Debug for FileSystemInterfaceAdapter {
         f.debug_struct("FileSystemInterfaceAdapter")
             .field("path_flags", &self.path_flags)
             .field("allow_all_operations", &self.allow_all_operations)
+            .field("keeps_object_ids", &self.keeps_object_ids)
             .finish_non_exhaustive()
     }
 }
@@ -370,32 +385,38 @@ impl IFileSystem for FileSystemInterfaceAdapter {
         &self,
         path: InStruct<'_, EncodedPath>,
         mode: OpenMode,
-    ) -> Result<Object<dyn IFile>> {
+    ) -> Result<ObjectWithId<dyn IFile>> {
         let path = self.path(&path)?;
         let file = retry_for_data_corrupted(|| self.file_system.open_file(path.as_path(), mode))?;
-        self.objects
+        let id = file.object_id().filter(|_| self.keeps_object_ids);
+        let file = self
+            .objects
             .create_file(FileInterfaceAdapter {
                 file,
                 allow_all_operations: self.allow_all_operations,
                 _file_system: self.file_system.clone(),
             })
-            .ok_or(fs::ALLOCATION_MEMORY_FAILED_IN_FILE_SYSTEM_INTERFACE_ADAPTER_A)
+            .ok_or(fs::ALLOCATION_MEMORY_FAILED_IN_FILE_SYSTEM_INTERFACE_ADAPTER_A)?;
+        Ok(ObjectWithId(file, id))
     }
 
     fn open_directory(
         &self,
         path: InStruct<'_, EncodedPath>,
         mode: OpenDirectoryMode,
-    ) -> Result<Object<dyn IDirectory>> {
+    ) -> Result<ObjectWithId<dyn IDirectory>> {
         let path = self.path(&path)?;
         let directory =
             retry_for_data_corrupted(|| self.file_system.open_directory(path.as_path(), mode))?;
-        self.objects
+        let id = directory.object_id().filter(|_| self.keeps_object_ids);
+        let directory = self
+            .objects
             .create_directory(DirectoryInterfaceAdapter {
                 directory,
                 _file_system: self.file_system.clone(),
             })
-            .ok_or(fs::ALLOCATION_MEMORY_FAILED_IN_FILE_SYSTEM_INTERFACE_ADAPTER_A)
+            .ok_or(fs::ALLOCATION_MEMORY_FAILED_IN_FILE_SYSTEM_INTERFACE_ADAPTER_A)?;
+        Ok(ObjectWithId(directory, id))
     }
 
     fn commit(&self) -> Result {
