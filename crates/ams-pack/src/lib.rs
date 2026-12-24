@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-//! The file formats of the release: KIP, NSO, NPDM, PFS0, RomFS, NRO, the boot
+//! The file formats of the release: KIP, NSP, NSO, NPDM, PFS0, RomFS, NRO, the boot
 //! images, `package3` and ZIP, and the build of the whole release. [`keys`] prepares an input of the build.
 //!
 //! The formats work on byte slices. Only [`dist`], [`release`] and the command
@@ -15,6 +15,7 @@
 
 pub mod blz;
 mod caps;
+mod check;
 mod descriptor;
 pub mod dist;
 pub mod elf;
@@ -24,6 +25,7 @@ pub mod kip;
 pub mod npdm;
 pub mod nro;
 pub mod nso;
+pub mod nsp;
 pub mod package3;
 pub mod pfs0;
 pub mod regions;

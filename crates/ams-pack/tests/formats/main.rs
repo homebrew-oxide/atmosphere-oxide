@@ -10,7 +10,9 @@ mod release;
 use std::path::Path;
 
 use ams_pack::package3::{self, Parts, Versions};
-use ams_pack::{Descriptor, blz, dist, elf::Elf, image, kip, npdm, nro, nso, pfs0, romfs, zip};
+use ams_pack::{
+    Descriptor, blz, dist, elf::Elf, image, kip, npdm, nro, nso, nsp, pfs0, romfs, zip,
+};
 use inputs::{DESCRIPTION, Segment, TREE, elf, noise};
 
 fn hash(data: &[u8]) -> String {
@@ -683,4 +685,78 @@ fn full_release() {
     }
     .check(&made.archive);
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// A description of a program that may use some calls and services.
+fn permissions(calls: &str, services: &str) -> Descriptor {
+    let json = format!(
+        r#"{{
+            "name": "example",
+            "program_id": "0x0100000000000009",
+            "program_id_range_min": "0x0100000000000009",
+            "program_id_range_max": "0x0100000000000009",
+            "main_thread_stack_size": "0x4000",
+            "main_thread_priority": 49,
+            "default_cpu_id": 3,
+            "address_space_type": 1,
+            "is_64_bit": true,
+            "is_retail": true,
+            "pool_partition": 2,
+            "filesystem_access": {{ "permissions": "0x0" }},
+            "service_access": [{services}],
+            "kernel_capabilities": [{{ "type": "syscalls", "value": {{ {calls} }} }}]
+        }}"#
+    );
+    Descriptor::parse(json.as_bytes()).unwrap()
+}
+
+#[test]
+fn nsp_has_the_program_and_its_permissions() {
+    let program = inputs::program();
+    let descriptor = permissions("", r#""fatal:u""#);
+    let main = nso::from_elf(&program, None).unwrap();
+    let meta = npdm::from_descriptor(&descriptor).unwrap();
+    let expected = pfs0::build(&[("main", &main), ("main.npdm", &meta)]).unwrap();
+    assert_eq!(nsp::from_elf(&program, &descriptor).unwrap(), expected);
+}
+
+#[test]
+fn names_what_the_description_does_not_allow() {
+    // `svc #0x1F`, `svc #0x21`, `svc #0x7F`, and `brk #0x21`.
+    let code: Vec<u8> = [0xD400_03E1u32, 0xD400_0421, 0xD400_0FE1, 0xD420_0420]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect();
+    let program = stand_in(&code);
+    let services = r#""fatal:u""#;
+    let one = permissions(r#""svcSendSyncRequest": "0x21""#, services);
+    let missing =
+        "\n    \"svcConnectToNamedPort\": \"0x1f\",\n    \"svcCallSecureMonitor\": \"0x7f\"";
+    for result in [nsp::from_elf(&program, &one), kip::from_elf(&program, &one)] {
+        let error = result.unwrap_err().to_string();
+        assert!(error.ends_with(missing), "{error}");
+    }
+
+    let calls = r#""a": "0x1F", "b": "0x21", "c": 127"#;
+    let descriptor = permissions(calls, services);
+    assert!(nsp::from_elf(&program, &descriptor).is_ok());
+    // Only initial processes can do without services.
+    let descriptor = permissions(calls, "");
+    assert!(kip::from_elf(&program, &descriptor).is_ok());
+    let error = nsp::from_elf(&program, &descriptor).unwrap_err();
+    assert!(error.to_string().contains("service_access"), "{error}");
+}
+
+#[test]
+fn stacks_consist_of_pages() {
+    let program = inputs::program();
+    let json = DESCRIPTION.replace(r#""0x4000""#, r#""0x4800""#);
+    let descriptor = Descriptor::parse(json.as_bytes()).unwrap();
+    for result in [
+        nsp::from_elf(&program, &descriptor),
+        kip::from_elf(&program, &descriptor),
+    ] {
+        let error = result.unwrap_err().to_string();
+        assert!(error.contains("main_thread_stack_size"), "{error}");
+    }
 }

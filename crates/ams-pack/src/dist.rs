@@ -7,11 +7,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::descriptor::{field, number};
 use crate::package3::{self, Parts, Versions};
 use crate::{
-    Descriptor, Error, Result, elf::Elf, image, kip, npdm, nro, nso, pfs0, read, regions, romfs,
-    write, zip,
+    Descriptor, Error, Result, elf::Elf, image, kip, nro, nsp, read, regions, romfs, write, zip,
 };
 
 const HORIZON: &str = "aarch64-nintendo-switch-freestanding";
@@ -277,17 +275,7 @@ impl Inputs {
 
     fn descriptor(&self, name: &str) -> Result<Descriptor> {
         let path = self.description(name);
-        let descriptor =
-            Descriptor::parse(&read(&path)?).map_err(|error| in_file(&path, &error))?;
-        // The kernel maps stacks in pages, which the tools do not check.
-        let stack_size = field(&descriptor.0, "main_thread_stack_size")
-            .and_then(number)
-            .map_err(|error| in_file(&path, &error))?;
-        if stack_size % 0x1000 != 0 {
-            let message = "main_thread_stack_size is not a multiple of a page";
-            return Err(in_file(&path, &Error::new(message)));
-        }
-        Ok(descriptor)
+        Descriptor::parse(&read(&path)?).map_err(|error| in_file(&path, &error))
     }
 
     fn convert<T>(&self, name: &str, convert: impl FnOnce(&[u8]) -> Result<T>) -> Result<T> {
@@ -361,9 +349,8 @@ pub fn dist(inputs: &Inputs, out: &Path) -> Result<Release> {
         if !inputs.is_built(name) {
             continue;
         }
-        let main = inputs.convert(name, |elf| nso::from_elf(elf, None))?;
-        let meta = npdm::from_descriptor(&inputs.descriptor(name)?)?;
-        let nsp = pfs0::build(&[("main", &main), ("main.npdm", &meta)])?;
+        let descriptor = inputs.descriptor(name)?;
+        let nsp = inputs.convert(name, |elf| nsp::from_elf(elf, &descriptor))?;
         stratosphere.add_file(&format!("atmosphere/contents/{id:016x}/exefs.nsp"), nsp);
     }
 

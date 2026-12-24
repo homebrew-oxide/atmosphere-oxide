@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use ams_pack::package3::{self, Parts, Versions};
 use ams_pack::{
-    Descriptor, Error, Result, dist, elf::Elf, image, keys, kip, npdm, nro, nso, pfs0, read,
+    Descriptor, Error, Result, dist, elf::Elf, image, keys, kip, npdm, nro, nso, nsp, pfs0, read,
     release, romfs, splash, write,
 };
 
@@ -22,11 +22,12 @@ usage: ams-pack <command>
                                            builds every program and writes the release;
                                            --debug adds the archive of the ELF files
   kip <elf> <json> <out> [--unpacked]      KIP1, with --unpacked for package3
+  nsp <elf> <json> <out>                   exefs.nsp of a system module
   kip-flat <kip> <out> <caps-out>          memory image of a KIP, like kip1converter
   nso <elf> <out> [--name <module>]        NSO0
   nro <elf> <out> [--title <t> --author <a> --version <v>] [--icon <file>] [--romfs <folder>]
   npdm <json> <out>                        NPDM
-  pfs0 <folder> <out>                      PFS0 (NSP)
+  pfs0 <folder> <out>                      PFS0
   romfs <folder> <out>                     RomFS image
   bin <elf> <out> [--bss]                  raw binary, like objcopy -O binary
   fusee-lz4 <program.bin> <out>            the payload of the fusee loader stub
@@ -220,6 +221,7 @@ fn run(mut arguments: Vec<String>) -> Result<()> {
             }
             save(out, &kip)
         }
+        ("nsp", [elf, json, out]) => save(out, &nsp::from_elf(&file(elf)?, &descriptor(json)?)?),
         ("kip-flat", [kip, out, capabilities_out]) => {
             let (image, capabilities) = kip::flatten(&file(kip)?)?;
             save(out, &image)?;

@@ -1318,6 +1318,7 @@ dependencies = [
  "ams-common",
  "ams-crypto",
  "ams-key-input",
+ "ams-svc",
  "bytemuck",
  "lz4_flex",
  "miniz_oxide",

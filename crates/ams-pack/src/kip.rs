@@ -5,7 +5,7 @@
 
 use crate::descriptor::{bounded, field, flag, number, text};
 use crate::elf::Elf;
-use crate::{Descriptor, Error, Result, blz, caps, get_u32, put_u32, put_u64, u32_of};
+use crate::{Descriptor, Error, Result, blz, caps, check, get_u32, put_u32, put_u64, u32_of};
 
 const HEADER: usize = 0x100;
 const SEGMENTS: usize = 0x20;
@@ -15,8 +15,12 @@ const PAGE: u32 = 0x1000;
 const COMPRESSED: u8 = 0x7;
 
 /// Packs a program with compressed segments, like `elf2kip`.
+///
+/// Fails for mistakes in the description that would end the program on the console without a reason,
+/// such as a system call that is not allowed.
 pub fn from_elf(elf: &[u8], descriptor: &Descriptor) -> Result<Vec<u8>> {
     let program = Elf::parse(elf)?.program()?;
+    check::program(&program, descriptor)?;
     let json = &descriptor.0;
     let mut out = vec![0; HEADER];
     out[..4].copy_from_slice(b"KIP1");
