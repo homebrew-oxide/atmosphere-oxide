@@ -224,6 +224,8 @@ fn initial_processes_have_the_first_identifiers() {
 fn debuggers_control_a_process() {
     /// The instruction that is only for debuggers.
     const BREAK_POINT: u32 = 0xE7FF_FFFF;
+    /// Stands for a core that runs no thread of the process.
+    const NO_THREAD: u64 = u64::MAX;
     let loop_address = CODE_ADDRESS + child_code().1 as u64;
 
     let child = create_child();
@@ -275,14 +277,16 @@ fn debuggers_control_a_process() {
     debugger.continue_without(sleeping);
     sleep_thread(5 * MILLISECOND);
     check!(break_debug_process(debugger.0.raw()).is_ok());
-    let info = debugger.next_event();
-    check!(matches!(
-        info,
-        DebugInfo::Exception {
-            specific: SpecificException::DebuggerBreak { .. },
-            ..
-        }
-    ));
+    // The only thread that runs is on core 1.
+    let active_thread_ids = [NO_THREAD, counting, NO_THREAD, NO_THREAD];
+    let specific = SpecificException::DebuggerBreak { active_thread_ids };
+    check!(
+        debugger.next_event()
+            == DebugInfo::Exception {
+                address: 0,
+                specific
+            }
+    );
     let mut context = debugger.context(counting);
     check!(context.r[23] > 1000);
 

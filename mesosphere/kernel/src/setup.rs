@@ -148,6 +148,9 @@ pub extern "C" fn enter(state: &'static mut State) -> ! {
     set_interrupt_controller(layout);
     interrupt::initialize_core();
     timer::initialize();
+    if kernel::settings().contains(kernel::Settings::DEBUG_MODE) {
+        sched::lock().enable_idle_count();
+    }
     start_other_cores(layout, arguments);
     join(core);
 
