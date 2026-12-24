@@ -28,9 +28,9 @@ use ams_svc::{
     MemoryState, SpecificException, SvcId, ThreadContextFlag, ThreadExitReason,
 };
 
-use crate::current;
 use crate::process::Process;
 use crate::thread::{Thread, sleep};
+use crate::{current, log};
 
 /// Something that a debugger gets to know.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,14 +129,18 @@ pub fn user_break(reason: BreakReason, address: u64, size: u64) {
         },
     });
     let is_notification = reason.0 & BreakReason::NOTIFICATION_ONLY_FLAG.0 != 0;
-    if process.is_attached_to_debugger() && process.report_event(event).is_ok()
-        || !is_notification && process.enter_jit_debug(event)
-    {
+    let mut is_handled = process.is_attached_to_debugger() && process.report_event(event).is_ok();
+    if !is_handled && !is_notification {
+        log::print_exception("Break() called. ", &process);
+        is_handled = process.enter_jit_debug(event);
+        if !is_handled {
+            drop(process);
+            Process::exit_current(-1);
+        }
+    }
+    if is_handled {
         // The debugger decides where the process continues.
         frame.repeat_call();
-    } else if !is_notification {
-        drop(process);
-        Process::exit_current(-1);
     }
 }
 

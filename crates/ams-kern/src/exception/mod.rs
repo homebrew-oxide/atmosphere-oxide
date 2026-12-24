@@ -26,7 +26,7 @@ use crate::debug::Event;
 use crate::kernel::{self, Settings};
 use crate::process::Process;
 use crate::thread::Thread;
-use crate::{current, debug};
+use crate::{current, debug, log};
 
 pub mod permissions;
 #[cfg(any(target_os = "none", target_os = "horizon"))]
@@ -338,14 +338,21 @@ impl Fault {
     }
 
     /// Tells a debugger about the exception, or stops the process until there is
-    /// one. Returns the answer if the process has to end, and `None` if it
-    /// continues.
-    fn report(&self, process: &Process) -> Option<Result> {
+    /// one. Returns whether the process continues.
+    fn report(&self, process: &Process) -> bool {
         let event = self.event();
         let result = process.report_event(event);
-        let is_handled = result == Err(svc::STOP_PROCESSING_EXCEPTION)
-            || result != Err(svc::NOT_HANDLED) && process.enter_jit_debug(event);
-        (!is_handled).then_some(result)
+        if result == Err(svc::STOP_PROCESSING_EXCEPTION) {
+            return true;
+        }
+        let is_step = self.class() == class::SOFTWARE_STEP_EL0;
+        if is_step && !process.is_attached_to_debugger() {
+            return true;
+        }
+        if !is_step {
+            log::print_exception("Exception occurred. ", process);
+        }
+        result != Err(svc::NOT_HANDLED) && process.enter_jit_debug(event)
     }
 }
 
@@ -462,10 +469,7 @@ fn handle_user_exception(frame: &UserFrame, mut context: ExceptionContext, raw: 
     }
 
     stop_stepping(thread::current(), &fault);
-    if fault.report(&process).is_none() {
-        return;
-    }
-    if fault.class() == class::SOFTWARE_STEP_EL0 && !process.is_attached_to_debugger() {
+    if fault.report(&process) {
         return;
     }
     drop(process);
@@ -619,8 +623,7 @@ pub fn return_from_exception(result: Result) {
             afsr1: 0,
             instruction,
         };
-        let result = fault.without_secrets().report(&process);
-        if matches!(result, None | Some(Err(svc::DEBUG))) {
+        if fault.without_secrets().report(&process) {
             return;
         }
     }

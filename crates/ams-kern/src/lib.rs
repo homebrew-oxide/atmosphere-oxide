@@ -33,6 +33,8 @@ pub mod io;
 pub mod kernel;
 pub mod lent_memory;
 pub mod light_session;
+#[allow(unsafe_code)]
+pub mod log;
 pub mod memory;
 pub mod names;
 pub mod object;
