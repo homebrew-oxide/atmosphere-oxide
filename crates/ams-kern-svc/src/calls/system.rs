@@ -3,7 +3,7 @@
 
 //! Calls for the whole system, and the ones around exceptions.
 
-use ams_kern::{exception, log, sleep};
+use ams_kern::{dump, exception, log, sleep};
 use ams_kern_arch::timer;
 use ams_kern_base::{cache, secure_monitor};
 use ams_kern_core::address::{PhysicalAddress, ProcessAddress};
@@ -56,10 +56,11 @@ pub fn output_debug_string(text: UserPointer<u8>, size: Size) -> Result {
     log::print_user(text, size.0)
 }
 
-/// Prints something about the kernel. That is only for kernels that are built for
-/// debugging, so this does nothing.
+/// Prints something about the kernel, if it is built with debug assertions.
 #[doc(alias = "KernelDebug")]
-pub fn kernel_debug(_kind: KernelDebugType, _: u64, _: u64, _: u64) {}
+pub fn kernel_debug(kind: KernelDebugType, argument: u64, _: u64, _: u64) {
+    dump::print(kind, argument);
+}
 
 /// Starts or stops the trace of the kernel, which it does not have.
 #[doc(alias = "ChangeKernelTraceState")]
