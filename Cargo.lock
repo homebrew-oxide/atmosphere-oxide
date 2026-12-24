@@ -484,6 +484,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-fs-atmosphere"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-fs-client",
+ "ams-fssrv-adapters",
+ "ams-fssrv-sf",
+ "ams-fssystem-fs",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-svc-user",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-fs-client"
 version = "0.1.0"
 dependencies = [

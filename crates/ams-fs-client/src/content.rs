@@ -3,11 +3,12 @@
 
 //! Installed programs, their data and the directories that have them.
 
+use alloc::boxed::Box;
 use core::fmt::Write;
 
 use ams_fs::{
-    CodeVerificationData, ContentAttributes, ContentStorageId, ContentType, FileSystemProxyType,
-    ImageDirectoryId, QueryId, RightsId, try_box,
+    CodeVerificationData, ContentAttributes, ContentStorageId, ContentType, FileSystem,
+    FileSystemProxyType, ImageDirectoryId, QueryId, RightsId, try_box,
 };
 use ams_fssrv_sf::{FileSystemClient, Path as EncodedPath};
 use ams_ncm_types::{DataId, ProgramId, StorageId};
@@ -17,7 +18,7 @@ use ams_sf::TargetFirmware;
 use ams_util::TimeSpan;
 use bytemuck::Zeroable;
 
-use crate::access_log::{IdName, Target, Text};
+use crate::access_log::{IdName, Target};
 use crate::context::check;
 use crate::mount_name::{
     CONTENT_STORAGE_SD_CARD_MOUNT_NAME, CONTENT_STORAGE_SYSTEM_MOUNT_NAME,
@@ -251,21 +252,23 @@ pub fn mount_application_package(name: &str, common_path: impl AsRef<[u8]>) -> R
         name,
         || {
             check_mount_name(name)?;
-            let file_system = open_package(&EncodedPath::convert(path)?)?;
             let error = fs::ALLOCATION_MEMORY_FAILED_IN_APPLICATION_A;
-            register_remote(name, file_system, error, None)
+            crate::register(name, try_box(open_package(path)?, error)?, None)
         },
         |text| text.quoted("path", path),
     )
 }
 
-pub(crate) fn open_package(path: &EncodedPath) -> Result<Option<FileSystemClient<ServiceObject>>> {
-    open_file_system_with_id(
-        path,
+/// Opens a package with contents like [`mount_application_package`].
+#[doc(alias = "OpenPackageFileSystem")]
+pub fn open_package(common_path: impl AsRef<[u8]>) -> Result<RemoteFileSystem<ServiceObject>> {
+    let file_system = open_file_system_with_id(
+        &EncodedPath::convert(until_zero(common_path.as_ref()))?,
         ContentAttributes::empty(),
         ProgramId::INVALID.0,
         FileSystemProxyType::PACKAGE,
-    )
+    )?;
+    Ok(object(file_system)?.into())
 }
 
 /// Mounts the screenshots and videos.
@@ -334,11 +337,6 @@ pub fn open_code_file_system(
     Ok((object(file_system?)?.into(), data))
 }
 
-pub(crate) fn log_code(text: &mut Text, path: &[u8], id: ProgramId) -> core::fmt::Result {
-    text.quoted("path", path)?;
-    write!(text, ", programid: {:#x}", id.0)
-}
-
 /// Mounts the code of a program like [`open_code_file_system`].
 pub fn mount_code(
     name: &str,
@@ -347,21 +345,40 @@ pub fn mount_code(
     program_id: ProgramId,
     storage_id: StorageId,
 ) -> Result<CodeVerificationData> {
+    let path = path.as_ref();
+    mount_code_with("MountCode", name, path, program_id, || {
+        let (file_system, data) = open_code_file_system(path, attributes, program_id, storage_id)?;
+        let file_system = try_box(file_system, fs::ALLOCATION_MEMORY_FAILED_IN_CODE_A)?;
+        Ok((file_system, data))
+    })
+}
+
+/// Mounts the code of a program from the file system that `open` returns.
+///
+/// This is for programs that replace code. `function` is the name of the caller for the access log.
+pub fn mount_code_with(
+    function: &'static str,
+    name: &str,
+    path: impl AsRef<[u8]>,
+    program_id: ProgramId,
+    open: impl FnOnce() -> Result<(Box<dyn FileSystem>, CodeVerificationData)>,
+) -> Result<CodeVerificationData> {
     let path = until_zero(path.as_ref());
     let mut verification_data = CodeVerificationData::zeroed();
     mount(
-        "MountCode",
+        function,
         Target::SYSTEM,
         name,
         || {
             check_mount_name(name)?;
             let file_system;
-            (file_system, verification_data) =
-                open_code_file_system(path, attributes, program_id, storage_id)?;
-            let file_system = try_box(file_system, fs::ALLOCATION_MEMORY_FAILED_IN_CODE_A)?;
+            (file_system, verification_data) = open()?;
             crate::register(name, file_system, None)
         },
-        |text| log_code(text, path, program_id),
+        |text| {
+            text.quoted("path", path)?;
+            write!(text, ", programid: {:#x}", program_id.0)
+        },
     )?;
     Ok(verification_data)
 }

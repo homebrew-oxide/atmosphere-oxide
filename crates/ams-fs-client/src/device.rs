@@ -22,7 +22,10 @@ use crate::mount_name::{
 };
 use crate::mount_table::{mount, register_remote};
 use crate::remote::{count_within, object};
-use crate::{RemoteEventNotifier, RemoteStorage, ServiceObject, file_system_proxy};
+use crate::{
+    RemoteEventNotifier, RemoteFileSystem, RemoteStorage, ServiceObject, file_system_proxy,
+    register,
+};
 
 /// Returns the usual name of a partition of the built-in storage.
 ///
@@ -166,6 +169,13 @@ pub fn game_card_error_report_info() -> Result<GameCardErrorReportInfo> {
     ask(|device| device.game_card_error_report_info())
 }
 
+/// Opens the SD card like [`mount_sd_card`].
+#[doc(alias = "OpenSdCardFileSystem")]
+pub fn open_sd_card() -> Result<RemoteFileSystem<ServiceObject>> {
+    let file_system = file_system_proxy().open_sd_card_file_system()?;
+    Ok(object(file_system)?.into())
+}
+
 /// Mounts the SD card.
 ///
 /// Unlike all others, this function never ends the program because of an error of the service.
@@ -176,10 +186,10 @@ pub fn mount_sd_card(name: &str) -> Result {
         |text| text.quoted("name", name.as_bytes()),
     ))?;
 
-    let file_system = file_system_proxy().open_sd_card_file_system()?;
     let error = fs::ALLOCATION_MEMORY_FAILED_IN_SD_CARD_A;
+    let file_system = try_box(open_sd_card()?, error)?;
     let common_name = try_box(FixedName(SD_CARD_FILE_SYSTEM_MOUNT_NAME), error)?;
-    register_remote(name, file_system, error, Some(common_name))
+    register(name, file_system, Some(common_name))
 }
 
 /// Returns an event that is signaled when a card is inserted or removed.

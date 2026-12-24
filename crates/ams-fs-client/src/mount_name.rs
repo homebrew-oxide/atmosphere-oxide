@@ -114,8 +114,8 @@ pub(crate) fn check_allowing_reserved(name: &str) -> Result {
     }
 }
 
-#[doc(alias = "CheckMountName")]
-pub(crate) fn check_mount_name(name: &str) -> Result {
+/// Returns an error if a program must not use the name for a file system.
+pub fn check_mount_name(name: &str) -> Result {
     check_allowing_reserved(name)?;
     match is_reserved(name) {
         true => Err(fs::INVALID_MOUNT_NAME),

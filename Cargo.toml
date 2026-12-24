@@ -51,6 +51,7 @@ ams-exo-soc = { path = "crates/ams-exo-soc" }
 ams-fat = { path = "crates/ams-fat" }
 ams-fatal = { path = "crates/ams-fatal" }
 ams-fs = { path = "crates/ams-fs" }
+ams-fs-atmosphere = { path = "crates/ams-fs-atmosphere" }
 ams-fs-client = { path = "crates/ams-fs-client" }
 ams-fs-mitm = { path = "crates/ams-fs-mitm" }
 ams-fs-mock = { path = "crates/ams-fs-mock" }
