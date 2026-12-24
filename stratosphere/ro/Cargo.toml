@@ -1,0 +1,42 @@
+[package]
+name = "ro"
+description = "The service that loads modules into programs while they run"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ams_ro_server"
+
+[dependencies]
+ams-compression.workspace = true
+ams-crypto.workspace = true
+ams-ldr.workspace = true
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-ro.workspace = true
+ams-sf.workspace = true
+ams-svc.workspace = true
+ams-svc-user.workspace = true
+bytemuck.workspace = true
+
+[dev-dependencies]
+ams-common.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-crypto-arm64.workspace = true
+ams-fs-client.workspace = true
+ams-mem.workspace = true
+ams-patcher.workspace = true
+ams-runtime.workspace = true
+ams-settings.workspace = true
+ams-sm.workspace = true
+ams-spl.workspace = true
+
+[build-dependencies]
+ams-key-input.workspace = true
+
+[lints]
+workspace = true

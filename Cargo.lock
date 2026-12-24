@@ -1959,6 +1959,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "ro"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-compression",
+ "ams-crypto",
+ "ams-crypto-arm64",
+ "ams-fs-client",
+ "ams-key-input",
+ "ams-ldr",
+ "ams-mem",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-patcher",
+ "ams-results",
+ "ams-ro",
+ "ams-runtime",
+ "ams-settings",
+ "ams-sf",
+ "ams-sm",
+ "ams-spl",
+ "ams-svc",
+ "ams-svc-user",
+ "bytemuck",
+]
+
+[[package]]
 name = "ruzstd"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

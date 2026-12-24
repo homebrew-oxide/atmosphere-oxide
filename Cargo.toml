@@ -16,7 +16,6 @@ exclude = [
     "stratosphere/loader",
     "stratosphere/ncm",
     "stratosphere/pgl",
-    "stratosphere/ro",
 ]
 
 [workspace.package]

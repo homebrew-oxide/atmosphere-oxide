@@ -30,7 +30,7 @@ pub use object::{
 pub use object::{Io, IoRegion};
 #[cfg(target_os = "horizon")]
 pub use process::{
-    ProcessMemory, ProcessMemoryRegion, map_process_code_memory, set_process_memory_permission,
+    ProcessMemory, map_process_code_memory, set_process_memory_permission,
     unmap_process_code_memory,
 };
 pub use virtual_address::{VirtualAddressMemory, VirtualAddressMemoryUsage};
@@ -75,6 +75,13 @@ fn for_each_part(
         rest -= size;
     }
     Ok(())
+}
+
+/// A range of addresses in a process.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ProcessMemoryRegion {
+    pub address: u64,
+    pub size: u64,
 }
 
 /// Allows no access, reads, or reads and writes to memory of this process.

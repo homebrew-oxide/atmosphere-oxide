@@ -13,7 +13,7 @@ use ams_results::{Error, Result, os, svc};
 use ams_svc::{Handle, MemoryAttribute, MemoryPermission, MemoryState};
 use ams_svc_user::{map_process_memory, process_id, query_process_memory, unmap_process_memory};
 
-use super::{check_size, convert};
+use super::{ProcessMemoryRegion, check_size, convert};
 use crate::address_space::AddressSpace;
 use crate::expect_success;
 
@@ -137,19 +137,6 @@ pub fn set_process_memory_permission(
     convert(result, ERRORS)
 }
 
-/// A range of addresses in a process.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ProcessMemoryRegion {
-    pub address: u64,
-    pub size: u64,
-}
-
-impl ProcessMemoryRegion {
-    fn range(self) -> Range<u64> {
-        self.address..self.address + self.size
-    }
-}
-
 /// Maps normal memory of another process as code at a random address of the same process, one region
 /// after the other. Returns the address of the first one.
 ///
@@ -188,7 +175,9 @@ fn map_code(process: Handle, address: u64, regions: &[ProcessMemoryRegion]) -> R
         };
         let result = match result {
             // Either the source or the destination is the problem.
-            Err(svc::INVALID_CURRENT_MEMORY) => check_source(process, region.range()),
+            Err(svc::INVALID_CURRENT_MEMORY) => {
+                check_source(process, region.address..region.address + region.size)
+            }
             result => Ok(result),
         };
         let result = result.and_then(|result| convert(result, ERRORS));
