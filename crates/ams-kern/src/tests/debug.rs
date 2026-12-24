@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
+use std::iter;
+
 use ams_kern_arch::debug as registers;
 use ams_kern_arch::exception::ExceptionContext;
 use ams_kern_core::scheduler::Suspension;
@@ -256,6 +258,46 @@ fn debuggers_continue_a_crashed_process() {
 }
 
 #[test]
+fn the_next_debugger_finds_a_process_where_the_last_one_left_it() {
+    let kernel = Kernel::new();
+    run_debugger(&kernel, || {
+        let flags = BITS_64 | CreateProcessParameterFlag::ENABLE_JIT_DEBUG;
+        let process = new_process(flags, &CALLS, |_| {
+            let reason = u64::from(BreakReason::PANIC.0);
+            supervisor_call(SvcId::Break as u8, [reason, 0x10, 0x20, 0, 0, 0, 0, 0]);
+        });
+        {
+            let debug = Debug::attach(&process).unwrap();
+            take_first_events(&debug);
+            debug.continue_process(CONTINUE, &[]).unwrap();
+            run_process(&process);
+            let id = wait_for_event(&debug).thread_id;
+            debug.continue_process(CONTINUE, &[]).unwrap();
+            assert_eq!(wait_for_event(&debug).thread_id, id);
+            let part = ThreadContextFlag::CONTROL;
+            let mut context = Default::default();
+            debug.thread_context(id, part, &mut context).unwrap();
+            context.pc = 0x7000;
+            debug.set_thread_context(id, &context, part).unwrap();
+        }
+        slab::destroy_closed();
+        wait_for_state(&process, ProcessState::CRASHED);
+        let debug = Debug::attach(&process).unwrap();
+        let mut events = iter::from_fn(|| debug.next_event().ok());
+        let info = DebugInfo::Exception {
+            address: 0x7000,
+            specific: SpecificException::UserBreak {
+                reason: BreakReason::PANIC,
+                address: 0x10,
+                size: 0x20,
+            },
+        };
+        assert!(events.any(|event| event.info == info));
+        debug.terminate_process();
+    });
+}
+
+#[test]
 fn processes_stop_themselves() {
     let kernel = Kernel::new();
     let log = Log::default();
@@ -303,9 +345,10 @@ fn processes_stop_themselves() {
             let _ = debug.continue_process(CONTINUE, &[]);
         }
         assert_eq!(reasons, [0x10, 0x30, 0x50]);
+        // The call has no results, so it clears its parameters.
         assert_eq!(
             written.take(),
-            ["told", "survived", "repeats 0x7000 with 0x50"]
+            ["told", "survived", "repeats 0x7000 with 0x0"]
         );
     });
 }

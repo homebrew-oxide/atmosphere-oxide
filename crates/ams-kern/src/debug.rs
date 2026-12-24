@@ -120,19 +120,22 @@ pub(crate) fn report_thread_exit(process: &Process) {
 pub fn user_break(reason: BreakReason, address: u64, size: u64) {
     let process = current::process();
     let frame = UserFrame::current().expect("only processes stop themselves");
-    let event = Event::of_current(DebugInfo::Exception {
-        address: frame.read().pc,
-        specific: SpecificException::UserBreak {
-            reason,
-            address,
-            size,
-        },
-    });
+    // A debugger can have moved the thread when the next one gets the event.
+    let event = || {
+        Event::of_current(DebugInfo::Exception {
+            address: frame.read().pc,
+            specific: SpecificException::UserBreak {
+                reason,
+                address,
+                size,
+            },
+        })
+    };
     let is_notification = reason.0 & BreakReason::NOTIFICATION_ONLY_FLAG.0 != 0;
-    let mut is_handled = process.is_attached_to_debugger() && process.report_event(event).is_ok();
+    let mut is_handled = process.is_attached_to_debugger() && process.report_event(event()).is_ok();
     if !is_handled && !is_notification {
         log::print_exception("Break() called. ", &process);
-        is_handled = process.enter_jit_debug(event);
+        is_handled = process.enter_jit_debug(event());
         if !is_handled {
             drop(process);
             Process::exit_current(-1);
@@ -306,7 +309,7 @@ impl Debug {
         if parts.intersects(step_parts) && (parts - step_parts).is_empty() {
             return Ok(());
         }
-        // Only these calls do not change the registers at their end.
+        // Only after these calls, a debugger can choose where the thread continues.
         const CALLS: [u8; 2] = [SvcId::Break as u8, SvcId::ReturnFromException as u8];
         if thread.current_call().is_some_and(|id| !CALLS.contains(&id)) {
             return Err(svc::INVALID_STATE);

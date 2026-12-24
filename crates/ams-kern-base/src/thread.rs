@@ -476,8 +476,8 @@ impl UserFrame {
         frame.write = 1;
     }
 
-    /// Lets the process make the call again when it continues, unless the registers
-    /// are already complete.
+    /// Lets the process make the call again when it continues, unless a debugger has
+    /// chosen another place.
     #[doc(alias = "SetPreviousProgramCounter")]
     pub fn repeat_call(&self) {
         // SAFETY: As above, and the reference ends with this function.
@@ -486,12 +486,6 @@ impl UserFrame {
             frame.pc -= frame.call_size();
             frame.write = 1;
         }
-    }
-
-    /// Returns whether the registers already have the results of the call.
-    pub fn is_completed(&self) -> bool {
-        // SAFETY: As above.
-        unsafe { (*self.frame).write != 0 }
     }
 
     /// Sets whether the processor stops after one instruction, if it does that at

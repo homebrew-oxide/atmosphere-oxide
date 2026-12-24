@@ -237,10 +237,7 @@ fn handle_call(current: &ThreadControl, frame: &UserFrame, id: u8) -> bool {
             .context()
             .clear_flag(ThreadFlags::CALLING_SVC | ThreadFlags::IN_USER_EXCEPTION_HANDLER);
     } else {
-        // A debugger can have changed the registers during the call.
-        if !frame.is_completed() {
-            frame.finish_call(&registers);
-        }
+        frame.finish_call(&registers);
         frame.set_step(false);
         finish_work(current);
         current.context().clear_flag(ThreadFlags::CALLING_SVC);
