@@ -37,17 +37,18 @@ static HTCLOW_MEMORY: ManagerMemory = ManagerMemory::new();
 static HTCLOW: Manager = Manager::new(&HTCLOW_MEMORY);
 static OBSERVER: Observer = Observer::new();
 
-static MISC_TASKS: TaskTable = TaskTable::new();
+/// The clients share it, because it is by far the largest part of the program.
+static TASKS: TaskTable = TaskTable::new();
+
 static MISC_MEMORY: MiscMemory = MiscMemory::new();
-static MISC: Misc = Misc::new(&HTCLOW, &MISC_TASKS, &MISC_MEMORY, &OBSERVER);
+static MISC: Misc = Misc::new(&HTCLOW, &TASKS, &MISC_MEMORY, &OBSERVER);
 
 static FILES_MEMORY: ClientMemory = ClientMemory::new();
 static FILES: Client = Client::new(&HTCLOW, &FILES_MEMORY);
 static FILE_OBJECTS: FileObjects = FileObjects::new();
 
-static SOCKETS_TASKS: TaskTable = TaskTable::new();
 static SOCKETS_MEMORY: HtcsMemory = HtcsMemory::new();
-static SOCKETS: HtcsService = HtcsService::new(&HTCLOW, &SOCKETS_TASKS, &SOCKETS_MEMORY, &OBSERVER);
+static SOCKETS: HtcsService = HtcsService::new(&HTCLOW, &TASKS, &SOCKETS_MEMORY, &OBSERVER);
 
 static HTC_MANAGER: HtcManager = HtcManager::new(&MISC, &FILES, &OBSERVER);
 static FILE_MANAGER: FileManager = FileManager::new(&FILES, &FILE_OBJECTS);

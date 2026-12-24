@@ -360,6 +360,36 @@ fn a_lost_connection_ends_all_tasks() {
 }
 
 #[test]
+fn clients_share_the_tasks() {
+    run(|| {
+        static TASKS: TaskTable = TaskTable::new();
+        static MEMORY: RpcMemory = RpcMemory::new();
+        static OTHER_MEMORY: RpcMemory = RpcMemory::new();
+        let fixture = Fixture::new(manager!(), &TASKS, &MEMORY);
+        let client = fixture.client;
+        let other = &RpcClient::new(fixture.manager, HTCMISC_CLIENT, &TASKS, &OTHER_MEMORY);
+        let theirs = empty(other, &ECHO).unwrap();
+
+        let mut computer = fixture.connect();
+        let ours = empty(client, &ECHO).unwrap();
+        assert_ne!(ours, theirs);
+        assert_eq!(end(client, theirs), Err(htc::INVALID_TASK_ID));
+
+        let mut answer = computer.next_call(HTCS).answer(&[1], &[]);
+        answer.task_id = theirs;
+        computer.send(HTCS, &answer);
+        assert_eq!(
+            client.wait(ours),
+            Some(TaskState::Cancelled(htc::CANCELLED))
+        );
+        assert_eq!(end(client, ours), Err(htc::CANCELLED));
+        assert_eq!(end(other, theirs), Err(htc::TASK_QUEUE_NOT_AVAILABLE));
+        computer.disconnect();
+        fixture.close();
+    });
+}
+
+#[test]
 fn bad_packets_end_the_channel() {
     run(|| {
         let fixture = fixture!();
