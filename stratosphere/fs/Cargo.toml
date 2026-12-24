@@ -1,0 +1,23 @@
+[package]
+name = "fs"
+description = "The program for the file system services, which does not serve its clients yet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-fssrv.workspace = true
+ams-fssystem.workspace = true
+ams-mem.workspace = true
+ams-os.workspace = true
+ams-runtime.workspace = true
+ams-sm.workspace = true
+ams-spl.workspace = true
+ams-svc-user.workspace = true
+
+[build-dependencies]
+ams-key-input.workspace = true
+
+[lints]
+workspace = true

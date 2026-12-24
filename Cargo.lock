@@ -2147,6 +2147,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "fs"
+version = "0.1.0"
+dependencies = [
+ "ams-fssrv",
+ "ams-fssystem",
+ "ams-key-input",
+ "ams-mem",
+ "ams-os",
+ "ams-runtime",
+ "ams-sm",
+ "ams-spl",
+ "ams-svc-user",
+]
+
+[[package]]
 name = "htc"
 version = "0.1.0"
 dependencies = [

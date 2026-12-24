@@ -6,7 +6,6 @@ members = ["crates/*", "emummc/*", "exosphere/*", "mesosphere/*", "fusee/*", "st
 exclude = [
     "stratosphere/boot2",
     "stratosphere/eclct.stub",
-    "stratosphere/fs",
     "stratosphere/loader",
     "stratosphere/pgl",
 ]
