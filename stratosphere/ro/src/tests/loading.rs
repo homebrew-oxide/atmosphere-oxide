@@ -27,9 +27,15 @@ fn allow(modules: &Modules, files: &[&[u8]]) {
 
 /// Loads a module that is in a list.
 fn load_allowed(file: &[u8]) -> Result<u64> {
+    load_allowed_on(TargetFirmware::CURRENT, file)
+}
+
+fn load_allowed_on(firmware: TargetFirmware, file: &[u8]) -> Result<u64> {
     with_eased(|modules| {
+        set_target_firmware(firmware);
         allow(modules, &[file]);
         let result = load(modules, file);
+        set_target_firmware(TargetFirmware::CURRENT);
         assert_eq!(
             modules.system().code_count(),
             1 + usize::from(result.is_ok())
@@ -157,11 +163,10 @@ fn damaged_headers_do_not_load() {
         assert_eq!(load_allowed(&file), Err(error), "change {index}");
     }
 
-    set_target_firmware(TargetFirmware::V22_0_0);
     let mut file = module(1);
     change_header(&mut file, |header| header.bss_size += page);
-    assert_eq!(load_allowed(&file), Err(ro::INVALID_NRO));
-    set_target_firmware(TargetFirmware::CURRENT);
+    let result = load_allowed_on(TargetFirmware::V22_0_0, &file);
+    assert_eq!(result, Err(ro::INVALID_NRO));
 }
 
 #[test]
