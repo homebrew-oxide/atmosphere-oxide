@@ -1,0 +1,25 @@
+[package]
+name = "cs"
+description = "Answers commands of a development computer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-cs.workspace = true
+ams-htc-tenv.workspace = true
+ams-htcs.workspace = true
+ams-ldr.workspace = true
+ams-mem.workspace = true
+ams-os.workspace = true
+ams-pgl.workspace = true
+ams-runtime.workspace = true
+ams-scs.workspace = true
+ams-settings.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-util.workspace = true
+
+[lints]
+workspace = true

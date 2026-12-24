@@ -4,9 +4,7 @@ members = ["crates/*", "emummc/*", "exosphere/*", "mesosphere/*", "fusee/*", "st
 # Folders that have the description of a program but no crate yet. Remove the
 # line of a folder when you add its crate.
 exclude = [
-    "stratosphere/LogManager",
     "stratosphere/boot2",
-    "stratosphere/cs",
     "stratosphere/eclct.stub",
     "stratosphere/fs",
     "stratosphere/jpegdec",

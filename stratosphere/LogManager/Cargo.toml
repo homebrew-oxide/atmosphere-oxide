@@ -1,0 +1,21 @@
+[package]
+name = "LogManager"
+description = "Writes the logs of all programs to the SD card and sends them to a computer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-fs-client.workspace = true
+ams-htcs.workspace = true
+ams-lm.workspace = true
+ams-mem.workspace = true
+ams-os.workspace = true
+ams-runtime.workspace = true
+ams-settings.workspace = true
+ams-sm.workspace = true
+ams-util.workspace = true
+
+[lints]
+workspace = true
