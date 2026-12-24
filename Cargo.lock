@@ -610,6 +610,11 @@ dependencies = [
 name = "ams-gdb-server"
 version = "0.1.0"
 dependencies = [
+ "ams-htc",
+ "ams-htclow",
+ "ams-htclow-mock",
+ "ams-htcs",
+ "ams-htcs-server",
  "ams-ncm-types",
  "ams-os",
  "ams-osdbg",
@@ -619,6 +624,7 @@ dependencies = [
  "ams-sm",
  "ams-socket",
  "ams-svc-user",
+ "ams-tma",
  "ams-util",
 ]
 
@@ -1594,6 +1600,7 @@ name = "dmnt-gen2"
 version = "0.1.0"
 dependencies = [
  "ams-gdb-server",
+ "ams-htcs",
  "ams-mem",
  "ams-os",
  "ams-pm",

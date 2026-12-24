@@ -7,6 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ams-htcs.workspace = true
 ams-ncm-types.workspace = true
 ams-os.workspace = true
 ams-osdbg.workspace = true
@@ -18,7 +19,12 @@ ams-svc-user.workspace = true
 ams-util.workspace = true
 
 [dev-dependencies]
+ams-htc.workspace = true
+ams-htclow.workspace = true
+ams-htclow-mock.workspace = true
+ams-htcs-server.workspace = true
 ams-sf.workspace = true
+ams-tma.workspace = true
 
 [lints]
 workspace = true
