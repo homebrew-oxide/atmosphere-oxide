@@ -257,6 +257,68 @@ fn a_package_gets_to_the_sd_card() {
     task.commit().unwrap();
 }
 
+/// Puts files into a partition image.
+fn partition(files: &[(String, Vec<u8>)]) -> Vec<u8> {
+    let (mut entries, mut names, mut data) = (Vec::new(), Vec::new(), Vec::new());
+    for (name, bytes) in files {
+        entries.extend((data.len() as u64).to_le_bytes());
+        entries.extend((bytes.len() as u64).to_le_bytes());
+        entries.extend((names.len() as u64).to_le_bytes());
+        names.extend(name.bytes().chain([0]));
+        data.extend(bytes);
+    }
+    let mut image = b"PFS0".to_vec();
+    image.extend((files.len() as u32).to_le_bytes());
+    image.extend((names.len() as u64).to_le_bytes());
+    [image, entries, names, data].concat()
+}
+
+#[test]
+fn a_package_can_be_a_single_file() {
+    let console = Console::new();
+    let contents = console.add_application();
+    let prefix = format!("{PACKAGE}/");
+    let files: Vec<_> = console
+        .sd_card
+        .files()
+        .iter()
+        .filter_map(|path| {
+            let name = path.strip_prefix(&prefix)?;
+            Some((name.to_string(), console.sd_card.read(path)?))
+        })
+        .collect();
+    assert_eq!(files.len(), 3);
+    let image = partition(&files);
+
+    let open = |image: &[u8]| {
+        console.sd_card.write("/package.nsp", image);
+        let path = ams_fs::Path::from_static("/package.nsp");
+        let file = console.sd_card.open_file(path, ams_fs::OpenMode::READ)?;
+        ContentRoot::from_submission_package(file)
+    };
+    let task = PackageInstallTask::from_package(
+        console.manager.clone(),
+        console.platform.clone(),
+        open(&image).unwrap(),
+        StorageId::SD_CARD,
+        Box::new(vec![0; 64]),
+        false,
+    )
+    .unwrap();
+    task.prepare_and_execute().unwrap();
+    task.commit().unwrap();
+    let storage = console.storage(StorageId::SD_CARD);
+    for content in contents {
+        assert_eq!(storage.has(content.info.content_id), Ok(true));
+    }
+    let database = console.database(StorageId::SD_CARD);
+    assert_eq!(database.has(APPLICATION), Ok(true));
+
+    let error = open(b"PFS1 is not a package").unwrap_err();
+    assert_eq!(error, fs::PARTITION_SIGNATURE_VERIFICATION_FAILED);
+    assert_eq!(open(&image[..0x20]).unwrap_err(), fs::OUT_OF_RANGE);
+}
+
 #[test]
 fn lists_have_an_offset_and_a_filter() {
     let console = Console::new();

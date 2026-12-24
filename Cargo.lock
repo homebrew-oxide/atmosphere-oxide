@@ -1096,6 +1096,7 @@ dependencies = [
  "ams-fs-client",
  "ams-fssrv-adapters",
  "ams-fssrv-sf",
+ "ams-fssystem-fs",
  "ams-kvdb",
  "ams-mem",
  "ams-ncm-types",

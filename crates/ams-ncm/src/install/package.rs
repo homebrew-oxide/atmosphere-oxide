@@ -5,7 +5,10 @@ use alloc::boxed::Box;
 use alloc::sync::Arc;
 use core::fmt;
 
-use ams_fs::{DirectoryEntry, OpenDirectoryMode, OpenMode, PathBuf, ReadOption};
+use ams_fs::{
+    DirectoryEntry, File, FileStorage, OpenDirectoryMode, OpenMode, PathBuf, ReadOption, try_arc,
+};
+use ams_fssystem_fs::{PartitionFileSystem, PartitionFormat};
 use ams_ncm_types::{ContentId, ContentMetaKey, ContentType, StorageId};
 use ams_os::Mutex;
 use ams_results::{Result, ncm};
@@ -16,7 +19,7 @@ use super::{
     MemoryInstallTaskData, PlaceHolderWriter,
 };
 use crate::meta::FirmwareVariationId;
-use crate::{ContentManager, ContentRoot, Platform};
+use crate::{ContentManager, ContentRoot, Path, Platform};
 
 /// The memory for the way from a package to the placeholders.
 pub type PackageBuffer = Box<dyn AsMut<[u8]> + Send>;
@@ -51,6 +54,18 @@ impl PackageFiles {
             }
             writer.write(&buffer[..size])?;
         }
+    }
+}
+
+impl ContentRoot {
+    /// Opens a package that is a single file, for a [`PackageInstallTask`].
+    #[doc(alias = "SubmissionPackageInstallTask")]
+    pub fn from_submission_package(file: Box<dyn File>) -> Result<Self> {
+        let storage = try_arc(FileStorage::new(file), ncm::ALLOCATION_FAILED)?;
+        let files = PartitionFileSystem::new(storage, PartitionFormat::Plain)?;
+        let files = try_arc(files, ncm::ALLOCATION_FAILED)?;
+        // No other process opens the files.
+        Self::new(files, ams_fs::Path::ROOT, Path::EMPTY)
     }
 }
 

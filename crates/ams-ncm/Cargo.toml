@@ -11,6 +11,7 @@ ams-crypto.workspace = true
 ams-fs.workspace = true
 ams-fs-client.workspace = true
 ams-fssrv-sf.workspace = true
+ams-fssystem-fs.workspace = true
 ams-kvdb.workspace = true
 ams-mem.workspace = true
 ams-ncm-types.workspace = true
