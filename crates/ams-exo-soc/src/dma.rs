@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-use core::arch::asm;
-
-use ams_dd::DataCache;
+use ams_dd::{DataCache, compiler_barrier};
 
 /// Tells where devices find the memory of the program.
 ///
@@ -77,10 +75,8 @@ unsafe impl<C: DataCache> DmaMemory for IdentityMemory<C> {
     }
 
     /// The boot processor does not reorder accesses, so only the compiler has
-    /// to be stopped from doing so. A compiler fence would do the same, but on
-    /// ARMv4T it becomes a call of a function that does not exist.
+    /// to be stopped from doing so.
     fn synchronize(&self) {
-        // SAFETY: There is no instruction in it.
-        unsafe { asm!("", options(nostack, preserves_flags)) };
+        compiler_barrier();
     }
 }
