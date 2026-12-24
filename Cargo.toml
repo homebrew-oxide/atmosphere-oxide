@@ -13,7 +13,6 @@ exclude = [
     "stratosphere/dmnt",
     "stratosphere/eclct.stub",
     "stratosphere/erpt",
-    "stratosphere/fatal",
     "stratosphere/fs",
     "stratosphere/htc",
     "stratosphere/jpegdec",
@@ -129,6 +128,9 @@ ams-wec = { path = "crates/ams-wec" }
 bitflags = "2"
 bytemuck = { version = "1", default-features = false, features = ["derive", "min_const_generics"] }
 libm = "0.2"
+nx-display = { path = "../libnx-oxide/crates/nx-display" }
+nx-mock = { path = "../libnx-oxide/crates/nx-mock" }
+nx-services = { path = "../libnx-oxide/crates/nx-services" }
 nx-sf = { path = "../libnx-oxide/crates/nx-sf" }
 nx-sys = { path = "../libnx-oxide/crates/nx-sys" }
 

@@ -13,4 +13,4 @@ mod version;
 
 pub use fatal_error::FatalErrorContext;
 pub use target_firmware::TargetFirmware;
-pub use version::{RELEASE_VERSION, SUPPORTED_HOS_VERSION, Version};
+pub use version::{GIT_REVISION, RELEASE_VERSION, SUPPORTED_HOS_VERSION, Version};

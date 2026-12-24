@@ -1408,6 +1408,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "fatal"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-dd",
+ "ams-fatal",
+ "ams-fs",
+ "ams-fs-client",
+ "ams-fs-mock",
+ "ams-gpio",
+ "ams-mem",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-pm",
+ "ams-results",
+ "ams-runtime",
+ "ams-settings",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc",
+ "ams-svc-user",
+ "ams-truetype",
+ "ams-util",
+ "bytemuck",
+ "nx-display",
+ "nx-mock",
+ "nx-services",
+ "nx-sf",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1480,6 +1511,13 @@ name = "nx-format"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+]
+
+[[package]]
+name = "nx-mock"
+version = "0.1.0"
+dependencies = [
+ "nx-sf",
 ]
 
 [[package]]

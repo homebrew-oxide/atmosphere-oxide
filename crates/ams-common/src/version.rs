@@ -34,3 +34,11 @@ pub const RELEASE_VERSION: Version = Version::new(1, 12, 3);
 /// The newest system version that this release supports.
 #[doc(alias = "ATMOSPHERE_SUPPORTED_HOS_VERSION_MAJOR")]
 pub const SUPPORTED_HOS_VERSION: Version = Version::new(23, 6, 0);
+
+/// The commit that this was built from, for reports. Whoever builds a release sets it.
+#[doc(alias = "ATMOSPHERE_GIT_REVISION")]
+#[doc(alias = "GetGitRevision")]
+pub const GIT_REVISION: &str = match option_env!("ATMOSPHERE_GIT_REVISION") {
+    Some(revision) => revision,
+    None => "unknown",
+};
