@@ -52,7 +52,7 @@ const NPDMS: [(&str, &str); 16] = [
     ),
     (
         "dmnt",
-        "ad4b63062cc6ef5b09faf9a99c92475ff7916fc06bf1a0e54187e461d19a3817",
+        "c56ae58f7ecda4c056631be8037c96782fc3f288c31a29e98d87175bbac4e585",
     ),
     (
         "dmnt.gen2",
@@ -80,7 +80,7 @@ const NPDMS: [(&str, &str); 16] = [
     ),
     (
         "memlet",
-        "8776f772cc4b64a7a1f0be6ef91ad0a7f800805283c83ab8b7a929de221e99ed",
+        "e1d3231def09d4b3e91514a2d50bb866b835222ea423dcaaa687ac2511379da0",
     ),
     (
         "pgl",

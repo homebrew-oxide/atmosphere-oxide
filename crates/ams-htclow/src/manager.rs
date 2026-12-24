@@ -16,7 +16,7 @@ use crate::signals::Signals;
 use crate::types::DriverType;
 
 /// The threads do little, but their drivers call services.
-const STACK_SIZE: usize = 0x4000;
+const STACK_SIZE: usize = 0x2000;
 
 /// The buffers and stacks of a [`Manager`]. It is separate, because all of it is zero at the start.
 pub struct ManagerMemory {

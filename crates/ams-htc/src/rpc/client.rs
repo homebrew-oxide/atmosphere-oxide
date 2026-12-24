@@ -16,7 +16,7 @@ use super::packet::{Category, Header, Parameters};
 use super::tasks::{MAX_TASKS, Request, Response, TaskState, TaskTable, Ticket};
 use crate::channel::{keep_connected, receive_all};
 
-const STACK_SIZE: usize = 0x4000;
+const STACK_SIZE: usize = 0x2000;
 
 /// The size of the buffer of a channel, for each direction.
 #[doc(alias = "DefaultBufferSize")]

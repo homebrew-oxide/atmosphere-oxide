@@ -28,9 +28,9 @@ static HEAP: ams_mem::StaticHeap<0x4000> = ams_mem::StaticHeap::new();
 #[doc(alias = "CheatMaxSessions")]
 const SESSIONS: usize = 2;
 
+/// Serves one session, and the main thread serves the other one.
+static SERVER_THREAD: ThreadStorage<0x5000> = ThreadStorage::new();
 static SERVER: ServerManager<1, SESSIONS> = ServerManager::new();
-/// The stack of the main thread, which `dmnt.json` sets, is too small for the server.
-static SERVER_THREADS: [ThreadStorage<0x8000>; 5] = [const { ThreadStorage::new() }; 5];
 
 static CONTROLLERS: Controllers = Controllers::new();
 static CHEAT_MEMORY: CheatMemory = CheatMemory::new();
@@ -48,29 +48,32 @@ impl SystemModule for DebugMonitor {
 
     fn main() {
         thread::current().set_name(DMNT_MAIN.name);
-
-        let services = &*Box::leak(Box::new(expect_success(ServiceManager::open())));
-        let manager = CheatManager::new(
-            &CHEAT_MEMORY,
-            expect_success(ams_pm::DebugMonitor::open(services)),
-            expect_success(ams_ldr::DebugMonitor::open(services)),
-            // Applications start long after `hid`, so there is no need to ask for it.
-            Box::new(|| CONTROLLERS.keys_held(services, || true)),
-            options(services),
-        );
-        let manager = &*Box::leak(Box::new(expect_success(manager)));
-        manager.start();
-
-        let port = services.register_service(SERVICE_NAME, SESSIONS as u32, false);
-        let service = Object::<dyn ICheatInterface>::from_static(manager);
-        SERVER.register_object(expect_success(port), service);
-        let threads = SERVER_THREADS
-            .each_ref()
-            .map(|storage| expect_success(storage.spawn(&DMNT_IPC.options(), || SERVER.run())));
-        for thread in threads {
-            thread.join();
-        }
+        start();
+        expect_success(SERVER_THREAD.spawn(&DMNT_IPC.options(), || SERVER.run()));
+        SERVER.run();
     }
+}
+
+/// Starts the cheats and registers the service.
+///
+/// This is not inline, because its variables would stay on the stack of the main thread.
+#[inline(never)]
+fn start() {
+    let services = &*Box::leak(Box::new(expect_success(ServiceManager::open())));
+    let manager = CheatManager::new(
+        &CHEAT_MEMORY,
+        expect_success(ams_pm::DebugMonitor::open(services)),
+        expect_success(ams_ldr::DebugMonitor::open(services)),
+        // Applications start long after `hid`, so there is no need to ask for it.
+        Box::new(|| CONTROLLERS.keys_held(services, || true)),
+        options(services),
+    );
+    let manager = &*Box::leak(Box::new(expect_success(manager)));
+    manager.start();
+
+    let port = services.register_service(SERVICE_NAME, SESSIONS as u32, false);
+    let service = Object::<dyn ICheatInterface>::from_static(manager);
+    SERVER.register_object(expect_success(port), service);
 }
 
 /// Settings that the user does not have keep their defaults.

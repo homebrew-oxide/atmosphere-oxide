@@ -29,7 +29,7 @@ const PROTOCOL: i16 = 4;
 #[doc(alias = "HtcmiscMaxVersion")]
 const VERSION: i16 = 2;
 
-const STACK_SIZE: usize = 0x4000;
+const STACK_SIZE: usize = 0x2000;
 
 /// The size of the buffer for requests of the computer, for each direction.
 const SERVER_BUFFER_SIZE: usize = 0x1000;

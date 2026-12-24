@@ -14,7 +14,7 @@ mod horizon {
     use ams_mem::StaticHeap;
     use ams_os::expect_success;
     use ams_os::thread::system::{TIO_SERVER_FILE_SERVER_HTCS_SERVER, TIO_SERVER_MAIN};
-    use ams_os::thread::{self, ThreadOptions, ThreadStorage};
+    use ams_os::thread::{self, ThreadOptions, ThreadStorages};
     use ams_runtime::exosphere::check_api_version;
     use ams_runtime::{SystemModule, system_module};
     use ams_sm::ServiceManager;
@@ -31,10 +31,8 @@ mod horizon {
     static BUFFERS: RequestBuffers = RequestBuffers::new();
     static SERVER: FileServer = FileServer::new(&BUFFERS, || mount_sd_card(MOUNT_NAME));
 
-    const STACK_SIZE: usize = 0x4000;
-    static SERVER_THREAD: ThreadStorage<STACK_SIZE> = ThreadStorage::new();
-    static DISPATCH_THREADS: [ThreadStorage<STACK_SIZE>; DISPATCH_THREAD_COUNT] =
-        [const { ThreadStorage::new() }; _];
+    /// One for the server, and the others for the requests.
+    static THREADS: ThreadStorages<{ 1 + DISPATCH_THREAD_COUNT }, 0x3000> = ThreadStorages::new();
 
     struct TioServer;
 
@@ -56,11 +54,12 @@ mod horizon {
             // Without a card later on, requests get the errors of the file system.
             SERVER.set_inserted(is_sd_card_inserted());
             let options = ThreadOptions::new("dispatch", 21);
-            for thread in &DISPATCH_THREADS {
-                expect_success(thread.spawn(&options, || SERVER.dispatch()));
+            for index in 1..=DISPATCH_THREAD_COUNT {
+                expect_success(THREADS.slot(index).spawn(&options, || SERVER.dispatch()));
             }
             let options = TIO_SERVER_FILE_SERVER_HTCS_SERVER.options();
-            expect_success(SERVER_THREAD.spawn(&options, || SERVER.run(&&SOCKETS))).join();
+            let server = THREADS.slot(0).spawn(&options, || SERVER.run(&&SOCKETS));
+            expect_success(server).join();
         }
     }
 

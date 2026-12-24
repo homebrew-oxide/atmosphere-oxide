@@ -17,7 +17,7 @@ use crate::transfer::Transfers;
 #[doc(alias = "HtcsClientChannelId")]
 const CHANNEL: ChannelKey = ChannelKey::new(ModuleId::HTCS, 0);
 
-const STACK_SIZE: usize = 0x4000;
+const STACK_SIZE: usize = 0x2000;
 
 /// How many sockets all clients can have together.
 const MAX_SOCKETS: usize = 163;

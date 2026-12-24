@@ -28,7 +28,7 @@ mod horizon {
     use ams_ncm_types::ProgramId;
     use ams_os::memory::{MemoryBlock, set_memory_heap_size};
     use ams_os::thread::system::{FATAL_MAIN, FATALSRV_FATAL_TASK_THREAD};
-    use ams_os::thread::{self, IdealCore, ThreadStorage};
+    use ams_os::thread::{self, IdealCore, ThreadStorages};
     use ams_os::{expect_success, system_tick, target_firmware};
     use ams_pm::Information;
     use ams_results::{Result, svc};
@@ -51,7 +51,7 @@ mod horizon {
     const SESSIONS_PER_SERVICE: u32 = 4;
     static SERVER: ServerManager<2, 8> = ServerManager::new();
 
-    static TASKS: [ThreadStorage<0x4000>; 8] = [const { ThreadStorage::new() }; 8];
+    static TASKS: ThreadStorages<8, 0x4000> = ThreadStorages::new();
 
     /// Returns memory for the image. The usual kind can be gone when a program crashed.
     #[doc(alias = "InitializeFrameBufferPointer")]
@@ -194,7 +194,7 @@ mod horizon {
             let options = FATALSRV_FATAL_TASK_THREAD
                 .options()
                 .on_core(IdealCore::Core(3));
-            for (storage, task) in TASKS.iter().zip(tasks) {
+            for (storage, task) in TASKS.slots().zip(tasks) {
                 let incident = incident.clone();
                 let task = move || task(console, &incident);
                 mem::forget(expect_success(storage.spawn(&options, task)));

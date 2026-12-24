@@ -14,7 +14,7 @@ use ams_htcfs::{Client, ClientMemory, FileManager, FileObjects, FileServer};
 use ams_htclow::{DeviceInfo, DriverType, Manager, ManagerMemory, UsbDriver, UsbMemory};
 use ams_htcs_server::{HtcsManager, HtcsMemory, HtcsServer, HtcsService};
 use ams_os::thread::system::{HTC_HTC_IPC, HTC_HTCFS_IPC, HTC_HTCS_IPC, HTC_MAIN};
-use ams_os::thread::{self, ThreadStorage};
+use ams_os::thread::{self, ThreadStorages};
 use ams_os::{abort_with, expect_success, target_firmware};
 use ams_results::htclow::UNKNOWN_DRIVER_TYPE;
 use ams_runtime::{SystemModule, system_module};
@@ -58,10 +58,11 @@ static HTC_SERVER: HtcServer = HtcServer::new();
 static FILE_SERVER: FileServer = FileServer::new();
 static HTCS_SERVER: HtcsServer = HtcsServer::new();
 
-const STACK_SIZE: usize = 0x4000;
-static HTC_THREAD: ThreadStorage<STACK_SIZE> = ThreadStorage::new();
-static FILE_THREAD: ThreadStorage<STACK_SIZE> = ThreadStorage::new();
-static HTCS_THREADS: [ThreadStorage<STACK_SIZE>; 8] = [const { ThreadStorage::new() }; _];
+#[doc(alias = "NumHtcsIpcThreads")]
+const HTCS_THREAD_COUNT: usize = 8;
+
+/// The other two serve `htc` and `htcfs`.
+static THREADS: ThreadStorages<{ 2 + HTCS_THREAD_COUNT }, 0x4000> = ThreadStorages::new();
 
 struct Htc;
 
@@ -109,9 +110,10 @@ impl SystemModule for Htc {
         let object = Object::<dyn IHtcsManager>::from_static(&HTCS_MANAGER);
         HTCS_SERVER.register_object(expect_success(port), object);
 
-        expect_success(HTC_THREAD.spawn(&HTC_HTC_IPC.options(), || HTC_SERVER.run()));
-        expect_success(FILE_THREAD.spawn(&HTC_HTCFS_IPC.options(), || FILE_SERVER.run()));
-        for thread in &HTCS_THREADS {
+        let [htc, files] = [THREADS.slot(0), THREADS.slot(1)];
+        expect_success(htc.spawn(&HTC_HTC_IPC.options(), || HTC_SERVER.run()));
+        expect_success(files.spawn(&HTC_HTCFS_IPC.options(), || FILE_SERVER.run()));
+        for thread in THREADS.slots().skip(2) {
             expect_success(thread.spawn(&HTC_HTCS_IPC.options(), || HTCS_SERVER.run()));
         }
 

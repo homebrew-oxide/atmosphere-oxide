@@ -10,8 +10,8 @@ mod horizon {
     use ams_memlet::{IMemletService, SERVICE_NAME};
     use ams_memlet_server::Service;
     use ams_os::expect_success;
+    use ams_os::thread;
     use ams_os::thread::system::MEMLET_MAIN;
-    use ams_os::thread::{self, ThreadStorage};
     use ams_runtime::exosphere::check_api_version;
     use ams_runtime::{SystemModule, system_module};
     use ams_sf::{Object, ServerManager};
@@ -26,9 +26,6 @@ mod horizon {
     #[global_allocator]
     static HEAP: StaticHeap<0x10> = StaticHeap::new();
 
-    /// The stack of the main thread, which `memlet.json` sets, is too small for the server.
-    static SERVER_THREAD: ThreadStorage<0x4000> = ThreadStorage::new();
-
     struct AppletMemory;
 
     impl SystemModule for AppletMemory {
@@ -38,14 +35,11 @@ mod horizon {
 
         fn main() {
             thread::current().set_name(MEMLET_MAIN.name);
-            let server = SERVER_THREAD.spawn(&MEMLET_MAIN.options(), || {
-                let services = expect_success(ServiceManager::open());
-                let port = services.register_service(SERVICE_NAME, SESSIONS as u32, false);
-                let service = Object::<dyn IMemletService>::from_static(&Service);
-                SERVER.register_object(expect_success(port), service);
-                SERVER.run();
-            });
-            expect_success(server).join();
+            let services = expect_success(ServiceManager::open());
+            let port = services.register_service(SERVICE_NAME, SESSIONS as u32, false);
+            let service = Object::<dyn IMemletService>::from_static(&Service);
+            SERVER.register_object(expect_success(port), service);
+            SERVER.run();
         }
     }
 

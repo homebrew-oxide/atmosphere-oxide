@@ -27,7 +27,7 @@ const CHANNEL_BUFFER_SIZE: usize = 0x1_C040;
 /// The size of the buffer for large data. The computer waits when it is full.
 const DATA_BUFFER_SIZE: usize = 0xC000;
 
-const STACK_SIZE: usize = 0x4000;
+const STACK_SIZE: usize = 0x2000;
 
 const ENTRY_SIZE: usize = size_of::<DirectoryEntry>();
 
