@@ -111,7 +111,7 @@ fn exists(
     expected: DirectoryEntryType,
 ) -> Result<bool> {
     match file_system.entry_type(path) {
-        Err(fs::PATH_NOT_FOUND) => Ok(false),
+        Err(error) if error.code() == fs::PATH_NOT_FOUND => Ok(false),
         Err(error) => Err(error),
         Ok(entry_type) if entry_type == expected => Ok(true),
         Ok(_) => Err(kvdb::INVALID_FILESYSTEM_STATE),

@@ -82,7 +82,9 @@ pub fn mount_content_storage(name: &str, id: ContentStorageId) -> Result {
         let proxy = file_system_proxy();
         for _ in 1..TRIES {
             match proxy.open_content_storage_file_system(id) {
-                Err(fs::SYSTEM_PARTITION_NOT_READY) => thread::sleep(RETRY_INTERVAL),
+                Err(error) if error.code() == fs::SYSTEM_PARTITION_NOT_READY => {
+                    thread::sleep(RETRY_INTERVAL);
+                }
                 result => return result,
             }
         }
@@ -271,9 +273,9 @@ pub fn open_data_storage(
     let storage = file_system_proxy()
         .open_data_storage_by_data_id(data_id, storage_id)
         .and_then(object)
-        .map_err(|error| match error {
+        .map_err(|error| match error.code() {
             ncm::CONTENT_META_NOT_FOUND => fs::TARGET_NOT_FOUND,
-            error => error,
+            _ => error,
         });
     Ok(check(storage)?.into())
 }

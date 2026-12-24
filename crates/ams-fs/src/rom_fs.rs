@@ -26,7 +26,7 @@ use crate::{
 /// damaged own data from other damaged data.
 #[doc(alias("ConvertRomFsResult", "ConvertNcaCorruptedResult"))]
 fn convert(error: Error) -> Error {
-    match error {
+    match error.code() {
         fs::UNSUPPORTED_VERSION => fs::UNSUPPORTED_ROM_VERSION,
 
         fs::INVALID_NCA_FILE_SYSTEM_TYPE => fs::INVALID_ROM_NCA_FILE_SYSTEM_TYPE,
@@ -115,7 +115,7 @@ fn convert(error: Error) -> Error {
         error if fs::NOT_FOUND.contains(error) => fs::PATH_NOT_FOUND,
         error if fs::PERMISSION_DENIED.contains(error) => fs::TARGET_LOCKED,
         fs::INCOMPATIBLE_PATH => fs::PATH_NOT_FOUND,
-        error => error,
+        _ => error,
     }
 }
 

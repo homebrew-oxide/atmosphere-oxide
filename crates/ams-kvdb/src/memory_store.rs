@@ -163,7 +163,7 @@ impl<K: Pod + Ord, A: Allocator + Clone> MemoryKeyValueStore<K, A> {
         self.entries.clear();
         let archive = self.archive.as_ref().ok_or(fs::INVALID_MOUNT_NAME)?;
         let bytes = match read_file(&archive.file_system, archive.path.as_path()) {
-            Err(fs::PATH_NOT_FOUND) => return Ok(()),
+            Err(error) if error.code() == fs::PATH_NOT_FOUND => return Ok(()),
             bytes => bytes?,
         };
         let mut reader = ArchiveReader::new(&bytes)?;

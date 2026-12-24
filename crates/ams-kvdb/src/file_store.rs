@@ -227,8 +227,8 @@ fn check_key(key: &[u8]) -> Result {
 
 /// Turns the error for a file that is not there into the one for a key.
 fn key_error(error: Error) -> Error {
-    match error {
+    match error.code() {
         fs::PATH_NOT_FOUND => kvdb::KEY_NOT_FOUND,
-        error => error,
+        _ => error,
     }
 }
