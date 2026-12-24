@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-use ams_os::RwLock;
+use ams_os::{Mutex, RwLock};
 use ams_results::Result as SfResult;
 use ams_sm::{ServiceManager, ServiceName};
 use ams_svc_user::OwnedHandle;
@@ -13,7 +13,7 @@ use ams_util::TimeSpan;
 
 use crate::remote::Service;
 use crate::set::SocketSet;
-use crate::table::Table;
+use crate::table::{Table, VirtualSockets};
 
 /// How to open [`Sockets`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,28 +34,21 @@ impl Default for Config {
     }
 }
 
-#[derive(Debug)]
-struct State {
-    table: Option<Table>,
-    /// How often the connection was closed, because the IDs of old sockets come back.
-    generation: u32,
-}
-
 /// The connection to the service, which usually is a `static`.
 ///
 /// Its functions and the ones of its sockets fail with [`SocketError::ENETDOWN`] while it is closed.
 #[derive(Debug)]
 pub struct Sockets {
-    state: RwLock<State>,
+    /// The IDs do not start again with a new connection, so nobody can mix up old and new sockets.
+    list: Mutex<VirtualSockets>,
+    service: RwLock<Option<Service>>,
 }
 
 impl Sockets {
     pub const fn new() -> Self {
         Self {
-            state: RwLock::new(State {
-                table: None,
-                generation: 0,
-            }),
+            list: Mutex::new(VirtualSockets::new()),
+            service: RwLock::new(None),
         }
     }
 
@@ -76,24 +69,24 @@ impl Sockets {
         config: &Config,
         mut connect: impl FnMut() -> SfResult<OwnedHandle>,
     ) -> SfResult {
-        let mut state = self.state.write();
-        assert!(state.table.is_none(), "the sockets are open already");
+        let mut service = self.service.write();
+        assert!(service.is_none(), "the sockets are open already");
         assert!(
             (1..=SESSION_COUNT_MAX).contains(&config.session_count),
             "the number of sessions is wrong"
         );
-        state.table = Some(Table::new(Service::new(
+        *service = Some(Service::new(
             connect()?,
             connect()?,
             config.session_count,
             config.emulates_disconnection,
-        )?));
+        )?);
         Ok(())
     }
 
     #[doc(alias = "IsInitialized")]
     pub fn is_open(&self) -> bool {
-        self.state.read().table.is_some()
+        self.service.read().is_some()
     }
 
     /// Ends the connection, which closes all sockets.
@@ -101,44 +94,38 @@ impl Sockets {
     /// This waits for calls that are running. Close sockets that wait for something first.
     #[doc(alias = "Finalize")]
     pub fn close(&self) {
-        let mut state = self.state.write();
-        state.table = None;
-        state.generation = state.generation.wrapping_add(1);
+        let mut service = self.service.write();
+        *service = None;
+        self.list.lock().clear();
     }
 
     fn call<T>(
         &self,
-        generation: Option<u32>,
-        f: impl FnOnce(&Table) -> Result<T, SocketError>,
+        f: impl FnOnce(&Table<'_>) -> Result<T, SocketError>,
     ) -> Result<T, SocketError> {
-        let state = self.state.read();
-        if generation.is_some_and(|generation| generation != state.generation) {
-            return Err(SocketError::EBADF);
-        }
-        f(state.table.as_ref().ok_or(SocketError::ENETDOWN)?)
+        let service = self.service.read();
+        f(&Table {
+            sockets: &self.list,
+            service: service.as_ref().ok_or(SocketError::ENETDOWN)?,
+        })
     }
 
     /// Creates a socket. There are up to [`SOCKET_COUNT_MAX`](crate::SOCKET_COUNT_MAX).
     #[doc(alias = "Socket")]
     pub fn socket(&self) -> Result<Socket<'_>, SocketError> {
-        let state = self.state.read();
-        let table = state.table.as_ref().ok_or(SocketError::ENETDOWN)?;
-        Ok(Socket {
-            sockets: self,
-            generation: state.generation,
-            id: table.create(None)?,
-        })
+        let id = self.call(|table| table.create(None))?;
+        Ok(Socket { sockets: self, id })
     }
 
     #[doc(alias = "GetPeerNameAny")]
     pub fn peer_name_any(&self) -> Name {
-        self.call(None, |table| Ok(table.service.peer_name_any()))
+        self.call(|table| Ok(table.service.peer_name_any()))
             .unwrap_or(Name::ANY)
     }
 
     #[doc(alias = "GetDefaultHostName")]
     pub fn default_host_name(&self) -> Name {
-        self.call(None, |table| Ok(table.service.default_host_name()))
+        self.call(|table| Ok(table.service.default_host_name()))
             .unwrap_or(Name::DEFAULT_HOST)
     }
 
@@ -162,9 +149,7 @@ impl Sockets {
         if timeout.is_some_and(|timeout| timeout < TimeSpan::ZERO) {
             return Err(SocketError::EINVAL);
         }
-        self.call(None, |table| {
-            table.select([read, write, exception], timeout)
-        })
+        self.call(|table| table.select([read, write, exception], timeout))
     }
 }
 
@@ -181,13 +166,15 @@ impl Default for Sockets {
 #[derive(Debug)]
 pub struct Socket<'a> {
     sockets: &'a Sockets,
-    generation: u32,
     id: i32,
 }
 
 impl<'a> Socket<'a> {
-    fn call<T>(&self, f: impl FnOnce(&Table) -> Result<T, SocketError>) -> Result<T, SocketError> {
-        self.sockets.call(Some(self.generation), f)
+    fn call<T>(
+        &self,
+        f: impl FnOnce(&Table<'_>) -> Result<T, SocketError>,
+    ) -> Result<T, SocketError> {
+        self.sockets.call(f)
     }
 
     /// Returns the number of the socket in this program.

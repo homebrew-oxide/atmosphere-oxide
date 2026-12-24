@@ -648,7 +648,7 @@ fn sockets_without_a_computer() {
             .open_with(&Config::default(), || fixture.session())
             .unwrap();
         let new = sockets.socket().unwrap();
-        assert_eq!(new.id(), socket.id());
+        assert_ne!(new.id(), socket.id());
         assert_eq!(socket.listen(1), Err(SocketError::EBADF));
         drop(socket);
         new.bind(&address("name")).unwrap();

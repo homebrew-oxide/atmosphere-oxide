@@ -68,13 +68,25 @@ impl VirtualSocket {
     }
 }
 
+#[doc(alias = "VirtualSocketCollection")]
 #[derive(Debug)]
-struct Sockets {
+pub(crate) struct VirtualSockets {
     list: [Option<VirtualSocket>; SOCKET_COUNT_MAX],
     next_id: i32,
 }
 
-impl Sockets {
+impl VirtualSockets {
+    pub const fn new() -> Self {
+        Self {
+            list: [const { None }; _],
+            next_id: 1,
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.list.fill_with(|| None);
+    }
+
     fn find(&mut self, id: i32) -> Result<&mut VirtualSocket> {
         self.list
             .iter_mut()
@@ -95,24 +107,13 @@ impl Sockets {
     }
 }
 
-#[doc(alias = "VirtualSocketCollection")]
-#[derive(Debug)]
-pub(crate) struct Table {
-    sockets: Mutex<Sockets>,
-    pub service: Service,
+/// The sockets while there is a service.
+pub(crate) struct Table<'a> {
+    pub sockets: &'a Mutex<VirtualSockets>,
+    pub service: &'a Service,
 }
 
-impl Table {
-    pub const fn new(service: Service) -> Self {
-        Self {
-            sockets: Mutex::new(Sockets {
-                list: [const { None }; _],
-                next_id: 1,
-            }),
-            service,
-        }
-    }
-
+impl Table<'_> {
     /// Adds a socket and returns its ID.
     #[doc(alias = "CreateSocket")]
     pub fn create(&self, remote: Option<Remote<'_>>) -> Result<i32> {
