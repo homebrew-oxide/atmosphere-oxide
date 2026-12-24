@@ -8,6 +8,7 @@ mod common;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use ams_os::thread::JoinHandle;
+use ams_os::{ClearMode, KernelEvent};
 use ams_results::{fs, sf, svc};
 use ams_sf::*;
 use ams_svc_user::{connect_to_port, create_port, simulation};
@@ -106,6 +107,43 @@ fn several_threads_serve_several_clients() {
             fixture.stop();
         });
     }
+}
+
+#[test]
+fn waits_for_an_event_of_the_program_too() {
+    static SIGNALS: AtomicU32 = AtomicU32::new(0);
+
+    simulation::run(|| {
+        let server: &'static Server = shared(Server::new());
+        let event: &'static KernelEvent = shared(KernelEvent::create(ClearMode::Manual).unwrap());
+        let thread = spawn("server", move || {
+            while let Some(wakeup) = server.wait_signaled_or(event) {
+                match wakeup {
+                    Wakeup::Event => {
+                        event.clear();
+                        SIGNALS.fetch_add(1, Ordering::Relaxed);
+                    }
+                    Wakeup::Server(signaled) => {
+                        assert!(server.process(signaled).unwrap().is_none())
+                    }
+                }
+            }
+        });
+        let client = ExampleClient::from(Session::new(server.connect(example()).unwrap()).unwrap());
+        for round in 0..5 {
+            assert_eq!(SIGNALS.load(Ordering::Relaxed), round);
+            assert_eq!(client.context(), Ok(0));
+            event.signal();
+            // The server sees the event before the request.
+            assert_eq!(client.context(), Ok(0));
+        }
+        event.signal();
+        ams_svc_user::sleep_thread(1);
+        assert_eq!(SIGNALS.load(Ordering::Relaxed), 6);
+        drop(client);
+        server.request_stop();
+        thread.join();
+    });
 }
 
 #[test]

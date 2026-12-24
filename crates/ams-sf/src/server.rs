@@ -6,7 +6,7 @@
 use core::cell::UnsafeCell;
 use core::fmt;
 
-use ams_os::{Mutex, abort_with, expect_success};
+use ams_os::{Event, MultiWaitHolder, Mutex, abort_with, expect_success};
 use ams_results::{Result, sf, svc};
 use ams_svc::Handle;
 use ams_svc_user::{OwnedHandle, accept_session, create_session};
@@ -94,6 +94,16 @@ impl wait_set::Session for ServerSession {
 #[derive(Debug)]
 #[must_use]
 pub struct Signaled(wait_set::Signaled<ServerSession>);
+
+/// What ended [`ServerManager::wait_signaled_or`].
+#[derive(Debug)]
+#[must_use]
+pub enum Wakeup {
+    /// The event of the program is signaled.
+    Event,
+    /// The server has something to do.
+    Server(Signaled),
+}
 
 /// A request that a command could not answer yet, for [`ServerManager::resume`].
 ///
@@ -228,7 +238,23 @@ impl<
 
     /// Waits for a client, or returns `None` after [`Self::request_stop`].
     pub fn wait_signaled(&self) -> Option<Signaled> {
-        self.wait_set.wait(None).map(Signaled)
+        self.wait_set.wait(None::<&Event>).map(Signaled)
+    }
+
+    /// Waits for a client or for an event of the program, or returns `None` after
+    /// [`Self::request_stop`].
+    ///
+    /// The event comes first when both are there. It stays signaled until the program clears it.
+    /// If several threads wait for the same event, more than one of them can see the signal.
+    #[doc(alias = "AddUserMultiWaitHolder")]
+    pub fn wait_signaled_or<'a>(
+        &'a self,
+        event: impl Into<MultiWaitHolder<'a>> + Copy,
+    ) -> Option<Wakeup> {
+        Some(match self.wait_set.wait(Some(event))? {
+            wait_set::Signaled::Event => Wakeup::Event,
+            signaled => Wakeup::Server(Signaled(signaled)),
+        })
     }
 
     /// Accepts a client or answers a request.

@@ -176,7 +176,7 @@ pub use forward::{ForwardObject, ForwardSession};
 pub use handle::{CopyHandle, OutCopyHandle, OutMoveHandle};
 pub use interface::{Cmif, Interface, Protocol, Tipc, Versions};
 pub use object::{AnyObject, Object, ObjectPool};
-pub use server::{MitmFactory, ServerManager};
+pub use server::{DeferredRequest, Factory, MitmFactory, ServerManager, Signaled, Wakeup};
 pub use tipc::{TipcFallback, TipcServer, TipcSession};
 pub use value::Value;
 

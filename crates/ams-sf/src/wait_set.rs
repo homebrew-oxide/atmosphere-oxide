@@ -282,7 +282,10 @@ impl<A, S: Session, const PORTS: usize, const SESSIONS: usize> WaitSet<A, S, POR
     }
 
     /// Waits for something to do, or returns `None` after [`Self::request_stop`].
-    pub fn wait(&self, event: Option<&Event>) -> Option<Signaled<S>> {
+    pub fn wait<'a>(
+        &'a self,
+        event: Option<impl Into<MultiWaitHolder<'a>> + Copy>,
+    ) -> Option<Signaled<S>> {
         let _selection = self.selection.lock();
         loop {
             self.changed.clear();
