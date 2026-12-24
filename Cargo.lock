@@ -599,6 +599,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-host-socket"
+version = "0.1.0"
+dependencies = [
+ "ams-os",
+ "ams-svc-user",
+]
+
+[[package]]
 name = "ams-htc"
 version = "0.1.0"
 dependencies = [
@@ -818,6 +826,28 @@ dependencies = [
  "ams-sf",
  "ams-sm",
  "ams-svc-user",
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
+name = "ams-lm"
+version = "0.1.0"
+dependencies = [
+ "ams-diag",
+ "ams-fs",
+ "ams-fs-client",
+ "ams-fs-mock",
+ "ams-host-socket",
+ "ams-os",
+ "ams-psc",
+ "ams-results",
+ "ams-settings",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+ "ams-time",
+ "ams-util",
  "bitflags",
  "bytemuck",
 ]

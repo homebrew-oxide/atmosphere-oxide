@@ -1,0 +1,30 @@
+[package]
+name = "ams-lm"
+description = "Logs of all programs, for the SD card and for a computer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-diag.workspace = true
+ams-fs.workspace = true
+ams-fs-client.workspace = true
+ams-host-socket.workspace = true
+ams-os.workspace = true
+ams-psc.workspace = true
+ams-results.workspace = true
+ams-settings.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-time.workspace = true
+ams-util.workspace = true
+bitflags = { workspace = true, features = ["bytemuck"] }
+bytemuck.workspace = true
+
+[dev-dependencies]
+ams-fs-mock.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true

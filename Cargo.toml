@@ -71,6 +71,7 @@ ams-gc = { path = "crates/ams-gc" }
 ams-gdb-server = { path = "crates/ams-gdb-server" }
 ams-gpio = { path = "crates/ams-gpio" }
 ams-hid = { path = "crates/ams-hid" }
+ams-host-socket = { path = "crates/ams-host-socket" }
 ams-htc = { path = "crates/ams-htc" }
 ams-htclow = { path = "crates/ams-htclow" }
 ams-htclow-mock = { path = "crates/ams-htclow-mock" }
@@ -88,6 +89,7 @@ ams-kern-svc = { path = "crates/ams-kern-svc" }
 ams-key-input = { path = "crates/ams-key-input" }
 ams-kvdb = { path = "crates/ams-kvdb" }
 ams-ldr = { path = "crates/ams-ldr" }
+ams-lm = { path = "crates/ams-lm" }
 ams-lmem = { path = "crates/ams-lmem" }
 ams-lr = { path = "crates/ams-lr" }
 ams-mem = { path = "crates/ams-mem" }
