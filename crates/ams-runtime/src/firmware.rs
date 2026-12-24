@@ -71,10 +71,7 @@ mod horizon {
         version
     }
 
-    /// Asks for the exact version again, after [`exosphere::set_target_firmware`].
-    ///
-    /// [`exosphere::set_target_firmware`]: crate::exosphere::set_target_firmware
-    #[doc(alias = "SetNonApproximateVersionInternal")]
+    /// Asks for the exact version again, and waits until the program `boot` has set it.
     pub fn update_target_firmware() {
         update(wait_for_api_info(false));
     }

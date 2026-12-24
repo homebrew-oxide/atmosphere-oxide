@@ -7,9 +7,9 @@ use alloc::boxed::Box;
 use alloc::sync::Arc;
 use core::cell::OnceCell;
 
-use ams_boot::{PAGE_SIZE, aligned};
-use ams_fs::{BisPartitionId, FileSystem, RomFsFileSystem, Storage, try_arc, try_box};
-use ams_fs_client::{open_bis_partition, open_data_storage};
+use ams_boot::{PAGE_SIZE, aligned, open_system_data};
+use ams_fs::{BisPartitionId, FileSystem, Storage, try_box};
+use ams_fs_client::open_bis_partition;
 use ams_mem::StaticMemory;
 use ams_ncm::{ContentManager, ContentMetaAttributes, ContentMetaDatabase, RemoteContentManager};
 use ams_ncm_types::{
@@ -50,10 +50,8 @@ impl Platform for Contents<'_> {
     }
 
     fn open_system_data(&self, id: SystemDataId) -> Result<Box<dyn FileSystem>> {
-        let image = open_data_storage(id.into(), StorageId::BUILT_IN_SYSTEM)?;
-        let image = try_arc(image, fs::ALLOCATION_MEMORY_FAILED_IN_DATA_A)?;
-        let files = RomFsFileSystem::new(image)?;
-        Ok(try_box(files, fs::ALLOCATION_MEMORY_FAILED_IN_DATA_B)?)
+        let error = fs::ALLOCATION_MEMORY_FAILED_IN_DATA_B;
+        Ok(try_box(open_system_data(id)?, error)?)
     }
 
     fn list_content_metas(

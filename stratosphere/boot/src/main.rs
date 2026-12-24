@@ -54,6 +54,7 @@ mod horizon {
             ams_fs_client::initialize_for_system();
             ams_fs_client::set_enabled_auto_abort(false);
             let spl = expect_success(Spl::<General>::open(&services));
+            expect_success(ams_boot::set_exact_version(&spl));
             update_target_firmware();
             check_api_version();
             expect_success(set_reboot_payload(PAYLOAD));

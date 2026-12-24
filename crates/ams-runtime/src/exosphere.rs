@@ -144,12 +144,6 @@ mod calls {
         }
     }
 
-    /// Sets the exact version of the system. Only the module that starts the others may do this.
-    #[doc(alias = "SetNonApproximateVersionInternal")]
-    pub fn set_target_firmware(version: TargetFirmware) {
-        expect_success(set_config(API_VERSION, version.raw().into()));
-    }
-
     /// What the console does after [`force_reboot`].
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     #[repr(u64)]
@@ -220,8 +214,8 @@ mod calls {
 #[cfg(target_os = "horizon")]
 pub use calls::{
     RebootTarget, api_info, check_api_version, copy_from_iram, copy_to_iram, device_id,
-    force_reboot, force_shutdown, is_rcm_bug_patched, set_target_firmware,
-    should_allow_writes_to_prodinfo, should_blank_prodinfo,
+    force_reboot, force_shutdown, is_rcm_bug_patched, should_allow_writes_to_prodinfo,
+    should_blank_prodinfo,
 };
 #[cfg(target_os = "horizon")]
 pub(crate) use calls::{try_api_info, try_approximate_api_info};

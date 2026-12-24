@@ -16,8 +16,10 @@ ams-dd.workspace = true
 ams-display.workspace = true
 ams-exo-soc.workspace = true
 ams-fs.workspace = true
+ams-fs-client.workspace = true
 ams-gpio.workspace = true
 ams-i2c.workspace = true
+ams-ncm-types.workspace = true
 ams-os.workspace = true
 ams-pcv.workspace = true
 ams-pinmux.workspace = true
@@ -25,6 +27,7 @@ ams-powctl.workspace = true
 ams-pwm.workspace = true
 ams-reg.workspace = true
 ams-results.workspace = true
+ams-settings.workspace = true
 ams-smc.workspace = true
 ams-spl.workspace = true
 ams-tegra.workspace = true
@@ -35,10 +38,8 @@ bytemuck.workspace = true
 [target.'cfg(target_os = "horizon")'.dependencies]
 ams-dd-user.workspace = true
 ams-ddsf.workspace = true
-ams-fs-client.workspace = true
 ams-mem.workspace = true
 ams-ncm.workspace = true
-ams-ncm-types.workspace = true
 ams-pm.workspace = true
 ams-runtime.workspace = true
 ams-sm.workspace = true
@@ -50,6 +51,12 @@ ams-key-input.workspace = true
 
 [dev-dependencies]
 ams-exo-mock.workspace = true
+ams-fssrv-adapters.workspace = true
+ams-fssrv-sf.workspace = true
+ams-pack = { path = "../../crates/ams-pack" }
+ams-sf.workspace = true
+ams-spl-server.workspace = true
+ams-svc.workspace = true
 ams-svc-user.workspace = true
 
 [lints]

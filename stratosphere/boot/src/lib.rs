@@ -27,6 +27,7 @@ mod power;
 mod rtc;
 mod screen;
 mod startup;
+mod version;
 
 pub use alignment::aligned;
 pub use battery_check::check_battery;
@@ -40,3 +41,4 @@ pub use power::{PowerAction, power_off};
 pub use rtc::Rtc;
 pub use screen::Screen;
 pub use startup::prepare_console;
+pub use version::{open_system_data, set_exact_version};
