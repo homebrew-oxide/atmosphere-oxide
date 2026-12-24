@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
 bytemuck.workspace = true
 
 [lints]

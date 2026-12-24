@@ -47,6 +47,7 @@ ams-diag = { path = "crates/ams-diag" }
 ams-display = { path = "crates/ams-display" }
 ams-emummc = { path = "emummc/core" }
 ams-emummc-api = { path = "crates/ams-emummc-api" }
+ams-erpt = { path = "crates/ams-erpt" }
 ams-err = { path = "crates/ams-err" }
 ams-exo-arch = { path = "crates/ams-exo-arch" }
 ams-exo-boot = { path = "crates/ams-exo-boot" }

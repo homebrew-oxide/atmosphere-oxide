@@ -1,0 +1,288 @@
+# Writes that fail, and accesses while the console sleeps.
+firmware 17 0 0
+config 0 1 3
+start
+> 0
+report 0 0 0 0 1 10:4:=2162-0004~
+> 0
+attach a~ 100 0
+> 0 2d403268f53c49189531b669e7469a34
+list 2
+> 0 1 d00e20f66945c4e5
+> 03858b4a04a74c0689c75749e0c2f9d0 0 0 849
+submit 0 5:5:#16383 4:4:#16383
+> 0
+fail_write 0
+report 0 0 0 0 1 10:4:=2162-0004~
+> 177a02
+fail_write -1
+list 2
+> 0 1 d00e20f66945c4e5
+> 03858b4a04a74c0689c75749e0c2f9d0 0 0 849
+files
+> save/2d403268-f53c-4918-9531-b669e7469a34.att 100 57c4960cd080459d
+> save/4a8b8503-a704-064c-89c7-d0f9c2e04957 849 58e5677ff6b21460
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 f74ab396f81783c5
+submit 0 5:5:#16383 4:4:#16383
+> 0
+fail_write 1
+report 0 0 0 0 1 10:4:=2162-0004~
+> 177a02
+fail_write -1
+list 2
+> 0 1 d00e20f66945c4e5
+> 03858b4a04a74c0689c75749e0c2f9d0 0 0 849
+files
+> save/2d403268-f53c-4918-9531-b669e7469a34.att 100 57c4960cd080459d
+> save/4a8b8503-a704-064c-89c7-d0f9c2e04957 849 58e5677ff6b21460
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 f74ab396f81783c5
+submit 0 5:5:#16383 4:4:#16383
+> 0
+fail_write 2
+report 0 0 0 0 1 10:4:=2162-0004~
+> 177a02
+fail_write -1
+list 2
+> 0 1 d00e20f66945c4e5
+> 03858b4a04a74c0689c75749e0c2f9d0 0 0 849
+files
+> save/2d403268-f53c-4918-9531-b669e7469a34.att 100 57c4960cd080459d
+> save/4a8b8503-a704-064c-89c7-d0f9c2e04957 849 58e5677ff6b21460
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 f74ab396f81783c5
+submit 0 5:5:#16383 4:4:#16383
+> 0
+fail_write 3
+report 0 0 0 0 1 10:4:=2162-0004~
+> 177a02
+fail_write -1
+list 2
+> 0 1 d00e20f66945c4e5
+> 03858b4a04a74c0689c75749e0c2f9d0 0 0 849
+files
+> save/2d403268-f53c-4918-9531-b669e7469a34.att 100 57c4960cd080459d
+> save/4a8b8503-a704-064c-89c7-d0f9c2e04957 849 58e5677ff6b21460
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 f74ab396f81783c5
+submit 0 5:5:#16383 4:4:#16383
+> 0
+fail_write 4
+report 0 0 0 0 1 10:4:=2162-0004~
+> 177a02
+fail_write -1
+list 2
+> 0 1 d00e20f66945c4e5
+> 03858b4a04a74c0689c75749e0c2f9d0 0 0 849
+files
+> save/2d403268-f53c-4918-9531-b669e7469a34.att 100 57c4960cd080459d
+> save/4a8b8503-a704-064c-89c7-d0f9c2e04957 849 58e5677ff6b21460
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 f74ab396f81783c5
+submit 0 5:5:#16383 4:4:#16383
+> 0
+fail_write 5
+report 0 0 0 0 1 10:4:=2162-0004~
+> 177a02
+fail_write -1
+list 2
+> 0 1 d00e20f66945c4e5
+> 03858b4a04a74c0689c75749e0c2f9d0 0 0 849
+files
+> save/2d403268-f53c-4918-9531-b669e7469a34.att 100 57c4960cd080459d
+> save/4a8b8503-a704-064c-89c7-d0f9c2e04957 849 58e5677ff6b21460
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 f74ab396f81783c5
+submit 0 5:5:#16383 4:4:#16383
+> 0
+fail_write 6
+report 0 0 0 0 1 10:4:=2162-0004~
+> 177a02
+fail_write -1
+list 2
+> 0 1 d00e20f66945c4e5
+> 03858b4a04a74c0689c75749e0c2f9d0 0 0 849
+files
+> save/2d403268-f53c-4918-9531-b669e7469a34.att 100 57c4960cd080459d
+> save/4a8b8503-a704-064c-89c7-d0f9c2e04957 849 58e5677ff6b21460
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 f74ab396f81783c5
+submit 0 5:5:#16383 4:4:#16383
+> 0
+fail_write 7
+report 0 0 0 0 1 10:4:=2162-0004~
+> 177a02
+fail_write -1
+list 2
+> 0 1 d00e20f66945c4e5
+> 03858b4a04a74c0689c75749e0c2f9d0 0 0 849
+files
+> save/2d403268-f53c-4918-9531-b669e7469a34.att 100 57c4960cd080459d
+> save/4a8b8503-a704-064c-89c7-d0f9c2e04957 849 58e5677ff6b21460
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 f74ab396f81783c5
+fail_write 0
+attach f0~ 40000 0
+> 177a02
+fail_write -1
+files
+> save/2d403268-f53c-4918-9531-b669e7469a34.att 100 57c4960cd080459d
+> save/3326ba92-c82d-4a34-95ad-567297e9eed3.att 0 cbf29ce484222325
+> save/4a8b8503-a704-064c-89c7-d0f9c2e04957 849 58e5677ff6b21460
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 f74ab396f81783c5
+fail_write 1
+attach f1~ 40000 0
+> 177a02
+fail_write -1
+files
+> save/2d403268-f53c-4918-9531-b669e7469a34.att 100 57c4960cd080459d
+> save/3326ba92-c82d-4a34-95ad-567297e9eed3.att 0 cbf29ce484222325
+> save/4a8b8503-a704-064c-89c7-d0f9c2e04957 849 58e5677ff6b21460
+> save/eaf04fcc-c911-4fe5-8ec9-e13c02794920.att 1024 7f482120dd6c4c25
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 f74ab396f81783c5
+fail_write 2
+attach f2~ 40000 0
+> 177a02
+fail_write -1
+files
+> save/2d403268-f53c-4918-9531-b669e7469a34.att 100 57c4960cd080459d
+> save/31ce5662-084f-4ee7-9d97-2be71428e546.att 2048 9eac441901da9525
+> save/3326ba92-c82d-4a34-95ad-567297e9eed3.att 0 cbf29ce484222325
+> save/4a8b8503-a704-064c-89c7-d0f9c2e04957 849 58e5677ff6b21460
+> save/eaf04fcc-c911-4fe5-8ec9-e13c02794920.att 1024 7f482120dd6c4c25
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 f74ab396f81783c5
+fail_write 3
+attach f3~ 40000 0
+> 177a02
+fail_write -1
+files
+> save/2d403268-f53c-4918-9531-b669e7469a34.att 100 57c4960cd080459d
+> save/31ce5662-084f-4ee7-9d97-2be71428e546.att 2048 9eac441901da9525
+> save/3326ba92-c82d-4a34-95ad-567297e9eed3.att 0 cbf29ce484222325
+> save/4a8b8503-a704-064c-89c7-d0f9c2e04957 849 58e5677ff6b21460
+> save/9e3c2f5a-6139-49ad-80d3-93ed3f51ff51.att 3072 cffb69897494ae25
+> save/eaf04fcc-c911-4fe5-8ec9-e13c02794920.att 1024 7f482120dd6c4c25
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 f74ab396f81783c5
+submit 69 161:4:#4 162:4:#3 163:4:#6 164:4:#8 527:4:#2 528:1:1 596:12:8 643:1:5
+> 0
+fail_write 0
+save_update
+> saved
+fail_write -1
+files
+> save/2d403268-f53c-4918-9531-b669e7469a34.att 100 57c4960cd080459d
+> save/31ce5662-084f-4ee7-9d97-2be71428e546.att 2048 9eac441901da9525
+> save/3326ba92-c82d-4a34-95ad-567297e9eed3.att 0 cbf29ce484222325
+> save/4a8b8503-a704-064c-89c7-d0f9c2e04957 849 58e5677ff6b21460
+> save/9e3c2f5a-6139-49ad-80d3-93ed3f51ff51.att 3072 cffb69897494ae25
+> save/eaf04fcc-c911-4fe5-8ec9-e13c02794920.att 1024 7f482120dd6c4c25
+> save/forced-shutdown 0 cbf29ce484222325
+> save/journal 172 f74ab396f81783c5
+delete r0
+> 0
+list 2
+> 0 0 703e74427f7d0f45
+start
+> 0
+list 2
+> 0 1 965c4d7ae5228b2a
+> 8be8ef93ff314d5eb313459a3f60e015 1 0 849
+files
+> save/31ce5662-084f-4ee7-9d97-2be71428e546.att 2048 9eac441901da9525
+> save/3326ba92-c82d-4a34-95ad-567297e9eed3.att 0 cbf29ce484222325
+> save/93efe88b-31ff-5e4d-b313-15e0603f9a45 849 830ba024bd4e881e
+> save/9e3c2f5a-6139-49ad-80d3-93ed3f51ff51.att 3072 cffb69897494ae25
+> save/eaf04fcc-c911-4fe5-8ec9-e13c02794920.att 1024 7f482120dd6c4c25
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 0a97137c76b2452a
+R open a r0
+> 0
+A open a a0
+> 1093
+sleep
+R read a 10
+> 2293
+R size a
+> 2293
+R set a 1
+> 2293
+R flags a
+> 0 1
+A read a 10
+> 293
+A size a
+> 293
+A set a 4
+> 293
+list 2
+> 0 1 b3587b64bdb571cb
+> 8be8ef93ff314d5eb313459a3f60e015 1 1 849
+statistics
+> 0 f5623a70335bb534 849 849 0 1 0 0 0 0
+report 0 0 0 0 1 10:4:=2162-0004~
+> 2293
+attach z~ 10 0
+> 2293
+delete r0
+> 2293
+cleanup
+> 2293
+R open b r1
+> 1093
+A open b a1
+> 1093
+submit 1 10:4:=2162-0004~
+> 0
+submit 69 161:4:#4 162:4:#3 163:4:#6 164:4:#8 527:4:#2 528:1:1 596:12:8 643:1:5
+> 0
+save_update
+> saved
+invalidate
+> 0
+R close a
+> 0
+A close a
+> 0
+files
+> save/31ce5662-084f-4ee7-9d97-2be71428e546.att 2048 9eac441901da9525
+> save/3326ba92-c82d-4a34-95ad-567297e9eed3.att 0 cbf29ce484222325
+> save/93efe88b-31ff-5e4d-b313-15e0603f9a45 849 830ba024bd4e881e
+> save/9e3c2f5a-6139-49ad-80d3-93ed3f51ff51.att 3072 cffb69897494ae25
+> save/eaf04fcc-c911-4fe5-8ec9-e13c02794920.att 1024 7f482120dd6c4c25
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 0a97137c76b2452a
+wake
+R open a r0
+> 1093
+R read a 10
+> 293
+list 2
+> 0 0 703e74427f7d0f45
+files
+> save/31ce5662-084f-4ee7-9d97-2be71428e546.att 2048 9eac441901da9525
+> save/3326ba92-c82d-4a34-95ad-567297e9eed3.att 0 cbf29ce484222325
+> save/93efe88b-31ff-5e4d-b313-15e0603f9a45 849 830ba024bd4e881e
+> save/9e3c2f5a-6139-49ad-80d3-93ed3f51ff51.att 3072 cffb69897494ae25
+> save/eaf04fcc-c911-4fe5-8ec9-e13c02794920.att 1024 7f482120dd6c4c25
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 0a97137c76b2452a
+start
+> 0
+list 2
+> 0 2 fec9a2e994e41c27
+> 80b3ce6649154d97b3eddd22689449aa 1 0 849
+> 8be8ef93ff314d5eb313459a3f60e015 1 0 849
+files
+> save/31ce5662-084f-4ee7-9d97-2be71428e546.att 2048 9eac441901da9525
+> save/3326ba92-c82d-4a34-95ad-567297e9eed3.att 0 cbf29ce484222325
+> save/66ceb380-1549-974d-b3ed-aa49946822dd 849 62fec040129ca73c
+> save/93efe88b-31ff-5e4d-b313-15e0603f9a45 849 830ba024bd4e881e
+> save/9e3c2f5a-6139-49ad-80d3-93ed3f51ff51.att 3072 cffb69897494ae25
+> save/eaf04fcc-c911-4fe5-8ec9-e13c02794920.att 1024 7f482120dd6c4c25
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 284 f16a5751c0e02d7f

@@ -1,0 +1,32 @@
+[package]
+name = "ams-erpt"
+description = "Error reports of the system"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-crypto.workspace = true
+ams-err.workspace = true
+ams-fs.workspace = true
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-psc.workspace = true
+ams-results.workspace = true
+ams-settings.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-spl.workspace = true
+ams-svc.workspace = true
+ams-svc-user.workspace = true
+ams-time.workspace = true
+ams-util.workspace = true
+bitflags = { workspace = true, features = ["bytemuck"] }
+bytemuck.workspace = true
+
+[dev-dependencies]
+ams-common.workspace = true
+
+[lints]
+workspace = true

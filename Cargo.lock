@@ -153,10 +153,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-erpt"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-crypto",
+ "ams-err",
+ "ams-fs",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-psc",
+ "ams-results",
+ "ams-settings",
+ "ams-sf",
+ "ams-sm",
+ "ams-spl",
+ "ams-svc",
+ "ams-svc-user",
+ "ams-time",
+ "ams-util",
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-err"
 version = "0.1.0"
 dependencies = [
  "ams-results",
+ "ams-sf",
+ "ams-sm",
  "bytemuck",
 ]
 

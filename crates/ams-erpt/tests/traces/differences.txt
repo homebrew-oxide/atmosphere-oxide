@@ -1,0 +1,46 @@
+# Upstream ignores errors when it writes the last bytes of a file, or when it saves flags.
+firmware 17 0 0
+config 0 1 3
+start
+> 0
+report 0 0 0 0 1 10:4:=2162-0004~
+> 0
+list 2
+> 0 1 d00e20f66945c4e5
+> 03858b4a04a74c0689c75749e0c2f9d0 0 0 849
+R open a r0
+> 0
+fail_write 0
+R set a 1
+> 177a02
+fail_write -1
+R set a 1
+> 0
+# Upstream uses this type as an index into arrays with two entries.
+report 2 0 0 0 1 10:4:=2162-0004~
+> e93
+report 7 0 0 0 1 10:4:=2162-0004~
+> e93
+# Upstream does not check the ranges of this type.
+submit 0 779:15:#16383
+> 0
+submit 0 779:15:#16384
+> e93
+submit 0 779:15:@0+4
+> e93
+# Upstream ends the program when a saved category has a number that does not exist.
+submit 69 161:4:#3 162:4:#2 163:4:#5 164:4:#2 527:4:#8 528:1:8 596:12:8 643:1:7
+> 0
+save_update
+> saved
+damage /forced-shutdown 16 be
+start
+> 0
+list 2
+> 0 1 294cb729c8d14e96
+> 2d403268f53c49189531b669e7469a34 1 0 849
+files
+> save/4a8b8503-a704-064c-89c7-d0f9c2e04957 849 58e5677ff6b21460
+> save/6832402d-3cf5-1849-9531-349a46e769b6 849 df502205ce1578b2
+> save/forced-shutdown 8 89cd31291d2aefa4
+> save/journal 172 fb3131d472ee0696

@@ -10,8 +10,12 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+mod context;
+
 use ams_results::Error;
 use bytemuck::{Pod, Zeroable};
+
+pub use context::{ContextReaderClient, ErrorContexts, IContextReader, PulledContext};
 
 /// The kind of details in an [`ErrorContext`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
