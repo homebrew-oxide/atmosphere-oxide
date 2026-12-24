@@ -146,6 +146,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-cs"
+version = "0.1.0"
+dependencies = [
+ "ams-capsrv",
+ "ams-host-socket",
+ "ams-ldr",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-pgl",
+ "ams-pm",
+ "ams-results",
+ "ams-scs",
+ "ams-settings",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-dd"
 version = "0.1.0"
 dependencies = [
