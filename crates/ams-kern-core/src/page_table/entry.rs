@@ -309,6 +309,11 @@ impl Entry {
         DisableMerge::from_bits_truncate((self.0 >> Self::DISABLE_MERGE_SHIFT) as u8)
     }
 
+    #[must_use]
+    pub(super) const fn without_disable_merge(self) -> Self {
+        Self(self.0 & !Self::DISABLE_MERGE)
+    }
+
     #[doc(alias = "GetEntryTemplateForMerge")]
     pub const fn attributes(self) -> Attributes {
         Attributes(self.0 & Self::ATTRIBUTES)

@@ -182,11 +182,14 @@ impl Entries {
     }
 }
 
+// A build for the size would call these for each entry.
 impl TableMemory for Entries {
+    #[inline(always)]
     fn read(&self, entry: PhysicalAddress) -> Entry {
         Entry::from_raw(self.linear.word(entry).load(Relaxed))
     }
 
+    #[inline(always)]
     fn write(&mut self, entry: PhysicalAddress, value: Entry) {
         self.linear.word(entry).store(value.to_raw(), Relaxed);
     }

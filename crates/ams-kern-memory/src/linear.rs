@@ -86,12 +86,16 @@ impl LinearMap {
     }
 
     /// Returns whether a range is completely in this memory.
+    #[inline(always)]
     pub fn contains(&self, address: PhysicalAddress, size: usize) -> bool {
         address >= self.start
             && address - self.start <= self.size
             && size <= self.size - (address - self.start)
     }
 
+    // Every access to an entry of a page table goes through this, and a build for
+    // the size would call it.
+    #[inline(always)]
     #[track_caller]
     fn pointer(&self, address: PhysicalAddress, size: usize) -> *mut u8 {
         assert!(self.contains(address, size), "{address:?} is not mapped");
@@ -121,6 +125,7 @@ impl LinearMap {
     ///
     /// Panics if the address is not aligned or not in this memory. The other
     /// functions do the same.
+    #[inline(always)]
     #[track_caller]
     pub fn word(&self, address: PhysicalAddress) -> &AtomicU64 {
         assert!(address.is_aligned(size_of::<u64>()));
@@ -300,24 +305,44 @@ mod access {
         // SAFETY: This only reads one range and writes the other one.
         unsafe {
             asm!(
-                "cmp {size}, #16",
+                "subs {size}, {size}, #64",
                 "b.lo 3f",
-                "2: ldp {a}, {b}, [{from}], #16",
-                "stp {a}, {b}, [{to}], #16",
-                "sub {size}, {size}, #16",
-                "cmp {size}, #16",
+                "2: ldp {a}, {b}, [{from}]",
+                "ldp {c}, {d}, [{from}, #16]",
+                "ldp {e}, {f}, [{from}, #32]",
+                "ldp {g}, {h}, [{from}, #48]",
+                "add {from}, {from}, #64",
+                "stp {a}, {b}, [{to}]",
+                "stp {c}, {d}, [{to}, #16]",
+                "stp {e}, {f}, [{to}, #32]",
+                "stp {g}, {h}, [{to}, #48]",
+                "add {to}, {to}, #64",
+                "subs {size}, {size}, #64",
                 "b.hs 2b",
-                "3: cbz {size}, 5f",
-                "4: ldrb {a:w}, [{from}], #1",
+                "3: adds {size}, {size}, #56",
+                "b.mi 5f",
+                "4: ldr {a}, [{from}], #8",
+                "str {a}, [{to}], #8",
+                "subs {size}, {size}, #8",
+                "b.pl 4b",
+                "5: adds {size}, {size}, #8",
+                "b.eq 7f",
+                "6: ldrb {a:w}, [{from}], #1",
                 "strb {a:w}, [{to}], #1",
                 "subs {size}, {size}, #1",
-                "b.ne 4b",
-                "5:",
+                "b.ne 6b",
+                "7:",
                 to = inout(reg) to => _,
                 from = inout(reg) from => _,
                 size = inout(reg) size => _,
                 a = out(reg) _,
                 b = out(reg) _,
+                c = out(reg) _,
+                d = out(reg) _,
+                e = out(reg) _,
+                f = out(reg) _,
+                g = out(reg) _,
+                h = out(reg) _,
                 options(nostack),
             );
         }

@@ -28,7 +28,9 @@ build-bpmp = "build --target thumbv4t-none-eabi -Zbuild-std=core,alloc -Zbuild-s
 # For the kernel, which must not use the registers for floating-point numbers. Its
 # reports about errors follow the frame pointers. A release needs all options for
 # the size, or it does not fit into the package. A panic is a `brk` instruction
-# then, which the kernel reports.
+# then, which the kernel reports. Only copies and page tables are made for speed,
+# because each system call and most messages depend on them. With more than that,
+# the system would have less free memory than with the original kernel.
 # Add each crate that is part of the kernel to the list.
 build-kernel = [
     "build",
@@ -41,6 +43,8 @@ build-kernel = [
     "--config=profile.release.opt-level='s'",
     "--config=profile.release.lto='fat'",
     "--config=profile.release.codegen-units=1",
+    "--config=profile.release.package.compiler_builtins.opt-level=3",
+    "--config=profile.release.package.ams-kern-memory.opt-level=2",
     "--config=target.aarch64-unknown-none-softfloat.rustflags=['-Cforce-frame-pointers=yes']",
     "--features=mesosphere-kernel/program,mesosphere-kernel-ldr/program",
     "-pams-kern",

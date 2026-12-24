@@ -93,11 +93,14 @@ fn from_words(words: [u64; NUM_VALUES]) -> MemoryBlock {
     })
 }
 
+// A build for the size would call `load` and `store` for each word.
 impl Node {
+    #[inline(always)]
     fn load(self, memory: &LinearMap, word: usize) -> u64 {
         memory.word(self.0 + word * size_of::<u64>()).load(Relaxed)
     }
 
+    #[inline(always)]
     fn store(self, memory: &LinearMap, word: usize, value: u64) {
         memory
             .word(self.0 + word * size_of::<u64>())

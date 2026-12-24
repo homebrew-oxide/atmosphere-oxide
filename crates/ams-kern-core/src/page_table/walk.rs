@@ -312,19 +312,20 @@ impl PageTable {
         let head = memory.read(first);
         let block = head.block_address(level).align_down(size);
         let attributes = head.attributes();
+        let first_entry = Entry::block(
+            block,
+            level,
+            attributes,
+            DisableMerge::empty(),
+            cursor.is_contiguous,
+        );
         let mut disable_merge = DisableMerge::empty();
         for index in 0..count {
             let entry = memory.read(entry_at(first, index));
             let flags = entry.disable_merge();
-            let expected = Entry::block(
-                block + index * level.block_size(),
-                level,
-                attributes,
-                flags,
-                cursor.is_contiguous,
-            );
+            let expected = first_entry.to_raw() + (index * level.block_size()) as u64;
             let heads = flags.difference(DisableMerge::TAIL);
-            if entry != expected
+            if entry.without_disable_merge().to_raw() != expected
                 || (index > 0 && !heads.is_empty())
                 || (index < count - 1 && flags.contains(DisableMerge::TAIL))
             {
