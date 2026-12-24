@@ -1,0 +1,17 @@
+[package]
+name = "test-kernel"
+description = "Checks the kernel with threads, memory, messages and other processes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-mem.workspace = true
+ams-results.workspace = true
+ams-runtime.workspace = true
+ams-svc-user.workspace = true
+ams-test-harness.workspace = true
+
+[lints]
+workspace = true

@@ -2555,6 +2555,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "test-kernel"
+version = "0.1.0"
+dependencies = [
+ "ams-mem",
+ "ams-results",
+ "ams-runtime",
+ "ams-svc-user",
+ "ams-test-harness",
+]
+
+[[package]]
 name = "test-os-events"
 version = "0.1.0"
 dependencies = [
