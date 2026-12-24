@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use ams_pack::package3::{self, Parts, Versions};
 use ams_pack::{
     Descriptor, Error, Result, dist, elf::Elf, image, keys, kip, npdm, nro, nso, pfs0, read, romfs,
-    write,
+    splash, write,
 };
 
 const USAGE: &str = "\
@@ -29,6 +29,7 @@ usage: ams-pack <command>
   exosphere <loader_stub.bin> <out>        exosphere.bin
   mesosphere <kernel_ldr.bin> <kernel.bin> <out> [<kip>...]
   package3 <folder> <out> [--revision <hex>]
+  splash <picture.bmp> <package3>          puts a boot screen into package3
   keys --from <Atmosphere source folder> <out>
                                            the file for AMS_KEYS
   dist <out> --target <cargo target folder> --tsec-keygen <file>
@@ -212,6 +213,11 @@ fn run(mut arguments: Vec<String>) -> Result<()> {
             save(out, &image)
         }
         ("package3", [folder, out]) => save(out, &package3_from(Path::new(folder), revision)?),
+        ("splash", [picture, package3]) => {
+            let mut contents = file(package3)?;
+            splash::insert(&mut contents, &file(picture)?)?;
+            save(package3, &contents)
+        }
         ("keys", [out]) => {
             let original = original.ok_or_else(|| Error::new("keys needs --from"))?;
             let source = |path: &str| {

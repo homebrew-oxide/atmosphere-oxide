@@ -9,14 +9,14 @@ use ams_crypto::sha256;
 use crate::image::training_overlays;
 use crate::{Error, Result, put_u32, u32_of};
 
-const SIZE: usize = 0x80_0000;
+pub(crate) const SIZE: usize = 0x80_0000;
 const HEADER: usize = 0x800;
 const CONTENTS: usize = 0x40;
 const KIP_METAS: usize = 0x400;
 const KIPS: usize = 0x10_0000;
 const KIPS_END: usize = 0x40_0000;
-const SPLASH: usize = 0x40_0000;
-const SPLASH_SIZE: usize = 0x3C_0000;
+pub(crate) const SPLASH: usize = 0x40_0000;
+pub(crate) const SPLASH_SIZE: usize = 0x3C_0000;
 const PADDING: u8 = 0xCC;
 /// The order of the initial processes, with their names in the header.
 pub const KIP_NAMES: [&str; 7] = [

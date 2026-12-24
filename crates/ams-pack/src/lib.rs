@@ -27,6 +27,7 @@ pub mod nso;
 pub mod package3;
 pub mod pfs0;
 pub mod romfs;
+pub mod splash;
 
 use std::fmt;
 use std::path::Path;
