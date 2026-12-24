@@ -11,7 +11,9 @@ use ams_kern::{current, kernel};
 use ams_kern_arch::user::{ReadUser, WriteUser};
 use ams_kern_base::slab::{KRef, Object};
 use ams_kern_core::address::{PAGE_SIZE, ProcessAddress};
-use ams_kern_core::capabilities::check_regions;
+use ams_kern_core::capabilities::{NamedRegion, check_regions};
+use ams_kern_memory::layout::MAIN_MEMORY_SIZE_MAX;
+use ams_kern_memory::layout::region::RegionType;
 use ams_kern_memory::pages::manager::Pool;
 use ams_kern_memory::tables::{AddressSpace, Region, RegionKind, RegionSizes};
 use ams_results::{Result, svc};
@@ -20,7 +22,7 @@ use ams_svc::{
     UserPointerMut,
 };
 
-use super::memory::{MAX_MEMORY_SIZE, check_array, ensure};
+use super::memory::{check_array, ensure, physical_region};
 use super::object;
 use super::thread::{check_core, check_priority};
 
@@ -253,7 +255,7 @@ fn check_parameter(parameter: &CreateProcessParameter) -> Result<Pool> {
     }
     region.check(parameter.code_address, code * PAGE_SIZE)?;
     ensure(
-        code + resource < MAX_MEMORY_SIZE / PAGE_SIZE,
+        code + resource < MAIN_MEMORY_SIZE_MAX / PAGE_SIZE,
         svc::OUT_OF_MEMORY,
     )?;
     let is_optimized = flags.contains(CreateProcessParameterFlag::OPTIMIZE_MEMORY_ALLOCATION);
@@ -278,8 +280,13 @@ pub fn create_process(
     }
     let pool = check_parameter(&parameter)?;
     let words = || (0..count).map(|index| capabilities.read_at(index));
-    // This board has none of the regions that a capability can name.
-    check_regions(words(), |_| false)?;
+    check_regions(words(), |region| {
+        let region_type = match region {
+            NamedRegion::OnMemoryBootImage => RegionType::ON_MEMORY_BOOT_IMAGE,
+            NamedRegion::DeviceTree => RegionType::DEVICE_TREE,
+        };
+        physical_region(region_type).is_some()
+    })?;
     let current = current::process();
     let limit = match current.get(parameter.resource_limit) {
         Ok(limit) => limit,

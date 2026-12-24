@@ -221,6 +221,20 @@ fn maintain_cache(
     Ok(())
 }
 
+/// Forgets what the caches have for memory of a process.
+#[doc(alias = "InvalidateProcessDataCache")]
+pub fn invalidate_process_data_cache(process: Handle, address: u64, size: u64) -> Result {
+    ensure(size > 0, svc::INVALID_SIZE)?;
+    let process: KRef<Process> = object(process)?;
+    let table = process.page_table();
+    let (address, size) = (ProcessAddress::new(address), size as usize);
+    if process.is(&current::process()) {
+        table.invalidate_current_cache(address, size)
+    } else {
+        table.invalidate_cache(address, size)
+    }
+}
+
 /// Writes memory of a process in the caches back.
 #[doc(alias = "StoreProcessDataCache")]
 pub fn store_process_data_cache(process: Handle, address: u64, size: u64) -> Result {

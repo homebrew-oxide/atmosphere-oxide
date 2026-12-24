@@ -3,16 +3,17 @@
 
 //! Memory of the current process.
 
-use ams_kern::{current, memory};
-use ams_kern_core::address::{PAGE_SIZE, ProcessAddress};
+use ams_common::TargetFirmware;
+use ams_kern::{current, kernel, memory};
+use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress, ProcessAddress};
 use ams_kern_core::memory::Attribute;
+use ams_kern_memory::layout::MAIN_MEMORY_SIZE_MAX;
+use ams_kern_memory::layout::region::{Region, RegionType};
 use ams_kern_memory::pages::manager::Pool;
 use ams_results::{Error, Result, svc};
-use ams_svc::{Address, HEAP_SIZE_ALIGNMENT, MemoryPermission, MemoryState, Size};
-
-/// The most memory that a console can have.
-#[doc(alias = "MainMemorySizeMax")]
-pub(super) const MAX_MEMORY_SIZE: usize = 8 << 30;
+use ams_svc::{
+    Address, HEAP_SIZE_ALIGNMENT, MemoryPermission, MemoryRegionType, MemoryState, Size,
+};
 
 /// Checks that `count` values at an address can only be memory of the process.
 /// Whether there is memory shows when the kernel uses it.
@@ -79,7 +80,7 @@ pub(super) fn page_pair(
 /// Changes the size of the heap and returns where it is.
 #[doc(alias = "SetHeapSize")]
 pub fn set_heap_size(out_address: &mut Address, size: Size) -> Result {
-    let is_valid = size.0.is_multiple_of(HEAP_SIZE_ALIGNMENT) && size.0 < MAX_MEMORY_SIZE;
+    let is_valid = size.0.is_multiple_of(HEAP_SIZE_ALIGNMENT) && size.0 < MAIN_MEMORY_SIZE_MAX;
     ensure(is_valid, svc::INVALID_SIZE)?;
     let address = current::process().page_table().set_heap_size(size.0)?;
     *out_address = Address(address.get() as usize);
@@ -286,4 +287,61 @@ pub fn query_physical_address<T: PhysicalMemory>(out_info: &mut T, address: Addr
     ensure(table.contains(address, 1), svc::INVALID_CURRENT_MEMORY)?;
     *out_info = T::new(table.query_physical_address(address)?);
     Ok(())
+}
+
+/// Finds the physical memory with a type.
+pub(super) fn physical_region(region_type: RegionType) -> Option<&'static Region> {
+    let regions = &memory::get().layout().physical_regions;
+    regions.derived_from(region_type).next()
+}
+
+/// Returns where a device or other memory from the capabilities of the process is
+/// mapped. Without an aligned address, this is about a kind of memory instead.
+#[doc(alias = "QueryMemoryMapping")]
+pub fn query_memory_mapping(
+    out_address: &mut Address,
+    out_size: &mut Size,
+    physical: u64,
+    size: Size,
+) -> Result {
+    let process = current::process();
+    let table = process.page_table();
+    let query = |physical: u64, size: usize| {
+        ensure(size > 0, svc::INVALID_SIZE)?;
+        let start = PhysicalAddress::new(physical);
+        ensure(start.checked_add(size).is_some(), svc::NOT_FOUND)?;
+        match table.query_io_mapping(start, size) {
+            Err(svc::NOT_FOUND) => table.query_static_mapping(start, size),
+            result => result,
+        }
+    };
+    let offset = physical % PAGE_SIZE as u64;
+    let (address, size) = if offset == 0 {
+        (query(physical, size.0)?, size.0)
+    } else if physical >= PAGE_SIZE as u64 {
+        let can_be_unaligned = kernel::target_firmware() < TargetFirmware::V8_0_0;
+        ensure(can_be_unaligned, svc::NOT_FOUND)?;
+        let size = size.0.wrapping_add(offset as usize);
+        (query(physical - offset, size)? + offset as usize, size)
+    } else {
+        let region_type = match MemoryRegionType(physical as u32) {
+            MemoryRegionType::KERNEL_TRACE_BUFFER => RegionType::KERNEL_TRACE_BUFFER,
+            MemoryRegionType::ON_MEMORY_BOOT_IMAGE => RegionType::ON_MEMORY_BOOT_IMAGE,
+            MemoryRegionType::DTB => RegionType::DEVICE_TREE,
+            _ => return Err(svc::NOT_FOUND),
+        };
+        let region = physical_region(region_type).ok_or(svc::NOT_FOUND)?;
+        let start = PhysicalAddress::new(region.start);
+        let size = region.size();
+        (table.query_static_mapping(start, size)?, size)
+    };
+    *out_address = Address(address.get() as usize);
+    *out_size = Size(size);
+    Ok(())
+}
+
+/// The same for firmware before 10.0.0, where a process does not get the size.
+#[doc(alias = "LegacyQueryIoMapping")]
+pub fn legacy_query_io_mapping(out_address: &mut Address, physical: u64, size: Size) -> Result {
+    query_memory_mapping(out_address, &mut Size(0), physical, size)
 }

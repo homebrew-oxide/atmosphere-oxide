@@ -86,20 +86,17 @@ missing_calls! {
         CreateSharedMemory create_shared_memory,
         MapTransferMemory map_transfer_memory,
         UnmapTransferMemory unmap_transfer_memory,
-        QueryMemoryMapping query_memory_mapping,
         CreateDeviceAddressSpace create_device_address_space,
         AttachDeviceAddressSpace attach_device_address_space,
         DetachDeviceAddressSpace detach_device_address_space,
         MapDeviceAddressSpaceByForce map_device_address_space_by_force,
         MapDeviceAddressSpaceAligned map_device_address_space_aligned,
         UnmapDeviceAddressSpace unmap_device_address_space,
-        InvalidateProcessDataCache invalidate_process_data_cache,
         ReadDebugProcessMemory read_debug_process_memory,
         WriteDebugProcessMemory write_debug_process_memory,
         CallSecureMonitor call_secure_monitor,
     ]
     [
-        legacy_query_io_mapping,
         // They have functions for their registers instead.
         send_sync_request_light,
         reply_and_receive_light,
@@ -170,11 +167,13 @@ const fn without_missing(mut table: [Entry; SvcSet::CAPACITY]) -> [Entry; SvcSet
 pub static CALLS: CallTable = {
     let mut calls_64: [Entry; SvcSet::CAPACITY] = [None; SvcSet::CAPACITY];
     ams_svc::for_each_call!([fill] calls_64 wrappers_64);
+    calls_64[SvcId::QueryMemoryMapping as usize] = entry!(wrappers_64::legacy_query_io_mapping, before V10_0_0, wrappers_64::query_memory_mapping);
     calls_64[SvcId::GetDebugFutureThreadInfo as usize] = entry!(wrappers_64::legacy_get_future_thread_info, before V6_0_0, wrappers_64::get_debug_future_thread_info);
     calls_64[SvcId::ContinueDebugEvent as usize] = entry!(wrappers_64::legacy_continue_debug_event, before V3_0_0, wrappers_64::continue_debug_event);
     let mut calls_32: [Entry; SvcSet::CAPACITY] = [None; SvcSet::CAPACITY];
     ams_svc::for_each_call!([fill] calls_32 wrappers_32);
     calls_32[SvcId::WaitForAddress as usize] = Some(wait_for_address_32);
+    calls_32[SvcId::QueryMemoryMapping as usize] = entry!(wrappers_32::legacy_query_io_mapping, before V10_0_0, wrappers_32::query_memory_mapping);
     calls_32[SvcId::GetDebugFutureThreadInfo as usize] = entry!(wrappers_32::legacy_get_future_thread_info, before V6_0_0, wrappers_32::get_debug_future_thread_info);
     calls_32[SvcId::ContinueDebugEvent as usize] = entry!(wrappers_32::legacy_continue_debug_event, before V3_0_0, wrappers_32::continue_debug_event);
     calls_64[SvcId::SendSyncRequestLight as usize] = Some(calls::send_sync_request_light);

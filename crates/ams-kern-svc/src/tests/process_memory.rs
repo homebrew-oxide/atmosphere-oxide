@@ -258,6 +258,45 @@ fn libraries_get_memory_of_the_heap() {
 }
 
 #[test]
+fn caches_forget_memory_that_is_mapped() {
+    let kernel = Kernel::new();
+    kernel.run(BITS_64, || {
+        let id = SvcId::InvalidateProcessDataCache;
+        let heap = new_heap();
+        let other = Other::new();
+        let others_heap = other.process.page_table().set_heap_size(HEAP_SIZE as usize);
+        let others_heap = others_heap.unwrap().get();
+        assert_errors(
+            id,
+            &[
+                (&[BAD_HANDLE, TOO_HIGH, 0], svc::INVALID_SIZE),
+                (&[BAD_HANDLE, TOO_HIGH, 1], svc::INVALID_HANDLE),
+                (&[THIS_THREAD, heap, 1], svc::INVALID_HANDLE),
+                (
+                    &[THIS_PROCESS, TOO_HIGH - 1, 2],
+                    svc::INVALID_CURRENT_MEMORY,
+                ),
+                (&[THIS_PROCESS, 8, u64::MAX], svc::INVALID_CURRENT_MEMORY),
+                (&[THIS_PROCESS, FREE, 1], svc::INVALID_CURRENT_MEMORY),
+                (&[other.handle, FREE, 1], svc::INVALID_CURRENT_MEMORY),
+                (
+                    &[other.handle, others_heap + HEAP_SIZE - 1, 2],
+                    svc::INVALID_CURRENT_MEMORY,
+                ),
+                // What was written to code must not get lost.
+                (
+                    &[THIS_PROCESS, code_of(&current::process()), PAGE],
+                    svc::INVALID_CURRENT_MEMORY,
+                ),
+            ],
+        );
+        call(id, &[THIS_PROCESS, heap, PAGE]).unwrap();
+        call(id, &[other.handle, others_heap, HEAP_SIZE]).unwrap();
+        other.end();
+    });
+}
+
+#[test]
 fn caches_of_all_processes_are_written_back() {
     let kernel = Kernel::new();
     kernel.run(BITS_64, || {

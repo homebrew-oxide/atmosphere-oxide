@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
+use ams_common::TargetFirmware;
 use ams_kern_arch::user;
-use ams_kern_core::address::ProcessAddress;
+use ams_kern_core::address::{PhysicalAddress, ProcessAddress};
+use ams_kern_core::memory::Permission;
+use ams_kern_memory::layout::region::RegionType;
 use ams_results::svc;
 use ams_svc::{MemoryAttribute, MemoryInfo, MemoryPermission, MemoryState, SvcId};
 
@@ -388,5 +391,104 @@ fn addresses_have_physical_memory() {
         let [physical, start, size, ..] = call(id, &[0, heap + 0x1234]).unwrap();
         assert!((start..start + size).contains(&(heap + 0x1234)));
         assert!(physical >= 0x8000_0000);
+    });
+}
+
+/// Registers that a process can have.
+const DEVICE: u64 = 0x7000_0000;
+
+/// Maps registers and the trace buffer of the kernel, and returns where this is.
+fn new_mappings() -> [u64; 4] {
+    let process = current::process();
+    let table = process.page_table();
+    let physical = PhysicalAddress::new(DEVICE);
+    table
+        .map_io(physical, 2 * PAGE as usize, Permission::USER_READ_WRITE)
+        .unwrap();
+    table
+        .map_region(RegionType::KERNEL_TRACE_BUFFER, Permission::USER_READ)
+        .unwrap();
+    let mut found = [0; 4];
+    let mut address = 0;
+    while address < TOO_HIGH {
+        let info = query(address);
+        match info.state {
+            MemoryState::IO => found[..2].copy_from_slice(&[info.base_address, info.size]),
+            MemoryState::STATIC => found[2..].copy_from_slice(&[info.base_address, info.size]),
+            _ => {}
+        }
+        address = info.base_address + info.size;
+    }
+    found
+}
+
+#[test]
+fn processes_find_their_devices() {
+    let kernel = Kernel::new();
+    kernel.run(BITS_64, || {
+        let id = SvcId::QueryMemoryMapping;
+        let [device, device_size, buffer, buffer_size] = new_mappings();
+        assert_eq!(device_size, 2 * PAGE);
+        assert_errors(
+            id,
+            &[
+                (&[0, 0, DEVICE, 0], svc::INVALID_SIZE),
+                (&[0, 0, LAST_PAGE, 0], svc::INVALID_SIZE),
+                (&[0, 0, LAST_PAGE, 2 * PAGE], svc::NOT_FOUND),
+                (&[0, 0, DEVICE, 2 * PAGE + 1], svc::NOT_FOUND),
+                (&[0, 0, DEVICE - PAGE, PAGE], svc::NOT_FOUND),
+                (&[0, 0, 0, PAGE], svc::NOT_FOUND),
+                // Kinds of memory do not need a size, but these have no memory.
+                (&[0, 0, 2, 0], svc::NOT_FOUND),
+                (&[0, 0, 3, 0], svc::NOT_FOUND),
+                (&[0, 0, 4, 0], svc::NOT_FOUND),
+                (&[0, 0, PAGE - 1, PAGE], svc::NOT_FOUND),
+                (&[0, 0, DEVICE + 8, 0], svc::NOT_FOUND),
+                (&[0, 0, DEVICE + 8, 8], svc::NOT_FOUND),
+            ],
+        );
+        let find = |physical, size| {
+            let found = call(id, &[0, 0, physical, size]).unwrap();
+            [found[0], found[1]]
+        };
+        assert_eq!(find(DEVICE, 1), [device, 1]);
+        assert_eq!(find(DEVICE + PAGE, PAGE), [device + PAGE, PAGE]);
+        assert_eq!(find(1, 0), [buffer, buffer_size]);
+        let physical = call(SvcId::QueryPhysicalAddress, &[0, buffer]).unwrap()[0];
+        assert_eq!(find(physical, buffer_size), [buffer, buffer_size]);
+    });
+}
+
+#[test]
+fn old_firmware_finds_parts_of_devices() {
+    let kernel = Kernel::new();
+    kernel.run(BITS_64, || {
+        let id = SvcId::QueryMemoryMapping;
+        let [device, ..] = new_mappings();
+        let firmware = kernel::target_firmware();
+        kernel::set_target_firmware(TargetFirmware::V9_2_0);
+        assert_errors(
+            id,
+            &[
+                (&[0, DEVICE, 0], svc::INVALID_SIZE),
+                (&[0, DEVICE + 8, 8], svc::NOT_FOUND),
+            ],
+        );
+        assert_eq!(call(id, &[0, DEVICE, 8]).unwrap()[..2], [device, 0]);
+        kernel::set_target_firmware(TargetFirmware::V7_0_1);
+        assert_errors(
+            id,
+            &[
+                (&[0, DEVICE, 0], svc::INVALID_SIZE),
+                (&[0, DEVICE + 8, 2 * PAGE - 7], svc::NOT_FOUND),
+                (&[0, DEVICE - 8, 8], svc::NOT_FOUND),
+                (&[0, 4, 8], svc::NOT_FOUND),
+            ],
+        );
+        for size in [0, 2 * PAGE - 8] {
+            let found = call(id, &[0, DEVICE + 8, size]).unwrap()[0];
+            assert_eq!(found, device + 8);
+        }
+        kernel::set_target_firmware(firmware);
     });
 }
