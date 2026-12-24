@@ -32,6 +32,9 @@ pub const LOG_GETTER_SERVICE_NAME: ServiceName = ServiceName::new("lm:get");
 /// The port for programs on a computer.
 const HOST_PORT_NAME: &str = "iywys@$LogManager";
 
+/// The largest amount of logs that wait for their destinations.
+const BUFFER_SIZE: usize = 128 * KIB;
+
 const LOG_SESSIONS: usize = 42;
 const LOG_GETTER_SESSIONS: usize = 1;
 const MAX_DOMAIN_OBJECTS: usize = 61;
@@ -58,7 +61,7 @@ pub type Server =
 /// }
 /// ```
 pub struct LogManager {
-    buffer: LogBuffer<{ 128 * KIB }>,
+    buffer: LogBuffer<BUFFER_SIZE>,
     /// How many packets were lost since the last packet that tells about it.
     dropped_packets: Mutex<u64>,
     destination: AtomicU32,
@@ -460,7 +463,7 @@ impl ILogger for Logger {
     fn log(&self, message: InBuffer<'_, AutoSelect>) -> Result {
         let logs = self.logs;
         let mut data = Vec::new();
-        if data.try_reserve_exact(message.len()).is_err() {
+        if message.len() > BUFFER_SIZE || data.try_reserve_exact(message.len()).is_err() {
             logs.drop_packet();
             return Ok(());
         }
