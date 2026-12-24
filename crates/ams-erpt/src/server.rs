@@ -10,6 +10,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use ams_fs::{FileSystem, OpenDirectoryMode, Path};
+use ams_os::multi_wait::wait_any;
 use ams_os::sync::Mutex;
 use ams_os::target_firmware;
 use ams_os::{ClearMode, Event, SystemEvent};
@@ -221,8 +222,7 @@ fn clean_directory(sd_card: &dyn FileSystem) {
 /// ) -> ams_results::Result {
 ///     REPORTS.start(platform, config)?;
 ///     REPORTS.register(&SERVER, services)?;
-///     // Two other threads have to call `REPORTS.save_updates()` and
-///     // `REPORTS.follow_power_state(services)`.
+///     // Another thread has to call `REPORTS.follow_power_state(services)`.
 ///     SERVER.run();
 ///     Ok(())
 /// }
@@ -291,16 +291,8 @@ impl ErrorReports {
         Object::from_static(self)
     }
 
-    /// Waits for changes that the next start should know after a forced shutdown, and saves them.
-    #[doc(alias = "Wait")]
-    pub fn save_updates(&self) -> ! {
-        loop {
-            self.update.wait();
-            self.save_update();
-        }
-    }
-
-    /// Saves changes for the next start, and returns whether there were any.
+    /// Saves changes that the next start should know after a forced shutdown, and returns whether
+    /// there were any.
     #[doc(alias = "SaveForcedShutdownContext")]
     pub fn save_update(&self) -> bool {
         if !self.update.try_wait() {
@@ -312,15 +304,19 @@ impl ErrorReports {
         true
     }
 
-    /// Follows the power state of the console. A thread has to do this while the server runs.
+    /// Follows the power state of the console, and [saves changes](Self::save_update). A thread has
+    /// to do this while the server runs.
     ///
     /// Only returns if the service for power states fails.
-    #[doc(alias = "SetupAndLoopProcess")]
+    #[doc(alias("SetupAndLoopProcess", "Wait"))]
     pub fn follow_power_state(&self, services: &ServiceManager) -> Result {
         let dependencies = [PmModuleId::FS];
         let module = PmModule::open(services, PmModuleId::ERPT, &dependencies, ClearMode::Manual)?;
         loop {
-            module.event().wait();
+            if wait_any(&mut [module.event().into(), (&self.update).into()]) == 1 {
+                self.save_update();
+                continue;
+            }
             module.event().clear();
             if let Ok((state, _)) = module.request() {
                 self.change_power_state(state)?;

@@ -26,7 +26,7 @@ mod horizon {
     use ams_fs_client::{initialize_for_system, set_enabled_auto_abort};
     use ams_mem::StaticHeap;
     use ams_os::thread::system::{ERPT_IPC_SERVER, ERPT_MAIN, SPROFILE_IPC_SERVER};
-    use ams_os::thread::{self, ThreadStorage};
+    use ams_os::thread::{self, ThreadStorages};
     use ams_os::{expect_success, target_firmware};
     use ams_runtime::exosphere::check_api_version;
     use ams_runtime::{SystemModule, system_module};
@@ -38,20 +38,18 @@ mod horizon {
 
     use crate::keys::{ERPT_REPORT_EXPONENT, ERPT_REPORT_MODULUS_DEV, ERPT_REPORT_MODULUS_PROD};
 
+    /// Has the contexts of the programs, the journal and what `sprofile` needs.
     #[global_allocator]
     #[doc(alias = "MemoryHeapSize")]
-    static HEAP: StaticHeap<{ 256 * KIB }> = StaticHeap::new();
+    static HEAP: StaticHeap<{ (196 + 16) * KIB }> = StaticHeap::new();
 
     static REPORTS: ErrorReports = ErrorReports::new();
     static REPORT_SERVER: ams_erpt::Server = ams_erpt::Server::new();
     static PROFILES: Profiles = Profiles::new(&SystemSaveData);
     static PROFILE_SERVER: ams_sprofile::Server = ams_sprofile::Server::new();
 
-    /// The stack of the main thread, which `erpt.json` sets, is too small for the work.
-    static MAIN_THREAD: ThreadStorage<0x8000> = ThreadStorage::new();
-    static REPORT_THREAD: ThreadStorage<0x8000> = ThreadStorage::new();
-    static PROFILE_THREAD: ThreadStorage<0x8000> = ThreadStorage::new();
-    static POWER_THREAD: ThreadStorage<0x4000> = ThreadStorage::new();
+    /// One for each server.
+    static THREADS: ThreadStorages<2, 0x8000> = ThreadStorages::new();
 
     /// Returns the value of a setting, or `default` if it is not there or has another size.
     fn setting<T: Pod>(settings: &SystemSettings, key: &'static str, default: T) -> T {
@@ -91,7 +89,11 @@ mod horizon {
         config
     }
 
-    fn run() {
+    /// Starts the servers.
+    ///
+    /// This is not inline, because its variables would stay on the stack of the main thread.
+    #[inline(never)]
+    fn start() -> ServiceManager {
         let services = expect_success(ServiceManager::open());
         initialize_for_system();
         set_enabled_auto_abort(false);
@@ -101,19 +103,16 @@ mod horizon {
         let config = read_config(&services, &settings);
         expect_success(REPORTS.start(Box::new(console), &config));
         expect_success(REPORTS.register(&REPORT_SERVER, &services));
-        let options = ERPT_IPC_SERVER.options();
-        expect_success(REPORT_THREAD.spawn(&options, || REPORT_SERVER.run()));
+        let thread = THREADS.slot(0);
+        expect_success(thread.spawn(&ERPT_IPC_SERVER.options(), || REPORT_SERVER.run()));
 
         if target_firmware() >= TargetFirmware::V13_0_0 {
             PROFILES.start(settings.is_debug_mode_enabled().unwrap_or(false));
             expect_success(PROFILES.register(&PROFILE_SERVER, &services));
-            let options = SPROFILE_IPC_SERVER.options();
-            expect_success(PROFILE_THREAD.spawn(&options, || PROFILE_SERVER.run()));
+            let thread = THREADS.slot(1);
+            expect_success(thread.spawn(&SPROFILE_IPC_SERVER.options(), || PROFILE_SERVER.run()));
         }
-
-        let follow = move || expect_success(REPORTS.follow_power_state(&services));
-        expect_success(POWER_THREAD.spawn(&options, follow));
-        REPORTS.save_updates();
+        services
     }
 
     struct Erpt;
@@ -125,7 +124,8 @@ mod horizon {
 
         fn main() {
             thread::current().set_name(ERPT_MAIN.name);
-            expect_success(MAIN_THREAD.spawn(&ERPT_MAIN.options(), run)).join();
+            let services = start();
+            expect_success(REPORTS.follow_power_state(&services));
         }
     }
 

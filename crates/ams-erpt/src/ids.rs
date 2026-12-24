@@ -38,6 +38,65 @@ pub struct FieldInfo {
     pub is_encrypted: bool,
 }
 
+/// A [`FieldInfo`] in the table of all fields.
+///
+/// It is as small as possible, because there are a thousand of them. For the same reason it has no
+/// pointer to the name, which the startup code would have to relocate.
+struct PackedInfo {
+    id: u16,
+    category: u16,
+    /// The place of the name in [`FIELD_NAMES`].
+    name_start: u16,
+    name_size: u8,
+    field_type: FieldType,
+    is_encrypted: bool,
+}
+
+impl PackedInfo {
+    /// Packs a table at compile time. The names have to be one after the other in [`FIELD_NAMES`].
+    const fn pack<const COUNT: usize>(infos: &[FieldInfo; COUNT]) -> [Self; COUNT] {
+        let mut packed = [const {
+            Self {
+                id: 0,
+                category: 0,
+                name_start: 0,
+                name_size: 0,
+                field_type: FieldType::U64,
+                is_encrypted: false,
+            }
+        }; COUNT];
+        let mut name_start = 0;
+        let mut index = 0;
+        while index < COUNT {
+            let info = &infos[index];
+            let name_size = info.name.len();
+            assert!(info.id.0 <= u16::MAX as u32 && info.category.0 <= u16::MAX as u32);
+            assert!(name_start <= u16::MAX as usize && name_size <= u8::MAX as usize);
+            packed[index] = Self {
+                id: info.id.0 as u16,
+                category: info.category.0 as u16,
+                name_start: name_start as u16,
+                name_size: name_size as u8,
+                field_type: info.field_type,
+                is_encrypted: info.is_encrypted,
+            };
+            name_start += name_size;
+            index += 1;
+        }
+        packed
+    }
+
+    fn unpack(&self) -> FieldInfo {
+        FieldInfo {
+            id: FieldId(self.id.into()),
+            name: &FIELD_NAMES[self.name_start.into()..][..self.name_size.into()],
+            category: CategoryId(self.category.into()),
+            field_type: self.field_type,
+            is_encrypted: self.is_encrypted,
+        }
+    }
+}
+
 impl CategoryId {
     /// The number of categories.
     pub const COUNT: usize = CATEGORIES.len();
@@ -45,22 +104,23 @@ impl CategoryId {
     /// Returns the position of the category in the order of the IDs.
     #[doc(alias("FindCategoryIndex", "IsValidCategory"))]
     pub fn index(self) -> Option<usize> {
-        CATEGORIES.binary_search_by_key(&self, |&(id, _)| id).ok()
+        CATEGORIES.binary_search(&self).ok()
     }
 }
 
 impl FieldId {
     #[doc(alias = "FindFieldIndex")]
-    pub fn info(self) -> Option<&'static FieldInfo> {
-        let index = FIELDS.binary_search_by_key(&self, |field| field.id).ok()?;
-        Some(&FIELDS[index])
+    pub fn info(self) -> Option<FieldInfo> {
+        let id = u16::try_from(self.0).ok()?;
+        let index = FIELDS.binary_search_by_key(&id, |field| field.id).ok()?;
+        Some(FIELDS[index].unpack())
     }
 }
 
 impl fmt::Debug for CategoryId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.index() {
-            Some(index) => f.write_str(CATEGORIES[index].1),
+            Some(index) => f.write_str(CATEGORY_NAMES[index]),
             None => write!(f, "CategoryId({})", self.0),
         }
     }
@@ -81,8 +141,10 @@ macro_rules! categories {
             $(pub const $name: Self = Self($id);)+
         }
 
-        /// All categories with their names, sorted by ID.
-        static CATEGORIES: &[(CategoryId, &str)] = &[$((CategoryId::$name, $text),)+];
+        /// All categories, sorted by ID.
+        static CATEGORIES: &[CategoryId] = &[$(CategoryId::$name,)+];
+        /// The names of [`CATEGORIES`], which only debug output needs.
+        static CATEGORY_NAMES: [&str; CATEGORIES.len()] = [$($text,)+];
     };
 }
 
@@ -95,13 +157,14 @@ macro_rules! fields {
         }
 
         /// All fields, sorted by ID.
-        static FIELDS: &[FieldInfo] = &[$(FieldInfo {
+        static FIELDS: &[PackedInfo] = &PackedInfo::pack(&[$(FieldInfo {
             id: FieldId::$name,
             name: $text,
             category: CategoryId::$category,
             field_type: FieldType::$type,
             is_encrypted: fields!(@is_encrypted $($flag)?),
-        },)+];
+        },)+]);
+        static FIELD_NAMES: &str = concat!($($text,)+);
     };
     (@is_encrypted) => { false };
     (@is_encrypted encrypted) => { true };
@@ -1295,11 +1358,13 @@ fields! {
 
 #[cfg(test)]
 mod tests {
+    use std::format;
+
     use super::*;
 
     #[test]
     fn tables_are_sorted() {
-        assert!(CATEGORIES.is_sorted_by(|a, b| a.0 < b.0));
+        assert!(CATEGORIES.is_sorted_by(|a, b| a < b));
         assert!(FIELDS.is_sorted_by(|a, b| a.id < b.id));
     }
 
@@ -1318,5 +1383,16 @@ mod tests {
         assert_eq!(info.field_type, FieldType::STRING);
         assert!(info.is_encrypted);
         assert_eq!(FieldId(u32::MAX).info(), None);
+        assert_eq!(FieldId(0x1_0000).info(), None);
+        assert_eq!(
+            format!("{:?}", FieldId::CONTROLLER_STYLE_LIST),
+            "ControllerStyleList"
+        );
+        assert_eq!(FIELDS[0].name_start, 0);
+        let last = FIELDS.last().unwrap();
+        assert_eq!(
+            usize::from(last.name_start) + usize::from(last.name_size),
+            FIELD_NAMES.len()
+        );
     }
 }

@@ -7,7 +7,6 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::fmt;
 
-use ams_fs::try_buffer;
 use ams_results::{Result, erpt};
 
 use crate::{
@@ -199,10 +198,18 @@ impl Contexts {
 
 /// Copies data of a client that is not in a slice.
 pub(crate) fn copy_data(size: usize, copy: impl FnOnce(&mut [u8])) -> Result<Vec<u8>> {
+    /// What clients have to leave free for small objects, which are not prepared for errors.
+    const RESERVED_SIZE: usize = 0x2000;
+
     if size > MAX_DATA_SIZE {
         return Err(erpt::INVALID_ARGUMENT);
     }
-    let mut data = try_buffer(size, erpt::OUT_OF_MEMORY)?;
+    let mut data = Vec::new();
+    if data.try_reserve_exact(size + RESERVED_SIZE).is_err() {
+        return Err(erpt::OUT_OF_MEMORY);
+    }
+    data.resize(size, 0);
+    data.shrink_to_fit();
     copy(&mut data);
     Ok(data)
 }
