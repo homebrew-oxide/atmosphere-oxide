@@ -99,6 +99,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-cheat"
+version = "0.1.0"
+dependencies = [
+ "ams-dmnt",
+ "ams-fs",
+ "ams-fs-client",
+ "ams-fs-mock",
+ "ams-ldr",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-pm",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-common"
 version = "0.1.0"
 dependencies = [

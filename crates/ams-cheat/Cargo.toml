@@ -1,0 +1,28 @@
+[package]
+name = "ams-cheat"
+description = "Runs cheats on the application"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-dmnt.workspace = true
+ams-fs.workspace = true
+ams-fs-client.workspace = true
+ams-ldr.workspace = true
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-pm.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-svc-user.workspace = true
+ams-util.workspace = true
+bytemuck.workspace = true
+
+[dev-dependencies]
+ams-fs-mock.workspace = true
+ams-sm.workspace = true
+
+[lints]
+workspace = true

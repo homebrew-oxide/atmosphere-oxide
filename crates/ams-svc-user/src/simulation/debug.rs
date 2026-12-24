@@ -121,6 +121,7 @@ impl OtherMemory {
 struct Debugger {
     events: VecDeque<DebugEventInfo>,
     flags: ContinueFlag,
+    core: u32,
 }
 
 impl Debugger {
@@ -206,6 +207,11 @@ impl OtherProcess {
     /// Returns the flags of the last continue.
     pub fn continue_flags(&self) -> Option<ContinueFlag> {
         self.debugger.as_ref().map(|debugger| debugger.flags)
+    }
+
+    /// Returns the core of the thread that called the last continue.
+    pub fn continue_core(&self) -> Option<u32> {
+        self.debugger.as_ref().map(|debugger| debugger.core)
     }
 
     pub fn thread(&mut self, id: u64) -> Option<&mut OtherThread> {
@@ -353,12 +359,13 @@ impl OtherProcess {
         Ok(())
     }
 
-    fn resume(&mut self, flags: ContinueFlag, thread_ids: &[u64]) -> Result {
+    fn resume(&mut self, flags: ContinueFlag, thread_ids: &[u64], core: u32) -> Result {
         let debugger = self.debugger()?;
         if !debugger.events.is_empty() {
             return Err(svc::BUSY);
         }
         debugger.flags = flags;
+        debugger.core = core;
         self.crash = None;
         for thread in &mut self.threads {
             let is_listed = thread_ids.contains(&thread.id);
@@ -724,9 +731,10 @@ impl Kernel {
         if thread_ids.len() > MAX_THREADS {
             return Err(svc::OUT_OF_RANGE);
         }
+        let core = self.current_core();
         let process = self.debugged(debug)?;
         let id = process.id;
-        process.resume(flags, thread_ids)?;
+        process.resume(flags, thread_ids, core)?;
         self.processes
             .get_mut(&id)
             .unwrap()

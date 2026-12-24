@@ -325,7 +325,6 @@ impl Thread {
     /// # Panics
     ///
     /// Panics if the process may not use one of the cores, or if the ideal core is not one of them.
-    #[cfg(target_os = "horizon")]
     #[doc(alias = "SetThreadCoreMask")]
     pub fn set_core_mask(&self, ideal: super::IdealCore, mask: u64) {
         let ideal = ideal.raw();

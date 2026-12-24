@@ -34,6 +34,7 @@ ams-cal = { path = "crates/ams-cal" }
 ams-capsrv = { path = "crates/ams-capsrv" }
 ams-cfg = { path = "crates/ams-cfg" }
 ams-cfg-console = { path = "crates/ams-cfg-console" }
+ams-cheat = { path = "crates/ams-cheat" }
 ams-common = { path = "crates/ams-common" }
 ams-compression = { path = "crates/ams-compression" }
 ams-creport = { path = "crates/ams-creport" }
