@@ -24,6 +24,7 @@ use ams_kern_memory::resource::SecureSystemResource;
 use ams_kern_memory::shared::SharedMemory;
 
 use crate::debug::{self, Debug, EventSlot};
+use crate::device_space::DeviceSpace;
 use crate::ends::{ClientEnd, ServerEnd};
 use crate::event::Event;
 use crate::interrupt_event::InterruptEvent;
@@ -58,6 +59,7 @@ pub struct Counts {
     pub light_sessions: usize,
     pub resource_limits: usize,
     pub debuggers: usize,
+    pub device_spaces: usize,
     pub io_pools: usize,
     pub io_regions: usize,
     #[doc(alias = "SlabcountKSessionRequestMappings")]
@@ -94,6 +96,7 @@ impl Counts {
             light_sessions: 100,
             resource_limits: 5,
             debuggers: NUM_CORES,
+            device_spaces: 300,
             io_pools: 1,
             io_regions: 6,
             more_mappings: 40,
@@ -155,7 +158,7 @@ type Step = fn(&mut Setup);
 
 /// Each step takes the memory for one type.
 #[doc(alias = "FOREACH_SLAB_TYPE")]
-const STEPS: [Step; 33] = [
+const STEPS: [Step; 34] = [
     |s| s.slab::<Process>(s.counts.processes),
     |s| s.slab::<SecureSystemResource>(s.counts.processes),
     |s| s.slab::<Thread>(s.counts.threads),
@@ -176,6 +179,7 @@ const STEPS: [Step; 33] = [
     |s| s.slab::<ClientEnd<LightSession>>(s.counts.all_light_sessions()),
     |s| s.slab::<ResourceLimit>(s.counts.resource_limits),
     |s| s.slab::<Debug>(s.counts.debuggers),
+    |s| s.slab::<DeviceSpace>(s.counts.device_spaces),
     |s| s.slab::<IoPool>(s.counts.io_pools),
     |s| s.slab::<IoRegion>(s.counts.io_regions),
     |s| {

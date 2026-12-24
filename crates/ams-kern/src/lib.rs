@@ -23,6 +23,7 @@ pub mod address;
 pub mod current;
 #[allow(unsafe_code)]
 pub mod debug;
+pub mod device_space;
 pub mod ends;
 pub mod event;
 #[allow(unsafe_code)]
@@ -42,6 +43,8 @@ pub mod session;
 #[cfg(not(any(target_os = "none", target_os = "horizon")))]
 pub mod simulation;
 pub mod slabs;
+#[allow(unsafe_code)]
+pub mod smmu;
 pub mod sync;
 #[allow(unsafe_code)]
 pub mod system_control;

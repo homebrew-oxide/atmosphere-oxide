@@ -8,6 +8,8 @@
 //! [`supervisor_call`] through the code that handles an exception. If that ends the
 //! thread, the function does not continue and nothing that it owns is dropped.
 
+pub mod memory_controller;
+
 use std::iter;
 use std::mem::MaybeUninit;
 use std::sync::{Arc, Mutex, Once};
@@ -33,6 +35,7 @@ use ams_svc::abi::Registers;
 use ams_svc::{CreateProcessParameter, CreateProcessParameterFlag, KernelVersion, SvcId};
 
 use crate::debug::{self, Debug, EventSlot};
+use crate::device_space::DeviceSpace;
 use crate::ends::{ClientEnd, ServerEnd, TwoEnded};
 use crate::event::Event;
 use crate::exception::{self, CallTable, Cause};
@@ -45,7 +48,7 @@ use crate::process::Process;
 use crate::process::mapped::{self, EntrySlot};
 use crate::session::{self, MoreMappings, RequestSlot, Session};
 use crate::thread::Thread;
-use crate::{kernel, memory, worker};
+use crate::{kernel, memory, smmu, worker};
 
 type Function = Arc<dyn Fn(Registers) + Send + Sync>;
 
@@ -108,6 +111,7 @@ fn start() {
     give_memory::<SharedMemory>(4);
     give_memory::<TransferMemory>(4);
     give_memory::<CodeMemory>(4);
+    give_memory::<DeviceSpace>(4);
     give_memory::<IoPool>(1);
     give_memory::<IoRegion>(6);
     mapped::initialize(Vec::leak((0..16).map(|_| EntrySlot::VACANT).collect()));
@@ -117,6 +121,7 @@ fn start() {
     sched::lock().enable_idle_count();
     context::set_user_mode(run_program);
     kernel::set_system_resource_limit(new_resource_limit());
+    smmu::initialize();
     worker::start(CoreId::FIRST).expect("there are free threads");
     kernel::set_ready();
 }
@@ -127,6 +132,7 @@ pub(crate) fn answer(caller: u16, registers: &mut [u64; 8]) {
     const USER: u16 = 0;
     const GENERATE_RANDOM_BYTES: u64 = 0xC300_0005;
     const CONFIGURE_CARVEOUT: u64 = 0xC300_0007;
+    const READ_WRITE_REGISTER: u64 = 0xC300_0008;
     if caller == USER {
         registers[0] = 0;
         return;
@@ -134,6 +140,11 @@ pub(crate) fn answer(caller: u16, registers: &mut [u64; 8]) {
     *registers = match registers[0] {
         GENERATE_RANDOM_BYTES => [0, 1, 2, 3, 4, 5, 6, 7],
         CONFIGURE_CARVEOUT => [0; 8],
+        READ_WRITE_REGISTER => {
+            let [_, address, mask, value, ..] = *registers;
+            let value = memory_controller::access(address, mask as u32, value as u32);
+            [0, value.into(), 0, 0, 0, 0, 0, 0]
+        }
         _ => [1, 0, 0, 0, 0, 0, 0, 0],
     };
 }

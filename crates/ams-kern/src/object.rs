@@ -9,6 +9,7 @@ use ams_kern_core::scheduler::SyncKey;
 use ams_kern_memory::shared::SharedMemory;
 
 use crate::debug::Debug;
+use crate::device_space::DeviceSpace;
 use crate::event::Event;
 use crate::interrupt_event::InterruptEvent;
 use crate::io::{IoPool, IoRegion};
@@ -39,6 +40,7 @@ pub enum KernelObject {
     CodeMemory(KRef<CodeMemory>),
     IoPool(KRef<IoPool>),
     IoRegion(KRef<IoRegion>),
+    DeviceSpace(KRef<DeviceSpace>),
     Debug(KRef<Debug>),
     ResourceLimit(KRef<ResourceLimit>),
 }
@@ -118,6 +120,7 @@ impl_from_object! {
     CodeMemory => KRef<CodeMemory>, memory => memory.clone();
     IoPool => KRef<IoPool>, pool => pool.clone();
     IoRegion => KRef<IoRegion>, region => region.clone();
+    DeviceSpace => KRef<DeviceSpace>, space => space.clone();
     Debug => KRef<Debug>, debug => debug.clone();
     ResourceLimit => KRef<ResourceLimit>, limit => limit.clone();
 }
@@ -161,6 +164,7 @@ impl FromObject for Waitable {
             | KernelObject::CodeMemory(_)
             | KernelObject::IoPool(_)
             | KernelObject::IoRegion(_)
+            | KernelObject::DeviceSpace(_)
             | KernelObject::ResourceLimit(_) => return None,
         };
         Some(Self {

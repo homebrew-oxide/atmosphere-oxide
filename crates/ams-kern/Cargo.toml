@@ -12,8 +12,10 @@ ams-kern-arch.workspace = true
 ams-kern-base.workspace = true
 ams-kern-core.workspace = true
 ams-kern-memory.workspace = true
+ams-reg.workspace = true
 ams-results.workspace = true
 ams-svc.workspace = true
+ams-tegra.workspace = true
 bitflags.workspace = true
 bytemuck.workspace = true
 

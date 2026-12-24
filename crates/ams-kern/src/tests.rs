@@ -28,6 +28,7 @@ use ams_svc::{
 };
 
 use crate::debug::{Debug, user_break};
+use crate::device_space::DeviceSpace;
 use crate::event::Event;
 use crate::exception::{self, CallTable, Cause};
 use crate::interrupt_event::InterruptEvent;
@@ -46,6 +47,7 @@ use crate::thread::{self, Thread, UserStart};
 use crate::{address, current, sync};
 
 mod debug;
+mod device_space;
 mod memory;
 mod port;
 mod process;
@@ -115,8 +117,9 @@ static TABLE: CallTable = {
     }
 };
 
-fn free_objects() -> [usize; 15] {
+fn free_objects() -> [usize; 16] {
     [
+        DeviceSpace::slab().free(),
         SharedMemory::slab().free(),
         TransferMemory::slab().free(),
         CodeMemory::slab().free(),
@@ -138,7 +141,7 @@ fn free_objects() -> [usize; 15] {
 /// The simulation for one test, which has to leave no object behind.
 struct Kernel {
     simulation: Simulation,
-    free: [usize; 15],
+    free: [usize; 16],
 }
 
 impl Kernel {

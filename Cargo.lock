@@ -514,8 +514,10 @@ dependencies = [
  "ams-kern-base",
  "ams-kern-core",
  "ams-kern-memory",
+ "ams-reg",
  "ams-results",
  "ams-svc",
+ "ams-tegra",
  "bitflags",
  "bytemuck",
 ]
