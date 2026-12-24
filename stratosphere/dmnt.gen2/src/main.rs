@@ -14,7 +14,8 @@ use ams_gdb_server::tcp::Tcp;
 use ams_gdb_server::{DebugRegisters, Either, GdbServer};
 use ams_mem::StaticMemory;
 use ams_os::expect_success;
-use ams_os::thread::{HIGHEST_PRIORITY, ThreadOptions, ThreadStorage};
+use ams_os::thread::system::DMNT_MAIN;
+use ams_os::thread::{self, HIGHEST_PRIORITY, ThreadOptions, ThreadStorage};
 use ams_pm::DebugMonitor;
 use ams_runtime::{SystemModule, system_module};
 use ams_settings::{SettingsItemKey, SettingsName, SystemSettings};
@@ -54,6 +55,7 @@ impl SystemModule for DebugServer {
     }
 
     fn main() {
+        thread::current().set_name(DMNT_MAIN.name);
         let options = ThreadOptions::new("dmnt.GdbServer", HIGHEST_PRIORITY - 1);
         expect_success(SERVER_THREAD.spawn(&options, serve)).join();
     }
