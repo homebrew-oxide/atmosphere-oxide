@@ -527,6 +527,7 @@ dependencies = [
  "ams-fs",
  "ams-fs-client",
  "ams-fs-mock",
+ "ams-fssrv",
  "ams-fssrv-adapters",
  "ams-fssrv-sf",
  "ams-fssystem",

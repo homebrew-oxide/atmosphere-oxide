@@ -10,6 +10,7 @@ publish.workspace = true
 ams-diag.workspace = true
 ams-fs.workspace = true
 ams-fs-client.workspace = true
+ams-fssrv.workspace = true
 ams-fssrv-adapters.workspace = true
 ams-fssrv-sf.workspace = true
 ams-fssystem-fs.workspace = true

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use ams_fs::{
@@ -12,6 +11,7 @@ use ams_fs::{
 use ams_fs_client::{
     RemoteFileSystem, RemoteStorage, RemoteStorageForBatchRead, ServiceObject, file_system_proxy,
 };
+use ams_fssrv::ProgramIndexMap;
 use ams_fssrv_adapters::{
     FileSystemInterfaceAdapter, FileSystemObjectPools, StorageInterfaceAdapter,
     StorageInterfaceAdapterForBatchRead,
@@ -101,18 +101,7 @@ mitm_interface! {
 
 /// Which programs belong to an application with several of them, as `ns` tells the real service.
 #[doc(alias = "g_program_index_map_info_manager")]
-static PROGRAM_INDEX_MAP: Mutex<Vec<ProgramIndexMapInfo>> = Mutex::new(Vec::new());
-
-/// Returns another program of the same application.
-#[doc(alias = "ProgramIndexMapInfoManager::GetProgramId")]
-fn program_with_index(program_id: ProgramId, index: u8) -> Option<ProgramId> {
-    let map = PROGRAM_INDEX_MAP.lock();
-    let base = map.iter().find(|info| info.program_id == program_id)?;
-    let base = base.base_program_id;
-    map.iter()
-        .find(|info| info.base_program_id == base && info.program_index == index)
-        .map(|info| info.program_id)
-}
+static PROGRAM_INDEX_MAP: ProgramIndexMap = ProgramIndexMap::new();
 
 /// The data that `prodinfo` has for programs.
 struct Prodinfo;
@@ -315,8 +304,12 @@ impl FsMitm {
         }
     }
 
+    /// Returns another program of the same application.
     fn program_with_index(&self, index: u8) -> Result<ProgramId> {
-        program_with_index(self.program_id(), index).ok_or(SHOULD_FORWARD_TO_SESSION)
+        match PROGRAM_INDEX_MAP.program_id(self.program_id(), index) {
+            ProgramId::INVALID => Err(SHOULD_FORWARD_TO_SESSION),
+            program_id => Ok(program_id),
+        }
     }
 
     /// Returns whether the client can write to a partition without protection of its own.
@@ -565,9 +558,6 @@ impl IFsMitmInterface for FsMitm {
         let infos = infos
             .iter()
             .map(|info| bytemuck::pod_read_unaligned::<ProgramIndexMapInfo>(info));
-        let mut map = PROGRAM_INDEX_MAP.lock();
-        map.clear();
-        map.extend(infos.take(usize::try_from(count).unwrap_or(0)));
-        Ok(())
+        PROGRAM_INDEX_MAP.reset(infos.take(usize::try_from(count).unwrap_or(0)))
     }
 }
