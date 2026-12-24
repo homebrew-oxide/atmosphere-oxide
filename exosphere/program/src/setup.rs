@@ -102,15 +102,13 @@ impl<P: Platform> Monitor<P> {
     #[doc(alias = "SetupLogForBoot")]
     pub(crate) fn setup_log(&mut self, greeting: &[u8]) {
         let secmon = &self.context.secmon;
-        if let Some(port) = secmon.log_port() {
-            self.devices.log.initialize(
-                port,
-                secmon.log_baud_rate,
-                secmon.is_log_inverted(),
-                &self.devices.pins,
-                &self.devices.clocks,
-            );
-        }
+        self.devices.log.initialize(
+            secmon.log_port(),
+            secmon.log_baud_rate,
+            secmon.is_log_inverted(),
+            &self.devices.pins,
+            &self.devices.clocks,
+        );
         self.devices.log.send_text(greeting);
         self.devices.log.flush();
     }

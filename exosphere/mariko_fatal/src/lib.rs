@@ -29,10 +29,10 @@ use ams_display::{Display, FrameBuffer, LcdVendor, Stage, write_crash_report};
 use ams_exo_boot::SecureMonitorConfiguration;
 use ams_exo_soc::clkrst::{ClockController, Device};
 use ams_exo_soc::i2c::I2cController;
-use ams_exo_soc::log::Log;
+use ams_exo_soc::log::{DEFAULT_BAUD_RATE, Log};
 use ams_exo_soc::pinmux::Pins;
 use ams_exo_soc::pmic::Pmic;
-use ams_exo_soc::uart::SerialPorts;
+use ams_exo_soc::uart::{Port, SerialPorts};
 use ams_results::Result;
 use ams_sdmmc::{Controller, Instance, SdCard};
 
@@ -79,11 +79,8 @@ pub fn run<P: Platform>(
     );
     let ports = SerialPorts::new(platform.registers(platform::UART), platform.clone());
     let mut log = Log::new(ports);
-    if let Some(port) = configuration.log_port() {
-        let baud_rate = configuration.log_baud_rate;
-        let is_inverted = configuration.is_log_inverted();
-        log.initialize(port, baud_rate, is_inverted, &pins, &clocks);
-    }
+    let port = Some(Port::DEBUG);
+    log.initialize(port, DEFAULT_BAUD_RATE, false, &pins, &clocks);
     log.send_text(b"Fatal start.\n");
 
     let mmu = DeviceMmu::new(

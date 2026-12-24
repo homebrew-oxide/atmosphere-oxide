@@ -27,8 +27,10 @@ use ams_exo_arch::{
 };
 use ams_exo_boot::layout::*;
 use ams_exo_boot::{ConfigurationContext, VolatileData, stack};
+use ams_exo_soc::clkrst::ClockController;
 use ams_exo_soc::fuse::Fuses;
 use ams_exo_soc::log::Log;
+use ams_exo_soc::pinmux::Pins;
 use ams_exo_soc::uart::SerialPorts;
 use ams_reg::Mmio;
 use ams_tegra::pmc::Pmc;
@@ -195,8 +197,6 @@ fn run_fatal_program() -> ! {
 
     page_tables().map_dram_for_fatal_program();
     translation::synchronize();
-    monitor.devices.log.send_text(b"Jumping to Mariko Fatal.\n");
-    monitor.devices.log.flush();
 
     let program = VIRTUAL_TZRAM_MARIKO_PROGRAM.start() as usize;
     // SAFETY: The boot code has loaded the program to this address. It takes
@@ -217,21 +217,34 @@ extern "C" fn report_exception() -> ! {
     // SAFETY: The variable always has a valid value. Another core can change it
     // now, but at worst this gives the wrong port.
     let secmon = unsafe { secmon.read_volatile() };
-    if let Some(port) = secmon.log_port() {
-        // SAFETY: The console restarts, so nothing depends on the port any more.
-        let ports = SerialPorts::new(unsafe { device(VIRTUAL_DEVICE_UART) }, &TIMER);
-        let log = Log::with_open_port(ports, port);
-        for (name, value) in [
-            (b"\nException ", read_register!(esr_el3)),
-            (b"\n       at ", read_register!(elr_el3)),
-            (b"\n  address ", read_register!(far_el3)),
-        ] {
-            log.send_text(name);
-            log.send_text(&hex(value));
-        }
-        log.send_text(b"\n");
-        log.flush();
+    // SAFETY: The console restarts, so nothing depends on these devices any more.
+    let (ports, pins, clocks) = unsafe {
+        (
+            SerialPorts::new(device(VIRTUAL_DEVICE_UART), &TIMER),
+            Pins::new(device(VIRTUAL_DEVICE_APB_MISC), device(VIRTUAL_DEVICE_GPIO)),
+            ClockController::new(device(VIRTUAL_DEVICE_CLK_RST)),
+        )
+    };
+    let mut log = Log::new(ports);
+    // The kernel can have stopped the clock of the port. Without it, this core
+    // would wait for the port forever.
+    log.initialize(
+        secmon.log_port(),
+        secmon.log_baud_rate,
+        secmon.is_log_inverted(),
+        &pins,
+        &clocks,
+    );
+    for (name, value) in [
+        (b"\nException ", read_register!(esr_el3)),
+        (b"\n       at ", read_register!(elr_el3)),
+        (b"\n  address ", read_register!(far_el3)),
+    ] {
+        log.send_text(name);
+        log.send_text(&hex(value));
     }
+    log.send_text(b"\n");
+    log.flush();
     // SAFETY: The console restarts, so nothing depends on the engine any more.
     let mut engine = unsafe { engine(false) };
     // SAFETY: As above.

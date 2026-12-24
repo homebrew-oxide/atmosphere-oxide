@@ -31,40 +31,34 @@ impl<R: Registers<Uart>, T: Timer> Log<R, T> {
         Self { ports, port: None }
     }
 
-    /// Uses a port that somebody has set up already.
-    pub const fn with_open_port(ports: SerialPorts<R, T>, port: Port) -> Self {
-        Self {
-            ports,
-            port: Some(port),
-        }
-    }
-
-    /// Sets up the port and starts to send text to it.
+    /// Sets up the port and starts to send text to it. Without a port, this only
+    /// gets the debug port ready for the official firmware, which expects that.
     #[doc(alias = "Initialize")]
     pub fn initialize(
         &mut self,
-        port: Port,
+        port: Option<Port>,
         baud_rate: u32,
         inverted: bool,
         pins: &Pins<impl Registers<Pinmux>, impl Registers<Gpio>>,
         clocks: &ClockController<impl Registers<ClkRst>>,
     ) {
-        // The official firmware expects that the debug port works.
         pins.setup_uart_a();
         clocks.enable(Device::UartA);
         match port {
-            Port::A => {}
-            Port::B => {
+            None | Some(Port::A) => {}
+            Some(Port::B) => {
                 pins.setup_uart_b();
                 clocks.enable(Device::UartB);
             }
-            Port::C => {
+            Some(Port::C) => {
                 pins.setup_uart_c();
                 clocks.enable(Device::UartC);
             }
         }
-        self.ports.initialize(port, baud_rate, inverted);
-        self.port = Some(port);
+        if let Some(port) = port {
+            self.ports.initialize(port, baud_rate, inverted);
+        }
+        self.port = port;
     }
 
     /// Stops sending text.
@@ -110,6 +104,7 @@ impl<R: Registers<Uart>, T: Timer> Write for Log<R, T> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::string::String;
 
     use ams_exo_mock::Bus;
@@ -128,7 +123,15 @@ mod tests {
 
         let pins = Pins::new(bus.block("pinmux"), bus.block("gpio"));
         let clocks = ClockController::new(bus.block("car"));
-        log.initialize(Port::DEBUG, DEFAULT_BAUD_RATE, false, &pins, &clocks);
+        log.initialize(None, DEFAULT_BAUD_RATE, false, &pins, &clocks);
+        let blocks = bus.take_writes().into_iter().map(|write| write.0);
+        let blocks: BTreeSet<_> = blocks.collect();
+        assert_eq!(blocks, ["car", "pinmux"].into());
+        log.send_text(b"a");
+        assert!(bus.take_writes().is_empty());
+
+        let port = Some(Port::DEBUG);
+        log.initialize(port, DEFAULT_BAUD_RATE, false, &pins, &clocks);
         bus.take();
 
         log.dump(&[0xAB; 0x21]).unwrap();
