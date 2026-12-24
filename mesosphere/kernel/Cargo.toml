@@ -1,0 +1,37 @@
+[package]
+name = "mesosphere-kernel"
+description = "The kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The program itself, which is only for the main processor.
+program = ["dep:ams-kern-boot", "dep:ams-kern-svc", "dep:ams-reg"]
+
+[[bin]]
+name = "kernel"
+path = "src/main.rs"
+required-features = ["program"]
+
+[dependencies]
+ams-common.workspace = true
+ams-compression.workspace = true
+ams-kern.workspace = true
+ams-kern-arch.workspace = true
+ams-kern-base.workspace = true
+ams-kern-boot = { workspace = true, optional = true }
+ams-kern-core.workspace = true
+ams-kern-memory.workspace = true
+ams-kern-svc = { workspace = true, optional = true }
+ams-reg = { workspace = true, optional = true }
+ams-svc.workspace = true
+bitflags.workspace = true
+bytemuck.workspace = true
+
+[target.'cfg(not(any(target_os = "none", target_os = "horizon")))'.dev-dependencies]
+ams-pack.path = "../../crates/ams-pack"
+
+[lints]
+workspace = true

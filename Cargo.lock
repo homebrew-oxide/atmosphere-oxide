@@ -2024,6 +2024,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "mesosphere-kernel"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-compression",
+ "ams-kern",
+ "ams-kern-arch",
+ "ams-kern-base",
+ "ams-kern-boot",
+ "ams-kern-core",
+ "ams-kern-memory",
+ "ams-kern-svc",
+ "ams-pack",
+ "ams-reg",
+ "ams-svc",
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
 name = "mesosphere-kernel-ldr"
 version = "0.1.0"
 dependencies = [
