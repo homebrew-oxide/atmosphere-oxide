@@ -2404,6 +2404,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "pgl"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-fs",
+ "ams-fs-client",
+ "ams-fs-mock",
+ "ams-fssrv-sf",
+ "ams-ldr",
+ "ams-lr",
+ "ams-mem",
+ "ams-ncm",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-pgl",
+ "ams-pm",
+ "ams-results",
+ "ams-runtime",
+ "ams-settings",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+ "bytemuck",
+]
+
+[[package]]
 name = "pm"
 version = "0.1.0"
 dependencies = [

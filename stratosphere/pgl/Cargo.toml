@@ -1,0 +1,39 @@
+[package]
+name = "pgl"
+description = "The program launcher, which starts programs and reports crashes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ams_pgl_server"
+
+[dependencies]
+ams-fs.workspace = true
+ams-ncm.workspace = true
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-pgl.workspace = true
+ams-pm.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-svc-user.workspace = true
+
+[dev-dependencies]
+ams-common.workspace = true
+ams-fs-mock.workspace = true
+bytemuck.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-fs-client.workspace = true
+ams-fssrv-sf.workspace = true
+ams-ldr.workspace = true
+ams-lr.workspace = true
+ams-mem.workspace = true
+ams-runtime.workspace = true
+ams-settings.workspace = true
+ams-sm.workspace = true
+
+[lints]
+workspace = true

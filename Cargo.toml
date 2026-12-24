@@ -7,7 +7,6 @@ exclude = [
     "stratosphere/boot2",
     "stratosphere/eclct.stub",
     "stratosphere/loader",
-    "stratosphere/pgl",
 ]
 
 [workspace.package]
