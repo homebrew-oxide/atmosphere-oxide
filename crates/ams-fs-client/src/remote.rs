@@ -21,7 +21,7 @@ use ams_sf::{Connection, ObjectId};
 /// Returns a number from a service that must fit into a buffer.
 ///
 /// Callers use it as an index, so a wrong number must not get through.
-fn count_within(count: i64, limit: usize) -> usize {
+pub(crate) fn count_within(count: i64, limit: usize) -> usize {
     usize::try_from(count).map_or(0, |count| count.min(limit))
 }
 

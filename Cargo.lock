@@ -257,6 +257,7 @@ dependencies = [
 name = "ams-fs-client"
 version = "0.1.0"
 dependencies = [
+ "ams-common",
  "ams-fs",
  "ams-fssrv-adapters",
  "ams-fssrv-sf",
@@ -267,6 +268,8 @@ dependencies = [
  "ams-sm",
  "ams-svc",
  "ams-svc-user",
+ "ams-util",
+ "bitflags",
  "bytemuck",
 ]
 
