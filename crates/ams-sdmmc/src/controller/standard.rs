@@ -3,9 +3,7 @@
 
 //! The part of the controller that follows the SD host controller standard.
 
-use core::sync::atomic::{Ordering, compiler_fence};
-
-use ams_dd::DeviceVirtualAddress;
+use ams_dd::{DeviceVirtualAddress, compiler_barrier};
 use ams_reg::Registers;
 use ams_results::{Error, Result, sdmmc};
 use ams_tegra::{Power, Switch};
@@ -570,7 +568,7 @@ impl<E: Environment> Controller<E> {
             self.environment.flush(&transfer.buffer.as_slice()[..size]);
             self.set_transfer(transfer, block_count);
         }
-        compiler_fence(Ordering::SeqCst);
+        compiler_barrier();
 
         self.enable_interrupt_status();
         self.set_command(command, transfer.is_some());
@@ -582,7 +580,7 @@ impl<E: Environment> Controller<E> {
             Ok(())
         });
         self.disable_interrupt_status();
-        compiler_fence(Ordering::SeqCst);
+        compiler_barrier();
         result?;
 
         if let Some(transfer) = transfer {

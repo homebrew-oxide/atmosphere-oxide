@@ -35,6 +35,19 @@ impl<C: DataCache + ?Sized> DataCache for &C {
     }
 }
 
+/// Keeps the compiler from moving memory accesses across this point.
+///
+/// `core::sync::atomic::compiler_fence` does the same, but on ARMv4T it becomes
+/// a call of `__sync_synchronize`, which every program would have to define.
+#[inline(always)]
+pub fn compiler_barrier() {
+    // SAFETY: The assembly is empty. The compiler only has to assume that it
+    // accesses memory.
+    unsafe {
+        core::arch::asm!("", options(nostack, preserves_flags));
+    }
+}
+
 /// The data cache of the CPU, for privileged code and for programs on a
 /// development host.
 #[cfg(any(target_arch = "aarch64", target_arch = "x86", target_arch = "x86_64"))]

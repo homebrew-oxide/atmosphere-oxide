@@ -24,9 +24,9 @@ pub use ams_svc::PhysicalAddress;
 
 #[cfg(any(target_arch = "aarch64", target_arch = "x86", target_arch = "x86_64"))]
 pub use cache::CpuCache;
-pub use cache::DataCache;
 #[cfg(target_arch = "aarch64")]
 pub use cache::ProcessCache;
+pub use cache::{DataCache, compiler_barrier};
 pub use device_code::DeviceCode;
 pub use io_mapping::{IdentityMapping, IoMapping, IoRegion, RegionMapping};
 pub use process::{ProcessCalls, ProcessMapping, ProcessRegisters};
