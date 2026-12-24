@@ -1,0 +1,16 @@
+[package]
+name = "ams-memlet"
+description = "Client of the service that lends memory of the applets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-os.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+
+[lints]
+workspace = true

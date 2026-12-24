@@ -19,7 +19,6 @@ exclude = [
     "stratosphere/htc",
     "stratosphere/jpegdec",
     "stratosphere/loader",
-    "stratosphere/memlet",
     "stratosphere/ncm",
     "stratosphere/pgl",
     "stratosphere/pm",
@@ -86,6 +85,7 @@ ams-ldr = { path = "crates/ams-ldr" }
 ams-lmem = { path = "crates/ams-lmem" }
 ams-lr = { path = "crates/ams-lr" }
 ams-mem = { path = "crates/ams-mem" }
+ams-memlet = { path = "crates/ams-memlet" }
 ams-mitm = { path = "crates/ams-mitm" }
 ams-ncm = { path = "crates/ams-ncm" }
 ams-ncm-types = { path = "crates/ams-ncm-types" }
