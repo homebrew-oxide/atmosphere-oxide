@@ -74,7 +74,6 @@ pub fn leading_number(text: &[u8]) -> u64 {
 }
 
 /// Decodes two digits for each byte. Returns whether there were enough of them.
-#[doc(alias = "HexToMemory")]
 pub fn decode_hex(text: &[u8], bytes: &mut [u8]) -> bool {
     let pairs = text.as_chunks().0;
     let decoded = bytes
@@ -85,6 +84,17 @@ pub fn decode_hex(text: &[u8], bytes: &mut [u8]) -> bool {
             Some(())
         });
     decoded.count() == bytes.len()
+}
+
+/// Decodes two characters for each byte. Those that are no digits count as `F`. Returns whether
+/// there were enough of them.
+#[doc(alias = "HexToMemory")]
+pub fn decode_memory(text: &[u8], bytes: &mut [u8]) -> bool {
+    for (byte, digits) in bytes.iter_mut().zip(text.as_chunks().0) {
+        let [high, low] = digits.map(|character| hex_digit(character).unwrap_or(0xF));
+        *byte = high << 4 | low;
+    }
+    text.len() / 2 >= bytes.len()
 }
 
 /// Returns the part of a text before the first zero.
@@ -113,6 +123,14 @@ mod tests {
         assert!(!decode_hex(b"12a", &mut bytes));
         assert!(!decode_hex(b"12x3", &mut bytes));
         assert!(decode_hex(b"", &mut []));
+    }
+
+    #[test]
+    fn memory_takes_any_character() {
+        let mut bytes = [0; 3];
+        assert!(decode_memory(b"1aB2x3-", &mut bytes));
+        assert_eq!(bytes, [0x1A, 0xB2, 0xF3]);
+        assert!(!decode_memory(b"1aB2x", &mut bytes));
     }
 
     #[test]

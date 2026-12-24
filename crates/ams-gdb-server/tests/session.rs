@@ -342,10 +342,14 @@ fn shows_a_stopped_program() {
         }
         assert_eq!(parts, core);
         gdb.expect("qXfer:features:read:other.xml:0,100", "E01");
+        gdb.expect("qXfer:libraries:read::0x1,0x6", "mlibrar");
 
         gdb.expect("m9000008,8", "8877665544332211");
         gdb.expect("M9000008,3:0a0B0c", "OK");
         gdb.expect("m9000008,4", "0a0b0c55");
+        gdb.expect("M9000009,1:x-", "OK");
+        gdb.expect("m9000008,4", "0aff0c55");
+        gdb.expect("M9000009,2:1", "E01");
         gdb.expect("m8000000,4", "000080d2");
         gdb.expect("M8001000,1:ff", "OK");
         gdb.expect("mfffffffffffffff0,4", "E01");
@@ -361,7 +365,8 @@ fn shows_a_stopped_program() {
         gdb.expect("p23", "0f0e0d0c0b0a09080706050403020100");
         gdb.expect("P43=00000001", "OK");
         gdb.expect("p43", "00000001");
-        gdb.expect("P1d=88", "E01");
+        gdb.expect("P1d=88", "OK");
+        gdb.expect("p1d", "8877665544332211");
         let all = gdb.ask("g");
         assert!(all.starts_with("0*,0*,"));
         gdb.expect(&format!("G{}", "01".repeat(29 * 8)), "OK");
@@ -552,6 +557,11 @@ fn follows_several_threads() {
         gdb.expect("vCont;s:p86.101", "OK");
         assert_eq!(gdb.receive(), "T05thread:p86.101;swbreak:;");
         assert_eq!(registers(gdb, 102), before);
+
+        // The first thread steps for one that has ended.
+        gdb.expect("Hgp86.101", "OK");
+        gdb.expect("vCont;s:p86.100", "OK");
+        assert_eq!(gdb.receive(), "T05thread:p86.101;swbreak:;");
     });
 }
 
@@ -695,7 +705,8 @@ fn prints_the_process_on_the_console() {
         assert!(gdb.console("help").starts_with("get info\nget mappings\n"));
         assert_eq!(gdb.console("dance"), "Unknown command `dance`\n");
         assert_eq!(gdb.console("get info"), "Not attached.\n");
-        gdb.expect("qRcmd,xx", "E01");
+        // Unknown command `\xFF`
+        gdb.expect("qRcmd,xx", "556e6b6e6f776e20636f6d6d616e642060ff600a");
         gdb.attach();
         assert_eq!(
             gdb.console("get info"),

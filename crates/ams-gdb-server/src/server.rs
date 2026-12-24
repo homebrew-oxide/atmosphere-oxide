@@ -20,7 +20,7 @@ use crate::events::EventHandler;
 use crate::monitor::Command;
 use crate::packet::{Frame, MAX_PACKET_SIZE, PacketMode, Received};
 use crate::process::DebugProcess;
-use crate::text::{Text, decode_hex, leading_number, until_zero};
+use crate::text::{Text, decode_memory, leading_number, until_zero};
 use crate::transport::{Listener, Session, Stream, Transport};
 
 /// How long to wait for the program before looking for other things to do.
@@ -268,9 +268,7 @@ impl<S: Stream> GdbServer<S> {
         reply: &mut Text<'_>,
     ) -> Result<(), Failed> {
         let text = &mut memory[..command.len() / 2];
-        if !decode_hex(command, text) {
-            return Err(Failed);
-        }
+        decode_memory(command, text);
         let command = Command::parse(until_zero(text));
         let found = match command {
             Command::WaitForApplication => {

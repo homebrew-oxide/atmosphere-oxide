@@ -12,7 +12,7 @@ use crate::documents;
 use crate::packet::MAX_PACKET_SIZE;
 use crate::process::{DebugProcess, MAX_THREADS};
 use crate::registers::{self, Register};
-use crate::text::{Text, decode_hex, leading_number, until_zero};
+use crate::text::{Text, decode_memory, hex_digit, leading_number, until_zero};
 
 /// The size of the buffer for memory that is read or written at once.
 pub const MEMORY_BUFFER_SIZE: usize = 0x4000;
@@ -218,9 +218,8 @@ impl Commands<'_, '_> {
         let groups = register.groups(is_64_bit);
         let thread_id = self.process.selected_thread_id();
         let mut context = self.process.context(thread_id, groups)?;
-        if !register.parse(&mut context, is_64_bit, value) {
-            return Err(Failed);
-        }
+        // It is no error for the debugger if the value is incomplete and the register stays.
+        register.parse(&mut context, is_64_bit, value);
         self.process.set_context(thread_id, &context, groups)?;
         self.ok()
     }
@@ -239,7 +238,7 @@ impl Commands<'_, '_> {
         let (address, rest) = split(arguments, b',')?;
         let (size, data) = split(rest, b':')?;
         let memory = part(self.memory, size)?;
-        if !decode_hex(data, memory) {
+        if !decode_memory(data, memory) {
             return Err(Failed);
         }
         self.process.write_memory(memory, leading_number(address))?;
@@ -319,9 +318,10 @@ impl Commands<'_, '_> {
             match thread.and_then(|(_, thread)| thread_in(thread).flatten()) {
                 None | Some(0) => others = Some(action),
                 Some(thread_id) => {
-                    if let Some(index) = thread_ids.iter().position(|id| *id == thread_id) {
-                        chosen[index] = Some(action);
-                    }
+                    // The first thread takes the place of one that has ended. The debugger would
+                    // wait without end if no thread stops after a step.
+                    let index = thread_ids.iter().position(|id| *id == thread_id);
+                    chosen[index.unwrap_or(0)] = Some(action);
                 }
             }
         }
@@ -441,7 +441,11 @@ fn breakpoint_in(arguments: &[u8]) -> core::result::Result<(u8, u64, u64), Faile
 #[doc(alias = "ParseOffsetLength")]
 fn piece_in(text: &[u8]) -> Piece {
     let (offset, size) = split(text, b',').unwrap_or((text, b""));
-    let number = |text| usize::try_from(leading_number(text)).unwrap_or(usize::MAX);
+    // Characters between the digits do not matter.
+    let number = |text: &[u8]| {
+        let digits = text.iter().filter_map(|character| hex_digit(*character));
+        digits.fold(0_u32, |number, digit| number << 4 | u32::from(digit)) as usize
+    };
     Piece {
         offset: number(offset),
         size: number(size),
