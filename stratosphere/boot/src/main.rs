@@ -64,7 +64,8 @@ mod horizon {
             let console =
                 Console::open(&services, custom_public_key, &spl, &clk_rst, &frame_buffer);
             ams_boot::prepare_console(&console, frame_buffer);
-            drop(console);
+            // The clock of the PWM controller stays on, so its driver must not be dropped.
+            core::mem::forget(console);
 
             let process_manager = expect_success(Shell::open(&services));
             expect_success(process_manager.notify_boot_finished());
