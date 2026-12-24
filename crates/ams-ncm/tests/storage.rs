@@ -401,6 +401,26 @@ fn failed_changes_leave_the_placeholder() {
 }
 
 #[test]
+fn failed_writes_fail_until_the_file_is_open_again() {
+    let fixture = Fixture::new();
+    let storage = fixture.flat();
+    let id = place_holder_id(1);
+    storage.create_place_holder(id, content_id(1), 4).unwrap();
+    storage.write_place_holder(id, 0, b"da").unwrap();
+
+    let error = fs::TARGET_LOCKED;
+    fixture.files.fail_after(0, error);
+    assert_eq!(storage.write_place_holder(id, 2, b"ta"), Err(error));
+    fixture.files.stop_failures();
+    assert_eq!(storage.write_place_holder(id, 2, b"ta"), Err(error));
+    assert_eq!(storage.size_from_place_holder_id(id), Err(error));
+
+    storage.flush_place_holder().unwrap();
+    storage.write_place_holder(id, 2, b"ta").unwrap();
+    assert_eq!(storage.size_from_place_holder_id(id), Ok(4));
+}
+
+#[test]
 fn directories_become_files_again() {
     let fixture = Fixture::new();
     let storage = fixture.flat();

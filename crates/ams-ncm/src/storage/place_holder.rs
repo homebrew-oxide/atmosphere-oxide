@@ -15,16 +15,44 @@ pub const DIRECTORY: Path<'static> = Path::from_static("/placehld");
 
 const MAX_CACHE_ENTRIES: usize = 2;
 
+/// A file, and the error that everything returns after it happened once.
+struct OpenFile {
+    file: Box<dyn File>,
+    error: Option<Error>,
+}
+
+impl OpenFile {
+    #[doc(alias = "UpdateLastResult")]
+    fn change(&mut self, change: impl FnOnce(&dyn File) -> Result) -> Result {
+        if let Some(error) = self.error {
+            return Err(error);
+        }
+        let result = change(&*self.file);
+        // The user can delete something and try again.
+        self.error = result
+            .err()
+            .filter(|&error| !fs::NOT_ENOUGH_FREE_SPACE.contains(error));
+        result
+    }
+
+    fn size(&self) -> Result<i64> {
+        match self.error {
+            Some(error) => Err(error),
+            None => self.file.size(),
+        }
+    }
+}
+
 struct CacheEntry {
     id: PlaceHolderId,
-    file: Box<dyn File>,
+    file: OpenFile,
     counter: u64,
 }
 
 impl CacheEntry {
-    fn close(self) {
+    fn close(mut self) {
         // The writes are done for the caller, so there is nobody to tell about a failure.
-        let _ = self.file.flush();
+        let _ = self.file.change(|file| file.flush());
     }
 }
 
@@ -41,7 +69,7 @@ impl Cache {
             .find_map(|entry| entry.take_if(|entry| entry.id == id))
     }
 
-    fn store(&mut self, id: PlaceHolderId, file: Box<dyn File>) {
+    fn store(&mut self, id: PlaceHolderId, file: OpenFile) {
         let newest = |entry: &Option<CacheEntry>| entry.as_ref().map(|entry| entry.counter);
         let index = self
             .entries
@@ -132,13 +160,15 @@ impl PlaceHolderFiles {
             .map_err(not_found)
     }
 
-    fn open(&self, id: PlaceHolderId) -> Result<Box<dyn File>> {
+    fn open(&self, id: PlaceHolderId) -> Result<OpenFile> {
         if let Some(entry) = self.cache.lock().take(id) {
             return Ok(entry.file);
         }
-        self.root
+        let file = self
+            .root
             .open_file(self.path(id)?.as_path(), OpenMode::WRITE)
-            .map_err(not_found)
+            .map_err(not_found)?;
+        Ok(OpenFile { file, error: None })
     }
 
     #[doc(alias = "WritePlaceHolderFile")]
@@ -148,15 +178,15 @@ impl PlaceHolderFiles {
         } else {
             WriteOption::empty()
         };
-        let file = self.open(id)?;
-        let result = file.write(offset, data, option);
+        let mut file = self.open(id)?;
+        let result = file.change(|file| file.write(offset, data, option));
         self.cache.lock().store(id, file);
         result
     }
 
     #[doc(alias = "SetPlaceHolderFileSize")]
     pub fn set_size(&self, id: PlaceHolderId, size: i64) -> Result {
-        self.open(id)?.set_size(size)
+        self.open(id)?.change(|file| file.set_size(size))
     }
 
     #[doc(alias = "TryGetPlaceHolderFileSize")]
