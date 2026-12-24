@@ -15,7 +15,9 @@
         "permissions": "0x0000000000000000"
     },
     "service_host": [],
-    "service_access": [],
+    "service_access": [
+        "fatal:u"
+    ],
     "kernel_capabilities": [
         {
             "type": "kernel_flags",
@@ -47,6 +49,8 @@
                 "svcGetCurrentProcessorNumber": "0x10",
                 "svcSignalEvent": "0x11",
                 "svcClearEvent": "0x12",
+                "svcMapSharedMemory": "0x13",
+                "svcUnmapSharedMemory": "0x14",
                 "svcCreateTransferMemory": "0x15",
                 "svcCloseHandle": "0x16",
                 "svcResetSignal": "0x17",
@@ -57,7 +61,12 @@
                 "svcWaitProcessWideKeyAtomic": "0x1c",
                 "svcSignalProcessWideKey": "0x1d",
                 "svcGetSystemTick": "0x1e",
+                "svcConnectToNamedPort": "0x1f",
+                "svcSendSyncRequestLight": "0x20",
                 "svcSendSyncRequest": "0x21",
+                "svcSendSyncRequestWithUserBuffer": "0x22",
+                "svcSendAsyncRequestWithUserBuffer": "0x23",
+                "svcGetProcessId": "0x24",
                 "svcGetThreadId": "0x25",
                 "svcBreak": "0x26",
                 "svcOutputDebugString": "0x27",
@@ -67,10 +76,14 @@
                 "svcSignalToAddress": "0x35",
                 "svcSynchronizePreemptionState": "0x36",
                 "svcCreateSession": "0x40",
+                "svcAcceptSession": "0x41",
+                "svcReplyAndReceiveLight": "0x42",
                 "svcReplyAndReceive": "0x43",
+                "svcReplyAndReceiveWithUserBuffer": "0x44",
                 "svcCreateEvent": "0x45",
                 "svcMapTransferMemory": "0x51",
-                "svcUnmapTransferMemory": "0x52"
+                "svcUnmapTransferMemory": "0x52",
+                "svcCallSecureMonitor": "0x7f"
             }
         },
         {
