@@ -32,6 +32,19 @@ impl LockedTable<'_> {
 }
 
 impl Table {
+    /// Returns the page behind an address that the process can read and write. It
+    /// stays allocated as long as the result exists.
+    #[doc(alias = "MakeAndOpenPageGroup")]
+    pub fn open_page(&self, address: ProcessAddress) -> Result<OpenPages<PageGroup>, Error> {
+        let address = address.align_down(PAGE_SIZE);
+        self.expect_contains(address, PAGE_SIZE)?;
+        let permission = Permission::USER_READ_WRITE;
+        let expected = Expected::flags(State::REFERENCE_COUNTED).permission(permission, permission);
+        let table = self.lock();
+        table.check(address, PAGE_SIZE, &expected)?;
+        table.open_pages(address, 1)
+    }
+
     /// Locks a range that the process can read and write, and leaves it only
     /// `permission`. `get_pages` returns what the caller wants to know about it.
     #[doc(alias = "LockMemoryAndOpen")]

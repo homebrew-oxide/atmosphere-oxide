@@ -3,7 +3,8 @@
 
 //! Memory for objects that exist as long as the kernel runs.
 
-use core::mem::MaybeUninit;
+use core::mem::{self, MaybeUninit};
+use core::{fmt, iter};
 
 use ams_kern_core::address::VirtualAddress;
 
@@ -12,7 +13,7 @@ use crate::random::Random;
 type Bytes = &'static mut [MaybeUninit<u8>];
 
 /// The most values that a [`BootAllocator`] can separate with gaps.
-pub const MAX_GAPS: usize = 32;
+pub const MAX_GAPS: usize = 40;
 
 /// Hands out parts of a range of memory, which are never freed.
 ///
@@ -64,6 +65,19 @@ fn split_values<T>(
     Ok((before, values, after))
 }
 
+/// Writes a value to each place.
+#[allow(unsafe_code)]
+pub fn fill_with<T>(
+    memory: &'static mut [MaybeUninit<T>],
+    mut value: impl FnMut() -> T,
+) -> &'static mut [T] {
+    for place in &mut *memory {
+        place.write(value());
+    }
+    // SAFETY: The loop has written every place.
+    unsafe { memory.assume_init_mut() }
+}
+
 impl BootAllocator {
     pub fn new(memory: &'static mut [MaybeUninit<u8>]) -> Self {
         Self {
@@ -106,11 +120,11 @@ impl BootAllocator {
     pub fn allocate<T>(&mut self, count: usize) -> &'static mut [MaybeUninit<T>] {
         if let Some(last) = self.num_gaps.checked_sub(1) {
             self.num_gaps = last;
-            let (gap, rest) = core::mem::take(&mut self.rest).split_at_mut(self.gaps[last]);
+            let (gap, rest) = mem::take(&mut self.rest).split_at_mut(self.gaps[last]);
             self.rest = rest;
             self.spare.add(gap);
         }
-        let memory = core::mem::take(&mut self.rest);
+        let memory = mem::take(&mut self.rest);
         let Ok((before, values, after)) = split_values(memory, count) else {
             panic!("there is not enough memory for {count} values");
         };
@@ -131,61 +145,71 @@ impl BootAllocator {
     }
 }
 
-const MAX_CHUNKS: usize = 2 * MAX_GAPS;
+/// A piece of memory that starts with its place in the list.
+struct Chunk {
+    memory: Bytes,
+    next: Option<&'static mut Chunk>,
+}
 
 /// Small pieces of memory that are left over.
 #[doc(alias = "KUnusedSlabMemory")]
-#[derive(Debug)]
+#[derive(Default)]
 pub struct SpareMemory {
-    chunks: [Bytes; MAX_CHUNKS],
+    first: Option<&'static mut Chunk>,
 }
 
 impl SpareMemory {
-    /// Upstream keeps the size and three links in each chunk, so anything smaller
-    /// is lost there.
-    const MIN_SIZE: usize = 0x20;
-
-    /// Adds memory. A chunk is lost if it is tiny or if there are too many of
-    /// them.
+    /// Adds memory. It is lost if there is not enough for the place in the list.
     #[doc(alias = "FreeUnusedSlabMemory")]
     pub fn add(&mut self, memory: &'static mut [MaybeUninit<u8>]) {
-        if memory.len() < Self::MIN_SIZE {
-            return;
+        if let Ok((_, [chunk], memory)) = split_values(memory, 1) {
+            let next = self.first.take();
+            self.first = Some(chunk.write(Chunk { memory, next }));
         }
-        let smallest = self.chunks.iter_mut().min_by_key(|chunk| chunk.len());
-        if let Some(chunk) = smallest.filter(|chunk| chunk.len() < memory.len()) {
-            *chunk = memory;
-        }
+    }
+
+    fn chunks_mut(&mut self) -> impl Iterator<Item = &mut Bytes> {
+        let mut next = self.first.as_deref_mut();
+        iter::from_fn(move || {
+            let chunk = next.take()?;
+            next = chunk.next.as_deref_mut();
+            Some(&mut chunk.memory)
+        })
     }
 
     /// Takes memory for some values from the smallest chunk that is large enough.
     #[doc(alias = "AllocateUnusedSlabMemory")]
     pub fn allocate<T>(&mut self, count: usize) -> Option<&'static mut [MaybeUninit<T>]> {
-        self.chunks.sort_unstable_by_key(|chunk| chunk.len());
-        for index in 0..MAX_CHUNKS {
-            match split_values(core::mem::take(&mut self.chunks[index]), count) {
-                Ok((before, values, after)) => {
-                    self.add(before);
-                    self.add(after);
-                    return Some(values);
-                }
-                Err(chunk) => self.chunks[index] = chunk,
-            }
-        }
-        None
+        let size = size_of::<T>().checked_mul(count)?;
+        // The values come from the end, because the list needs the start.
+        let start_in = |chunk: &Bytes| {
+            let start = chunk.len().checked_sub(size)?;
+            start.checked_sub((chunk.as_ptr().addr() + start) % align_of::<T>())
+        };
+        let chunks = self.chunks_mut();
+        let (start, chunk) = chunks
+            .filter_map(|chunk| Some((start_in(chunk)?, chunk)))
+            .min_by_key(|(_, chunk)| chunk.len())?;
+        let (rest, end) = mem::take(chunk).split_at_mut(start);
+        *chunk = rest;
+        let (_, values, after) = split_values(end, count).ok()?;
+        self.add(after);
+        Some(values)
     }
 
     /// Returns the size of all chunks.
     pub fn size(&self) -> usize {
-        self.chunks.iter().map(|chunk| chunk.len()).sum()
+        iter::successors(self.first.as_deref(), |chunk| chunk.next.as_deref())
+            .map(|chunk| chunk.memory.len())
+            .sum()
     }
 }
 
-impl Default for SpareMemory {
-    fn default() -> Self {
-        Self {
-            chunks: core::array::from_fn(|_| Default::default()),
-        }
+impl fmt::Debug for SpareMemory {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SpareMemory")
+            .field("size", &self.size())
+            .finish()
     }
 }
 

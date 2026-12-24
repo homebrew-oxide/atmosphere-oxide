@@ -121,10 +121,16 @@ fn start() {
     kernel::set_ready();
 }
 
-/// A secure monitor that only has numbers which are not random.
-fn answer(_: u16, registers: &mut [u64; 8]) {
+/// A secure monitor that only has numbers which are not random. Processes get their
+/// arguments back.
+pub(crate) fn answer(caller: u16, registers: &mut [u64; 8]) {
+    const USER: u16 = 0;
     const GENERATE_RANDOM_BYTES: u64 = 0xC300_0005;
     const CONFIGURE_CARVEOUT: u64 = 0xC300_0007;
+    if caller == USER {
+        registers[0] = 0;
+        return;
+    }
     *registers = match registers[0] {
         GENERATE_RANDOM_BYTES => [0, 1, 2, 3, 4, 5, 6, 7],
         CONFIGURE_CARVEOUT => [0; 8],

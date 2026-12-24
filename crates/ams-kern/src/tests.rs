@@ -50,6 +50,7 @@ mod memory;
 mod port;
 mod process;
 mod session;
+mod system_control;
 
 const BITS_64: CreateProcessParameterFlag = CreateProcessParameterFlag::IS_64_BIT;
 const BITS_32: CreateProcessParameterFlag = CreateProcessParameterFlag::empty();

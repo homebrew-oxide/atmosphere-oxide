@@ -41,13 +41,12 @@ pub mod process;
 pub mod session;
 #[cfg(not(any(target_os = "none", target_os = "horizon")))]
 pub mod simulation;
+pub mod slabs;
 pub mod sync;
+#[allow(unsafe_code)]
+pub mod system_control;
 #[cfg(test)]
 mod tests;
 #[allow(unsafe_code)]
 pub mod thread;
 pub mod worker;
-
-/// The number of threads that can exist, without the ones that start the cores.
-#[doc(alias = "SlabCountKThread")]
-pub const NUM_THREADS: usize = 800;
