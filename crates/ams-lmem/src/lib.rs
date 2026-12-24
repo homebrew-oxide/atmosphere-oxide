@@ -36,31 +36,49 @@ pub struct HeapOptions {
     /// New blocks are zero.
     #[doc(alias = "CreateOption_ZeroClear")]
     pub zero_allocated: bool,
-    /// Free memory and new blocks get a pattern that is easy to spot in a dump.
+    /// Free memory and new blocks get patterns that are easy to spot in a dump.
     #[doc(alias = "CreateOption_DebugFill")]
-    pub debug_fill: bool,
+    pub debug_fill: Option<DebugFill>,
+}
+
+/// The patterns for memory. Upstream has one set for all heaps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[doc(alias("FillType", "GetDebugFillValue", "SetDebugFillValue"))]
+pub struct DebugFill {
+    /// For memory that was never in use.
+    #[doc(alias = "FillType_Unallocated")]
+    pub unallocated: u32,
+    /// For new blocks.
+    #[doc(alias = "FillType_Allocated")]
+    pub allocated: u32,
+    /// For blocks that came back.
+    #[doc(alias = "FillType_Freed")]
+    pub freed: u32,
+}
+
+impl Default for DebugFill {
+    fn default() -> Self {
+        Self {
+            unallocated: 0xC3C3_C3C3,
+            allocated: 0xF3F3_F3F3,
+            freed: 0xD3D3_D3D3,
+        }
+    }
 }
 
 impl HeapOptions {
-    #[doc(alias = "FillType_Unallocated")]
-    pub const UNALLOCATED_PATTERN: u32 = 0xC3C3_C3C3;
-    #[doc(alias = "FillType_Allocated")]
-    pub const ALLOCATED_PATTERN: u32 = 0xF3F3_F3F3;
-    #[doc(alias = "FillType_Freed")]
-    pub const FREED_PATTERN: u32 = 0xD3D3_D3D3;
-
     fn unallocated(self) -> Option<u32> {
-        self.debug_fill.then_some(Self::UNALLOCATED_PATTERN)
+        self.debug_fill.map(|fill| fill.unallocated)
     }
 
     fn allocated(self) -> Option<u32> {
         match self.zero_allocated {
             true => Some(0),
-            false => self.debug_fill.then_some(Self::ALLOCATED_PATTERN),
+            false => self.debug_fill.map(|fill| fill.allocated),
         }
     }
 
     fn freed(self) -> Option<u32> {
-        self.debug_fill.then_some(Self::FREED_PATTERN)
+        self.debug_fill.map(|fill| fill.freed)
     }
 }

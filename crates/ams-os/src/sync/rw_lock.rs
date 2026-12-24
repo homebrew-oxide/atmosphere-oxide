@@ -124,7 +124,7 @@ impl<T: ?Sized> RwLock<T> {
         Some(self.write_guard())
     }
 
-    #[doc(alias = "IsWriteLockHeldByCurrentThread")]
+    #[doc(alias("IsWriteLockHeldByCurrentThread", "IsReaderWriterLockOwnerThread"))]
     pub fn is_write_locked_by_current_thread(&self) -> bool {
         self.state.lock().writer == current_thread_handle()
     }

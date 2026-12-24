@@ -3,10 +3,13 @@
 
 //! The data cache, for memory that hardware or the secure monitor accesses.
 
+#[cfg(target_os = "horizon")]
+pub use ams_svc_user::flush_entire_data_cache;
+
 /// Writes a value to memory and removes it from the data cache.
 ///
 /// Use it before hardware reads the value, and again before the program reads what hardware wrote.
-/// [`ams_svc_user::flush_entire_data_cache`] is for everything at once.
+/// `flush_entire_data_cache` is for everything at once.
 #[doc(alias = "FlushDataCache")]
 pub fn flush_data_cache<T: ?Sized>(data: &T) {
     #[cfg(target_os = "horizon")]

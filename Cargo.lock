@@ -964,6 +964,7 @@ dependencies = [
  "ams-svc",
  "ams-svc-user",
  "ams-util",
+ "bytemuck",
  "nx-sys",
 ]
 

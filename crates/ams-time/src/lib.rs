@@ -17,13 +17,11 @@
 //! ```
 
 #![no_std]
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 
 mod calendar;
 mod clocks;
 mod interface;
-#[allow(unsafe_code)]
-mod shared;
 
 pub use calendar::{CalendarTime, PosixTime};
 pub use clocks::{Clocks, ServiceType, SystemClock};

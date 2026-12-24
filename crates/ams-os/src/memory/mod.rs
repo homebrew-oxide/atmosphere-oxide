@@ -6,7 +6,7 @@
 //! - [`MemoryBlock`] is memory that only this process uses, from the heap of the process or from one
 //!   of the pools that other hardware can access.
 //! - [`SharedMemory`], [`TransferMemory`] and [`IoRegion`] are objects of the kernel that can be
-//!   mapped. Others can change the memory at any time, so a mapping is only a pointer.
+//!   mapped. Others can change the memory at any time, so they copy data in and out.
 //! - [`ProcessMemory`] and [`map_process_code_memory`] work on the memory of another process.
 //! - [`VirtualAddressMemory`] separates addresses from memory, for programs with a system resource.
 //!
@@ -18,10 +18,16 @@ mod object;
 mod process;
 mod virtual_address;
 
-pub use block::{MEMORY_BLOCK_UNIT_SIZE, MemoryBlock, memory_heap_size, set_memory_heap_size};
+pub use block::{
+    MEMORY_BLOCK_UNIT_SIZE, MemoryBlock, memory_heap_address, memory_heap_size,
+    set_memory_heap_size,
+};
+pub use object::{
+    DataKind, MemoryObject, ObjectKind, Shared, SharedMemory, Transfer, TransferMemory,
+    versioned_size,
+};
 #[cfg(target_os = "horizon")]
 pub use object::{Io, IoRegion};
-pub use object::{MemoryObject, ObjectKind, Shared, SharedMemory, Transfer, TransferMemory};
 #[cfg(target_os = "horizon")]
 pub use process::{
     ProcessMemory, ProcessMemoryRegion, map_process_code_memory, set_process_memory_permission,

@@ -5,7 +5,7 @@
 
 mod common;
 
-use ams_os::memory::{MEMORY_BLOCK_UNIT_SIZE, VirtualAddressMemory};
+use ams_os::memory::{MEMORY_BLOCK_UNIT_SIZE, VirtualAddressMemory, versioned_size};
 use ams_os::{
     MEMORY_PAGE_SIZE, MemoryBlock, SharedMemory, TransferMemory, memory_heap_size,
     set_memory_heap_size, set_memory_permission, set_memory_uncached,
@@ -181,6 +181,60 @@ fn shared_memory_has_the_same_contents_for_everybody() {
 }
 
 #[test]
+fn shared_memory_has_safe_access() {
+    const VERSIONED: usize = 0x100;
+
+    run(|| {
+        let mut memory = SharedMemory::create(0x4000, READ_WRITE, MemoryPermission::READ).unwrap();
+        memory.map(READ_WRITE).unwrap();
+        assert_eq!(memory.read::<[u64; 2]>(0x3FF0), [0; 2]);
+        memory.write(0x3FF4, &[1_u32, 2, 3]);
+        assert_eq!(memory.read::<[u64; 2]>(0x3FF0), [1 << 32, 3 << 32 | 2]);
+
+        assert_eq!(versioned_size::<u64>(), 24);
+        assert_eq!(versioned_size::<[u32; 3]>(), 28);
+        assert_eq!(memory.read_versioned::<u64>(VERSIONED), 0);
+        for value in 1..4 {
+            memory.write_versioned(VERSIONED, &(value << 32 | value));
+            assert_eq!(memory.read_versioned::<u64>(VERSIONED), value << 32 | value);
+        }
+        // The counter, and the copies with the last two values.
+        let expected = [3, 0, 2, 2, 3, 3];
+        assert_eq!(memory.read::<[u32; 6]>(VERSIONED), expected);
+    });
+}
+
+#[test]
+fn shared_memory_checks_the_access() {
+    let access = |permission, access: fn(&SharedMemory)| {
+        std::panic::catch_unwind(|| {
+            run(move || {
+                let mut memory = SharedMemory::create(0x1000, permission, READ_WRITE).unwrap();
+                memory.map(permission).unwrap();
+                access(&memory);
+            });
+        })
+    };
+    assert!(
+        access(MemoryPermission::READ, |memory| _ =
+            memory.read::<u32>(0xFFC))
+        .is_ok()
+    );
+    assert!(access(MemoryPermission::READ, |memory| memory.write(0, &0_u32)).is_err());
+    let fails = |call| assert!(access(READ_WRITE, call).is_err());
+    fails(|memory| _ = memory.read::<u64>(0xFFC));
+    fails(|memory| _ = memory.read::<u32>(2));
+    fails(|memory| _ = memory.read::<u8>(0));
+    fails(|memory| memory.write(0x1000, &0_u32));
+    fails(|memory| _ = memory.read_versioned::<u32>(0xFF8));
+    run(|| {
+        let memory = SharedMemory::create(0x1000, READ_WRITE, READ_WRITE).unwrap();
+        let read = std::panic::AssertUnwindSafe(|| memory.read::<u32>(0));
+        assert!(std::panic::catch_unwind(read).is_err());
+    });
+}
+
+#[test]
 fn transfer_memory_tells_what_is_wrong() {
     run(|| {
         let memory = MemoryBlock::from_unsafe_pool(0x4000).unwrap().leak();
@@ -195,10 +249,11 @@ fn transfer_memory_tells_what_is_wrong() {
         let mut mapped = TransferMemory::from_handle(wrong_size.into_handle(), 0x4000);
         let error = mapped.map(READ_WRITE).unwrap_err();
         assert_eq!(error, os::INVALID_TRANSFER_MEMORY_STATE);
-        let contents = mapped.map(MemoryPermission::NONE).unwrap();
-        let byte = contents.cast::<u8>().wrapping_add(0x123);
-        // SAFETY: The memory is mapped and has no other user.
-        assert_eq!(unsafe { byte.read() }, 45);
+        mapped.map(MemoryPermission::NONE).unwrap();
+        assert_eq!(mapped.read::<[u8; 4]>(0x120), [0, 0, 0, 45]);
+        // The kernel always lets others write to it.
+        mapped.write(0x120, &[1_u8; 4]);
+        assert_eq!(mapped.read::<[u8; 4]>(0x120), [1; 4]);
     });
 }
 

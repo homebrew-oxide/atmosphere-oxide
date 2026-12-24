@@ -33,7 +33,7 @@ impl<'a> ExpHeap<'a> {
                 0..0,
                 HeapOptions {
                     zero_allocated: false,
-                    debug_fill: false,
+                    debug_fill: None,
                 },
             ),
         }

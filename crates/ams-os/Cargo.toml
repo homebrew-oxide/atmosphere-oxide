@@ -12,6 +12,7 @@ ams-results.workspace = true
 ams-svc.workspace = true
 ams-svc-user.workspace = true
 ams-util.workspace = true
+bytemuck.workspace = true
 
 [target.'cfg(target_os = "horizon")'.dependencies]
 nx-sys.workspace = true

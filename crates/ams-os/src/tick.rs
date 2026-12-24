@@ -68,6 +68,12 @@ pub const fn tick_to_time_span(tick: Tick) -> TimeSpan {
     TimeSpan::from_nanos(nanoseconds)
 }
 
+/// Converts a time to a number of ticks, and rounds up.
+#[doc(alias = "ConvertToTick")]
+pub fn time_span_to_tick(time: TimeSpan) -> Tick {
+    time.into()
+}
+
 /// Returns the time since the counter started.
 pub(crate) fn uptime() -> TimeSpan {
     tick_to_time_span(system_tick())
@@ -84,7 +90,7 @@ impl Deadline {
         if timeout == TimeSpan::ZERO {
             return Self(None);
         }
-        let end = system_tick().0.saturating_add(Tick::from(timeout).0);
+        let end = system_tick().0.saturating_add(time_span_to_tick(timeout).0);
         Self(Some(Tick(end.saturating_add(1))))
     }
 

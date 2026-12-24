@@ -84,10 +84,28 @@ pub fn random_below(end: u64) -> u64 {
 pub fn random_uuid() -> Uuid {
     let mut bytes = [0; 16];
     fill_random(&mut bytes);
-    bytes[6] = bytes[6] & 0x0F | 0x40;
+    set_version(&mut bytes, 4);
+    Uuid(bytes)
+}
+
+/// Returns an identifier of version 5, which is the same for the same hash.
+///
+/// The bytes are not in the order of the standard. Upstream takes the hash for fields in the byte
+/// order of the console and swaps them, so other tools make another identifier from the same hash.
+#[doc(alias = "GenerateUuidVersion5")]
+pub fn uuid_from_sha1(hash: &[u8; 20]) -> Uuid {
+    let mut bytes = *hash.first_chunk::<16>().expect("a hash is longer");
+    for field in [0..4, 4..6, 6..8, 10..16] {
+        bytes[field].reverse();
+    }
+    set_version(&mut bytes, 5);
+    Uuid(bytes)
+}
+
+fn set_version(bytes: &mut [u8; 16], version: u8) {
+    bytes[6] = bytes[6] & 0x0F | version << 4;
     // The standard has 0x80 here. Upstream's value is not the same, and other programs may see it.
     bytes[8] = bytes[8] & 0x3F | 0x40;
-    Uuid(bytes)
 }
 
 /// Returns a random number from zero to `max`.
@@ -109,5 +127,16 @@ mod tests {
                 assert!(!ids[..index].contains(id));
             }
         });
+    }
+
+    #[test]
+    fn hashes_make_the_same_identifiers_as_upstream() {
+        // The hash of "abc".
+        let hash = [
+            0xA9, 0x99, 0x3E, 0x36, 0x47, 0x06, 0x81, 0x6A, 0xBA, 0x3E, 0x25, 0x71, 0x78, 0x50,
+            0xC2, 0x6C, 0x9C, 0xD0, 0xD8, 0x9D,
+        ];
+        let id = Uuid::parse(b"363e99a9-0647-5a81-7a3e-6cc250787125");
+        assert_eq!(Some(uuid_from_sha1(&hash)), id);
     }
 }

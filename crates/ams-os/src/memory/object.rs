@@ -7,10 +7,16 @@ use core::fmt;
 use core::marker::PhantomData;
 use core::mem::ManuallyDrop;
 use core::ptr::{slice_from_raw_parts_mut, with_exposed_provenance_mut};
+use core::sync::atomic::{
+    AtomicU32,
+    Ordering::{Acquire, Relaxed, Release},
+    fence,
+};
 
 use ams_results::{Error, Result, os, svc};
 use ams_svc::{Handle, MemoryPermission};
 use ams_svc_user::OwnedHandle;
+use bytemuck::Pod;
 
 use super::{check_size, convert};
 use crate::address_space::AddressSpace;
@@ -97,15 +103,33 @@ object_kinds! {
     Io(map_io_region, unmap_io_region, &[IN_USE]);
 }
 
+/// A kind of memory object that is ordinary memory, and not hardware.
+pub trait DataKind: ObjectKind {
+    /// Whether the kernel ignores the permission when it maps the memory.
+    #[doc(hidden)]
+    const IS_ALWAYS_WRITABLE: bool;
+}
+
+impl DataKind for Shared {
+    const IS_ALWAYS_WRITABLE: bool = false;
+}
+
+impl DataKind for Transfer {
+    const IS_ALWAYS_WRITABLE: bool = true;
+}
+
 /// Memory that is an object of the kernel. It can be mapped once at a time.
 ///
-/// The owner of the memory, other processes or the hardware can change a mapping at any time.
-/// [`Self::map`] returns a pointer for that reason. It is valid until [`Self::unmap`] or until the
-/// object is dropped.
+/// The owner of the memory, other processes or the hardware can change a mapping at any time, so
+/// there are no references to it. [`Self::read`] and [`Self::write`] copy data. [`Self::map`] also
+/// returns a pointer for other uses. It is valid until [`Self::unmap`] or until the object is
+/// dropped.
 pub struct MemoryObject<K: ObjectKind> {
     handle: OwnedHandle,
     size: usize,
     address: Option<usize>,
+    /// The permission of the mapping.
+    permission: MemoryPermission,
     kind: PhantomData<K>,
 }
 
@@ -138,6 +162,7 @@ impl<K: ObjectKind> MemoryObject<K> {
             handle,
             size,
             address: None,
+            permission: MemoryPermission::NONE,
             kind: PhantomData,
         }
     }
@@ -205,6 +230,7 @@ impl<K: ObjectKind> MemoryObject<K> {
             |address| unmap::<K>(handle, address, size),
         )?;
         self.address = Some(address);
+        self.permission = permission;
         Ok(slice_from_raw_parts_mut(
             with_exposed_provenance_mut(address),
             size,
@@ -219,6 +245,111 @@ impl<K: ObjectKind> MemoryObject<K> {
         if let Some(address) = self.address.take() {
             unmap::<K>(self.handle.raw(), address, self.size);
         }
+    }
+}
+
+/// Access to mapped memory in units of four bytes, each of which is read or written at once.
+///
+/// All of these functions panic if the memory is not mapped, if the value is not inside of it, or if
+/// the offset or the size of the value is not a multiple of four bytes. Those that write panic if
+/// the mapping is read-only.
+impl<K: DataKind> MemoryObject<K> {
+    /// Returns `count` units from an offset on.
+    fn words(&self, offset: usize, size: usize) -> &[AtomicU32] {
+        const WORD_SIZE: usize = size_of::<u32>();
+
+        assert!(
+            offset.is_multiple_of(WORD_SIZE) && size.is_multiple_of(WORD_SIZE),
+            "the value is not made of whole words"
+        );
+        let memory = self.memory().expect("the memory is not mapped");
+        let words = slice_from_raw_parts_mut(memory.cast(), memory.len() / WORD_SIZE);
+        // SAFETY: The mapping has this size, is aligned to a page and stays until `self` changes.
+        // Others may change the memory, which is fine for atomics.
+        let words: &[AtomicU32] = unsafe { &*words };
+        &words[offset / WORD_SIZE..][..size / WORD_SIZE]
+    }
+
+    fn writable_words(&self, offset: usize, size: usize) -> &[AtomicU32] {
+        assert!(
+            K::IS_ALWAYS_WRITABLE || self.permission.contains(MemoryPermission::WRITE),
+            "the memory is read-only"
+        );
+        self.words(offset, size)
+    }
+
+    /// Returns the value at an offset. If somebody writes it at the same time, it can be a mixture.
+    pub fn read<T: Pod>(&self, offset: usize) -> T {
+        load(self.words(offset, size_of::<T>()))
+    }
+
+    /// Writes a value to an offset.
+    pub fn write<T: Pod>(&self, offset: usize, value: &T) {
+        store(self.writable_words(offset, size_of::<T>()), value);
+    }
+
+    /// Returns the last value that [`Self::write_versioned`] wrote to the same offset, always as a
+    /// whole.
+    #[doc(alias = "LoadFromLockFreeAtomicType")]
+    pub fn read_versioned<T: Pod>(&self, offset: usize) -> T {
+        let (counter, copies) = split::<T>(self.words(offset, versioned_size::<T>()));
+        loop {
+            let count = counter.load(Relaxed);
+            fence(Acquire);
+            let value = load(copies[count as usize % 2]);
+            fence(Acquire);
+            if counter.load(Relaxed) == count {
+                return value;
+            }
+        }
+    }
+
+    /// Replaces a value that others read with [`Self::read_versioned`]. Only one thread may do this
+    /// at a time, or readers can get a mixture.
+    ///
+    /// The value takes [`versioned_size`] bytes. There are two copies and a counter in front of
+    /// them, which tells which one is complete. Memory with zeros has the value zero.
+    #[doc(alias = "StoreToLockFreeAtomicType")]
+    pub fn write_versioned<T: Pod>(&self, offset: usize, value: &T) {
+        let (counter, copies) = split::<T>(self.writable_words(offset, versioned_size::<T>()));
+        let count = counter.load(Relaxed).wrapping_add(1);
+        // Readers of the copy must see that the counter has left it before it changes.
+        fence(Release);
+        store(copies[count as usize % 2], value);
+        fence(Release);
+        counter.store(count, Relaxed);
+    }
+}
+
+/// Returns the size of a value that [`MemoryObject::write_versioned`] writes.
+#[doc(alias = "LockFreeAtomicType")]
+#[must_use]
+pub const fn versioned_size<T>() -> usize {
+    copies_offset::<T>() + 2 * size_of::<T>()
+}
+
+const fn copies_offset<T>() -> usize {
+    size_of::<u32>().next_multiple_of(align_of::<T>())
+}
+
+fn split<T>(words: &[AtomicU32]) -> (&AtomicU32, [&[AtomicU32]; 2]) {
+    let copies = &words[copies_offset::<T>() / size_of::<u32>()..];
+    (&words[0], copies.split_at(copies.len() / 2).into())
+}
+
+fn load<T: Pod>(words: &[AtomicU32]) -> T {
+    let mut value = T::zeroed();
+    let (target, _) = bytemuck::bytes_of_mut(&mut value).as_chunks_mut();
+    for (bytes, word) in target.iter_mut().zip(words) {
+        *bytes = word.load(Relaxed).to_ne_bytes();
+    }
+    value
+}
+
+fn store<T: Pod>(words: &[AtomicU32], value: &T) {
+    let (source, _) = bytemuck::bytes_of(value).as_chunks();
+    for (bytes, word) in source.iter().zip(words) {
+        word.store(u32::from_ne_bytes(*bytes), Relaxed);
     }
 }
 

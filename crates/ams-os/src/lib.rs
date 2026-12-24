@@ -53,12 +53,14 @@ mod waiters;
 
 pub use abort::{abort_result, abort_with, expect_success};
 pub use cache::flush_data_cache;
+#[cfg(target_os = "horizon")]
+pub use cache::flush_entire_data_cache;
 pub use event::{ClearMode, Event, InterruptEvent, KernelEvent, SystemEvent, TimerEvent};
 pub use firmware::{set_target_firmware, target_firmware};
 pub use loan::LoanSlot;
 pub use memory::{
-    MemoryBlock, SharedMemory, TransferMemory, memory_heap_size, set_memory_heap_size,
-    set_memory_permission, set_memory_uncached,
+    MemoryBlock, SharedMemory, TransferMemory, memory_heap_address, memory_heap_size,
+    set_memory_heap_size, set_memory_permission, set_memory_uncached,
 };
 pub use multi_wait::{
     MultiWait, MultiWaitHolder, ReceiveError, reply_and_receive, try_wait_any, wait_any,
@@ -68,12 +70,14 @@ pub use process::{
     current_process_id, current_program_id, free_thread_count, idle_tick_count, program_id,
 };
 pub use queue::{LightMessageQueue, MessageQueue};
-pub use random::{fill_random, random_below, random_u64, random_uuid};
+pub use random::{fill_random, random_below, random_u64, random_uuid, uuid_from_sha1};
 pub use sync::{
     Barrier, BusyMutex, ConditionVariable, LightEvent, LightSemaphore, Mutex, MutexGuard,
     RecursiveMutex, RwBusyMutex, RwLock, Semaphore, WaitStatus,
 };
-pub use tick::{system_tick, system_tick_frequency, system_tick_ordered, tick_to_time_span};
+pub use tick::{
+    system_tick, system_tick_frequency, system_tick_ordered, tick_to_time_span, time_span_to_tick,
+};
 
 /// The size of a page of memory.
 #[doc(alias = "MemoryPageSize")]

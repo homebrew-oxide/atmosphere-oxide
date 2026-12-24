@@ -3,10 +3,11 @@
 
 use core::num::NonZeroU32;
 
-use ams_os::{system_tick, target_firmware, tick_to_time_span};
+use ams_os::{SharedMemory, system_tick, target_firmware, tick_to_time_span};
 use ams_results::{Error, Result, svc};
 use ams_sf::{Session, TargetFirmware};
 use ams_sm::{ServiceManager, ServiceName};
+use ams_svc_user::MemoryPermission;
 use ams_util::TimeSpan;
 use bytemuck::{Pod, Zeroable};
 
@@ -14,7 +15,6 @@ use crate::PosixTime;
 use crate::interface::{
     StaticServiceClient, SteadyClockClient, SteadyClockTimePoint, SystemClockClient,
 };
-use crate::shared::ClockMemory;
 
 /// How much a program may do with the time service.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +65,8 @@ const CLOCK_IS_NOT_SET: Error = match NonZeroU32::new(116 | 102 << 9) {
     None => unreachable!(),
 };
 
+const SHARED_MEMORY_SIZE: usize = 0x1000;
+
 /// Where the values are in the shared memory.
 const STEADY_CLOCK: usize = 0;
 const USER_CLOCK: usize = 0x38;
@@ -81,7 +83,7 @@ struct SystemClockContext {
 #[derive(Debug)]
 enum Source {
     /// \[6.0.0+\] No request is necessary.
-    Memory(ClockMemory),
+    Memory(SharedMemory),
     Sessions {
         user: SystemClockClient<Session>,
         network: SystemClockClient<Session>,
@@ -108,7 +110,9 @@ impl Clocks {
         let service = StaticServiceClient::from(session);
         let source = if target_firmware() >= TargetFirmware::V6_0_0 {
             let memory = service.shared_memory()?.ok_or(svc::INVALID_HANDLE)?;
-            Source::Memory(ClockMemory::new(memory)?)
+            let mut memory = SharedMemory::from_handle(memory, SHARED_MEMORY_SIZE);
+            memory.map(MemoryPermission::READ)?;
+            Source::Memory(memory)
         } else {
             Source::Sessions {
                 user: service.user_system_clock()?.ok_or(svc::INVALID_HANDLE)?,
@@ -134,7 +138,7 @@ impl Clocks {
                     SystemClock::Network => NETWORK_CLOCK,
                 };
                 let steady = steady_time_point(memory);
-                let context: SystemClockContext = memory.read(offset);
+                let context: SystemClockContext = memory.read_versioned(offset);
                 if context.time_point.source_id != steady.source_id {
                     return Err(CLOCK_IS_NOT_SET);
                 }
@@ -160,8 +164,8 @@ impl Clocks {
 }
 
 /// The memory has the nanoseconds at the start of the console.
-fn steady_time_point(memory: &ClockMemory) -> SteadyClockTimePoint {
-    let base: SteadyClockTimePoint = memory.read(STEADY_CLOCK);
+fn steady_time_point(memory: &SharedMemory) -> SteadyClockTimePoint {
+    let base: SteadyClockTimePoint = memory.read_versioned(STEADY_CLOCK);
     let since_start = tick_to_time_span(system_tick()).as_nanos();
     let nanos = base.value.wrapping_add(since_start);
     SteadyClockTimePoint {

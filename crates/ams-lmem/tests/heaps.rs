@@ -7,7 +7,7 @@ use std::alloc::Layout;
 use std::mem::MaybeUninit;
 use std::ptr::NonNull;
 
-use ams_lmem::{Direction, ExpHeap, HeapOptions, UnitHeap};
+use ams_lmem::{DebugFill, Direction, ExpHeap, HeapOptions, UnitHeap};
 use ams_util::TinyMt;
 
 fn memory(size: usize) -> Vec<MaybeUninit<u8>> {
@@ -77,7 +77,7 @@ fn options_fill_memory() {
     let mut memory = memory(0x400);
     let options = HeapOptions {
         zero_allocated: true,
-        debug_fill: true,
+        debug_fill: Some(DebugFill::default()),
     };
     let mut heap = ExpHeap::new(&mut memory, options).unwrap();
     heap.set_group(7);
@@ -92,6 +92,32 @@ fn options_fill_memory() {
         write(block, info.size, 0xFF);
         // SAFETY: The block is in use.
         unsafe { heap.free(block) };
+    }
+}
+
+#[test]
+fn heaps_have_their_own_patterns() {
+    let layout = Layout::from_size_align(0x40, 0x10).unwrap();
+    let custom = DebugFill {
+        allocated: 0x1111_1111,
+        freed: 0x2222_2222,
+        ..DebugFill::default()
+    };
+    for (fill, allocated, freed) in [(DebugFill::default(), 0xF3, 0xD3), (custom, 0x11, 0x22)] {
+        let mut memory = memory(0x400);
+        let options = HeapOptions {
+            debug_fill: Some(fill),
+            ..HeapOptions::default()
+        };
+        let mut heap = ExpHeap::new(&mut memory, options).unwrap();
+        let first = heap.allocate(layout).unwrap();
+        assert!(holds(first, 0x40, allocated));
+        // The block after it keeps the rest of the memory apart.
+        let second = heap.allocate(layout).unwrap();
+        // SAFETY: The block is in use.
+        unsafe { heap.free(first) };
+        assert!(holds(first, 0x40, freed));
+        assert!(holds(second, 0x40, allocated));
     }
 }
 
@@ -114,7 +140,7 @@ fn empty_heap_gets_memory_later() {
 fn units_come_back() {
     let mut memory = memory(UnitHeap::required_size(0x18, 5, 0x10));
     let options = HeapOptions {
-        debug_fill: true,
+        debug_fill: Some(DebugFill::default()),
         ..HeapOptions::default()
     };
     let mut heap = UnitHeap::new(&mut memory, 0x18, 0x10, options).unwrap();

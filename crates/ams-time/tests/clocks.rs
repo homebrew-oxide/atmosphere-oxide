@@ -105,25 +105,18 @@ fn new_versions_read_the_shared_memory() {
         let mut memory =
             SharedMemory::create(0x1000, MemoryPermission::READ_WRITE, MemoryPermission::READ)
                 .unwrap();
-        let mapped = memory.map(MemoryPermission::READ_WRITE).unwrap();
-        let write = |offset: usize, data: &[u8]| {
-            assert!(offset + data.len() <= mapped.len());
-            let target = mapped.cast::<u8>().wrapping_add(offset);
-            // SAFETY: The range is in the mapping, and no other thread runs now.
-            unsafe { target.copy_from_nonoverlapping(data.as_ptr(), data.len()) };
-        };
-        let write_i64 = |offset: usize, value: i64| write(offset, &value.to_le_bytes());
+        memory.map(MemoryPermission::READ_WRITE).unwrap();
 
         // The counter is odd, so the second copy is the complete one.
-        write(0x00, &1_u32.to_le_bytes());
-        write_i64(0x08, -1);
-        write_i64(0x20, 100 * SECOND);
-        write(0x28, &SOURCE);
+        memory.write(0x00, &1_u32);
+        memory.write(0x08, &-1_i64);
+        memory.write(0x20, &(100 * SECOND));
+        memory.write(0x28, &SOURCE);
         // Here it is the first one.
-        write(0x38, &4_u32.to_le_bytes());
-        write_i64(0x40, 5000);
-        write(0x50, &SOURCE);
-        write_i64(0x60, -1);
+        memory.write(0x38, &4_u32);
+        memory.write(0x40, &5000_i64);
+        memory.write(0x50, &SOURCE);
+        memory.write(0x60, &-1_i64);
 
         with_clocks(Some(memory.handle()), |clocks| {
             sleep_thread(10 * SECOND);
@@ -138,9 +131,9 @@ fn new_versions_read_the_shared_memory() {
             let error = clocks.current_time(SystemClock::Network).unwrap_err();
             assert_eq!(error.to_string(), "2116-0102");
 
-            write_i64(0x08, 200 * SECOND);
-            write(0x10, &SOURCE);
-            write(0x00, &2_u32.to_le_bytes());
+            memory.write(0x08, &(200 * SECOND));
+            memory.write(0x10, &SOURCE);
+            memory.write(0x00, &2_u32);
             let later = clocks.steady_time_point().unwrap();
             assert_eq!(later.seconds_since(&steady), Ok(100));
         });

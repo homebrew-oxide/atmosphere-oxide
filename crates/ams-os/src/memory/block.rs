@@ -157,6 +157,13 @@ pub fn set_memory_heap_size(size: usize) -> Result {
     HEAP.lock().resize(size)
 }
 
+/// Returns where the heap of the process begins, or zero before the first call of
+/// [`set_memory_heap_size`].
+#[doc(alias = "GetMemoryHeapAddress")]
+pub fn memory_heap_address() -> usize {
+    HEAP.lock().range.start
+}
+
 /// Returns the size of the heap of the process.
 #[doc(alias = "GetMemoryHeapSize")]
 pub fn memory_heap_size() -> usize {
