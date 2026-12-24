@@ -9,7 +9,16 @@ use ams_crypto::sha256;
 use crate::image::training_overlays;
 use crate::{Error, Result, put_u32, u32_of};
 
-pub(crate) const SIZE: usize = 0x80_0000;
+pub const SIZE: usize = 0x80_0000;
+/// The room of every part that the builder can make too big.
+pub const WARMBOOT_LIMIT: usize = 0x1800;
+pub const TSEC_KEYGEN_LIMIT: usize = 0x2000;
+pub const MARIKO_FATAL_LIMIT: usize = 0x1_C000;
+pub const EXOSPHERE_LIMIT: usize = 0xE000;
+pub const MESOSPHERE_LIMIT: usize = 0xA_A000;
+pub const KIPS_LIMIT: usize = KIPS_END - KIPS;
+pub const FUSEE_LIMIT: usize = 0x2_0000;
+pub const REBOOT_STUB_LIMIT: usize = 0x1000;
 const HEADER: usize = 0x800;
 const CONTENTS: usize = 0x40;
 const KIP_METAS: usize = 0x400;
@@ -42,7 +51,8 @@ pub struct Parts<'a> {
     pub mesosphere: &'a [u8],
     /// The unpacked KIP of the emuMMC program.
     pub emummc: &'a [u8],
-    /// In the order of [`KIP_NAMES`].
+    /// In the order of [`KIP_NAMES`]. An empty one is left out, which only an
+    /// incomplete release does.
     pub kips: [&'a [u8]; 7],
     /// The picture of the boot screen. It is black without one.
     pub splash: Option<&'a [u8]>,
@@ -72,7 +82,7 @@ impl Versions {
 fn place(out: &mut [u8], offset: usize, limit: usize, name: &str, data: &[u8]) -> Result<()> {
     if data.len() > limit {
         return Err(Error::new(format!(
-            "{name} has {:#x} bytes, but only {limit:#x} fit",
+            "{name} has {:#x} bytes, but the limit is {limit:#x}",
             data.len()
         )));
     }
@@ -117,12 +127,17 @@ pub fn build(parts: &Parts<'_>, versions: &Versions) -> Result<Vec<u8>> {
     put_u32(&mut out, 0x04, 0x20);
     put_u32(&mut out, 0x08, 0);
     put_u32(&mut out, 0x0C, u32_of(parts.mesosphere.len())?);
-    put_u32(&mut out, 0x10, u32_of(KIP_NAMES.len())?);
+    let kips: Vec<_> = KIP_NAMES
+        .into_iter()
+        .zip(parts.kips)
+        .filter(|(_, kip)| !kip.is_empty())
+        .collect();
+    put_u32(&mut out, 0x10, u32_of(kips.len())?);
     // The older header of the same file.
     out[0x20..0x24].copy_from_slice(b"FSS0");
     put_u32(&mut out, 0x24, u32_of(SIZE)?);
     put_u32(&mut out, 0x2C, u32_of(CONTENTS)?);
-    put_u32(&mut out, 0x30, u32_of(8 + KIP_NAMES.len())?);
+    put_u32(&mut out, 0x30, u32_of(8 + kips.len())?);
     for (offset, version) in [(0x34, versions.supported), (0x38, versions.release)] {
         out[offset..offset + 4].copy_from_slice(&[0, version.micro, version.minor, version.major]);
     }
@@ -145,30 +160,55 @@ pub fn build(parts: &Parts<'_>, versions: &Versions) -> Result<Vec<u8>> {
         content(&mut out, index, offset, size, kind, name)?;
     }
 
-    place(&mut out, HEADER, 0x1800, "warmboot", parts.warmboot)?;
-    place(&mut out, 0x2000, 0x2000, "tsec_keygen", parts.tsec_keygen)?;
+    place(
+        &mut out,
+        HEADER,
+        WARMBOOT_LIMIT,
+        "warmboot.bin",
+        parts.warmboot,
+    )?;
+    let keygen = parts.tsec_keygen;
+    place(
+        &mut out,
+        0x2000,
+        TSEC_KEYGEN_LIMIT,
+        "tsec_keygen.bin",
+        keygen,
+    )?;
+    let fatal = parts.mariko_fatal;
     place(
         &mut out,
         0x4000,
-        0x1C000,
-        "mariko_fatal",
-        parts.mariko_fatal,
+        MARIKO_FATAL_LIMIT,
+        "mariko_fatal.bin",
+        fatal,
     )?;
     let [erista, mariko] = training_overlays(parts.fusee_program)?;
     out[0x20000..0x34000].copy_from_slice(&erista);
     out[0x34000..0x48000].copy_from_slice(&mariko);
-    place(&mut out, 0x48000, 0xE000, "exosphere", parts.exosphere)?;
-    place(&mut out, 0x56000, 0xAA000, "mesosphere", parts.mesosphere)?;
+    let monitor = parts.exosphere;
+    place(&mut out, 0x48000, EXOSPHERE_LIMIT, "exosphere.bin", monitor)?;
+    let kernel = parts.mesosphere;
+    place(
+        &mut out,
+        0x56000,
+        MESOSPHERE_LIMIT,
+        "mesosphere.bin",
+        kernel,
+    )?;
 
     let mut offset = KIPS;
-    let all =
-        std::iter::once(("emummc", parts.emummc)).chain(KIP_NAMES.into_iter().zip(parts.kips));
+    let all = std::iter::once(("emummc", parts.emummc)).chain(kips);
     for (index, (name, kip)) in all.enumerate() {
         if kip.len() > KIPS_END - offset {
-            return Err(Error::new("the initial processes do not fit into 3 MiB"));
+            return Err(Error::new(format!(
+                "the initial processes do not fit: {name} ends behind their {KIPS_LIMIT:#x} bytes"
+            )));
         }
         out[offset..offset + kip.len()].copy_from_slice(kip);
-        kip_meta(&mut out, index, offset, kip)?;
+        if !kip.is_empty() {
+            kip_meta(&mut out, index, offset, kip)?;
+        }
         if index > 0 {
             content(&mut out, 7 + index, offset, kip.len(), 6, name)?;
         }
@@ -184,7 +224,14 @@ pub fn build(parts: &Parts<'_>, versions: &Versions) -> Result<Vec<u8>> {
         Some(splash) => out[SPLASH..SPLASH + SPLASH_SIZE].copy_from_slice(splash),
         None => out[SPLASH..SPLASH + SPLASH_SIZE].fill(0),
     }
-    place(&mut out, 0x7C_0000, 0x20000, "fusee", parts.fusee)?;
-    place(&mut out, 0x7E_0000, 0x1000, "rebootstub", parts.reboot_stub)?;
+    place(&mut out, 0x7C_0000, FUSEE_LIMIT, "fusee.bin", parts.fusee)?;
+    let stub = parts.reboot_stub;
+    place(
+        &mut out,
+        0x7E_0000,
+        REBOOT_STUB_LIMIT,
+        "rebootstub.bin",
+        stub,
+    )?;
     Ok(out)
 }

@@ -17,6 +17,8 @@ required-features = ["cli"]
 [target.'cfg(not(any(target_os = "horizon", target_os = "none")))'.dependencies]
 ams-common.workspace = true
 ams-crypto.workspace = true
+ams-key-input.workspace = true
+miniz_oxide = "0.8"
 lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
 nx-format = { path = "../../../libnx-oxide/crates/nx-format" }
 bytemuck.workspace = true

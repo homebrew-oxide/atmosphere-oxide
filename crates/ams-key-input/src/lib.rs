@@ -72,6 +72,16 @@ pub fn generate(keys: &[(&str, usize)]) {
     }
 }
 
+/// Checks the text of a key file like [`generate`] does, and returns the names that it does not
+/// have.
+///
+/// # Errors
+///
+/// The text names the line with a mistake, but never shows what is in it.
+pub fn missing<'a>(text: &str, keys: &[(&'a str, usize)]) -> Result<Vec<&'a str>, String> {
+    constants(text, keys).map(|constants| constants.missing)
+}
+
 /// Reads the file, which is empty without the variable.
 fn load() -> Result<String, String> {
     let Some(path) = env::var_os(VARIABLE) else {

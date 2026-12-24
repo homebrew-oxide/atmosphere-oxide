@@ -5,11 +5,12 @@
 //! Python scripts of Atmosphere make from the same inputs.
 
 mod inputs;
+mod release;
 
 use std::path::Path;
 
 use ams_pack::package3::{self, Parts, Versions};
-use ams_pack::{Descriptor, blz, dist, elf::Elf, image, kip, npdm, nro, nso, pfs0, romfs};
+use ams_pack::{Descriptor, blz, dist, elf::Elf, image, kip, npdm, nro, nso, pfs0, romfs, zip};
 use inputs::{DESCRIPTION, Segment, TREE, elf, noise};
 
 fn hash(data: &[u8]) -> String {
@@ -453,6 +454,16 @@ fn package3_matches_build_package3() {
     assert!(package3::build(&parts, &versions).is_err());
 }
 
+/// A program whose content depends on the seed, so that no two are mistaken
+/// for each other.
+fn stand_in(data: &[u8]) -> Vec<u8> {
+    elf(&[0, 1, 2].map(|index| Segment {
+        address: index * 0x10_0000,
+        data: if index == 0 { data } else { &[] },
+        memory_size: if index == 0 { data.len() as u64 } else { 0 },
+    }))
+}
+
 /// A release made from stand-ins for the programs.
 #[test]
 fn dist_lays_out_the_release() {
@@ -465,6 +476,9 @@ fn dist_lays_out_the_release() {
         tsec_keygen: None,
         splash: None,
         revision: 0x1234_5678,
+        revision_name: "main-12345678".to_owned(),
+        allow_missing: false,
+        debug: true,
     };
     let error = dist::dist(&inputs, &root.join("out"))
         .unwrap_err()
@@ -477,22 +491,17 @@ fn dist_lays_out_the_release() {
 
     let kernel = inputs::kernel(0x1000, 0x1000);
     let fusee = noise(0x2B000 + 3 * 0x14000, 9, 256);
-    let plain = |data| {
-        elf(&[0, 1, 2].map(|index| Segment {
-            address: index * 0x10_0000,
-            data: if index == 0 { data } else { &[] },
-            memory_size: if index == 0 { data.len() as u64 } else { 0 },
-        }))
-    };
-    let small = plain(b"program");
-    for (name, target, file) in dist::PROGRAMS {
+    for (seed, (name, target, file)) in (100..).zip(dist::PROGRAMS) {
         let folder = inputs.target.join(target).join("release");
         std::fs::create_dir_all(&folder).unwrap();
         let content = match name {
-            "kernel" => plain(&kernel),
-            "fusee" => plain(&fusee),
+            "kernel" => stand_in(&kernel),
+            "fusee" => stand_in(&fusee),
             "reboot_to_payload" | "daybreak" | "haze" => inputs::nro_program(),
-            _ => small.clone(),
+            "emummc" | "loader" | "ncm" | "pm" | "sm" | "boot" | "spl" | "ams_mitm" => {
+                inputs::program()
+            }
+            _ => stand_in(&noise(0x700, seed, 4)),
         };
         std::fs::write(folder.join(file), content).unwrap();
 
@@ -515,32 +524,44 @@ fn dist_lays_out_the_release() {
     ] {
         std::fs::write(daybreak.join(file), content).unwrap();
     }
+    for icon in [
+        "troposphere/haze/icon.jpg",
+        "troposphere/reboot_to_payload/reboot_to_payload.jpg",
+    ] {
+        let path = inputs.source.join(icon);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "icon").unwrap();
+    }
+    let tsec_keygen = noise(0x100, 1, 256);
     let key = root.join("tsec_keygen.bin");
-    std::fs::write(&key, [0; 0x100]).unwrap();
+    std::fs::write(&key, &tsec_keygen).unwrap();
     inputs.tsec_keygen = Some(key);
 
-    let release = dist::dist(&inputs, &root.join("out")).unwrap();
-    assert!(release.ends_with("atmosphere-1.12.3-12345678"));
+    let out = root.join("out");
+    let made = dist::dist(&inputs, &out).unwrap();
+    assert!(made.folder.ends_with("atmosphere-1.12.3-main-12345678"));
+    assert!(made.missing.is_empty());
+    let check = |folder: &Path, archive: &Path| {
+        release::Release {
+            folder,
+            source: repository(),
+            target: &inputs.target,
+            tsec_keygen: &tsec_keygen,
+            revision: 0x1234_5678,
+        }
+        .check(archive);
+    };
+    check(&made.folder, &made.archive);
     for file in [
-        "atmosphere/package3",
-        "atmosphere/reboot_payload.bin",
-        "atmosphere/stratosphere.romfs",
         "atmosphere/config_templates/exosphere.ini",
         "atmosphere/hbl_html/accessible-urls/accessible-urls.txt",
         "switch/daybreak.nro",
-        "../fusee.bin",
+        "switch/haze.nro",
+        "switch/reboot_to_payload.nro",
     ] {
-        assert!(release.join(file).is_file(), "{file}");
+        assert!(made.folder.join(file).is_file(), "{file}");
     }
-    let image = std::fs::read(release.join("atmosphere/stratosphere.romfs")).unwrap();
-    let romfs = nx_format::romfs::RomFs::new(Image(&image), 0).unwrap();
-    assert!(
-        romfs
-            .open("/atmosphere/contents/0100000000000008/exefs.nsp")
-            .is_ok()
-    );
-
-    let nro = std::fs::read(release.join("switch/daybreak.nro")).unwrap();
+    let nro = std::fs::read(made.folder.join("switch/daybreak.nro")).unwrap();
     let assets = &nro[word(&nro, 0x18) as usize..];
     assert_eq!(&assets[..4], b"ASET");
     let part = |at| &assets[word(assets, at) as usize..][..word(assets, at + 8) as usize];
@@ -551,6 +572,110 @@ fn dist_lays_out_the_release() {
     assert!(romfs.open("/shaders/fill_aa_fsh.dksh").is_ok());
     assert!(romfs.open("/unknown").is_err());
 
-    assert!(dist::dist(&inputs, &root.join("out")).is_err());
+    let elves = release::unzip(&std::fs::read(made.debug_archive.unwrap()).unwrap());
+    assert!(elves.contains_key("exosphere-warmboot.elf"));
+    assert!(elves.contains_key("jpegdec.elf"));
+    assert!(elves.contains_key("dmnt.gen2.elf"));
+    assert!(!elves.contains_key("emummc.elf"));
+    let error = dist::dist(&inputs, &out).unwrap_err().to_string();
+    assert!(error.contains("already there"), "{error}");
+
+    // Without a program, only an incomplete release can be made.
+    for name in ["loader", "ro"] {
+        std::fs::remove_file(
+            inputs
+                .target
+                .join("aarch64-nintendo-switch-freestanding/release")
+                .join(name),
+        )
+        .unwrap();
+    }
+    let error = dist::dist(&inputs, &root.join("partial"))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("the program loader"), "{error}");
+    assert!(!root.join("partial").exists());
+    inputs.allow_missing = true;
+    inputs.debug = false;
+    let partial = dist::dist(&inputs, &root.join("partial")).unwrap();
+    assert_eq!(partial.missing, ["loader", "ro"]);
+    assert!(
+        partial
+            .folder
+            .ends_with("atmosphere-1.12.3-main-12345678-incomplete")
+    );
+
+    assert!(partial.folder.join("INCOMPLETE.txt").is_file());
+    release::Release {
+        folder: &partial.folder,
+        source: repository(),
+        target: &inputs.target,
+        tsec_keygen: &tsec_keygen,
+        revision: 0x1234_5678,
+    }
+    .check(&partial.archive);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn zip_reads_back() {
+    let entries = [
+        ("a/".to_owned(), Vec::new()),
+        ("a/noise".to_owned(), noise(0x1000, 5, 256)),
+        ("text".to_owned(), noise(0x1000, 6, 2)),
+    ];
+    for level in [1, 6] {
+        let files = release::unzip(&zip::build(&entries, level).unwrap());
+        assert!(files.into_iter().eq(entries.iter().cloned()));
+    }
+}
+
+/// Builds every program and checks the release, with made-up keys. It takes long:
+/// `cargo test -p ams-pack --release -- --ignored`
+#[test]
+#[ignore = "builds every program"]
+fn full_release() {
+    let root = std::env::temp_dir().join(format!("ams-pack-release-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let names = include_str!("../../src/keys.tsv")
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let name = fields.next().filter(|name| !name.starts_with('#'))?;
+            let size: usize = fields.next()?.parse().ok()?;
+            Some(format!("{name} = {}\n", "11".repeat(size)))
+        });
+    let keys = root.join("keys");
+    std::fs::write(&keys, names.collect::<String>()).unwrap();
+    let tsec_keygen = vec![0x11; 0x1F00];
+    let key = root.join("tsec_keygen.bin");
+    std::fs::write(&key, &tsec_keygen).unwrap();
+
+    let target = std::env::var_os("AMS_PACK_TEST_TARGET")
+        .map_or_else(|| repository().join("target"), std::path::PathBuf::from);
+    let options = ams_pack::release::Options {
+        repository: repository().to_owned(),
+        target: target.clone(),
+        keys: Some(keys),
+        tsec_keygen: Some(key),
+        splash: None,
+        revision: Some("12345678".to_owned()),
+        allow_missing: true,
+        debug: true,
+    };
+    let made = ams_pack::release::build(&options, &root.join("out")).unwrap();
+    for (name, size, limit) in &made.sizes {
+        println!("{name}: {size:#x} of {limit:#x}");
+    }
+    println!("missing: {}", made.missing.join(", "));
+    release::Release {
+        folder: &made.folder,
+        source: repository(),
+        target: &target,
+        tsec_keygen: &tsec_keygen,
+        revision: 0x1234_5678,
+    }
+    .check(&made.archive);
     std::fs::remove_dir_all(&root).unwrap();
 }

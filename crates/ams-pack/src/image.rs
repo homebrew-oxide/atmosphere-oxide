@@ -10,6 +10,8 @@ use crate::{Error, Result, get_u32, put_u32, put_u64, u32_of};
 /// Where the overlays of the fusee program start, and their size.
 const OVERLAYS: usize = 0x2B000;
 const OVERLAY_SIZE: usize = 0x14000;
+/// A fusee program with room for its three overlays.
+pub const FUSEE_PROGRAM_SIZE: usize = OVERLAYS + 3 * OVERLAY_SIZE;
 /// The part of the first overlay that is loaded from `fusee.bin`.
 const FIRST_OVERLAY_SIZE: usize = 0x11000;
 const PAGE: usize = 0x1000;

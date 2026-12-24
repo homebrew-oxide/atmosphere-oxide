@@ -1,4 +1,6 @@
 [alias]
+# Builds everything and writes the release, see `ams-pack` without arguments.
+ams-pack = "run --release --package ams-pack --features cli --"
 # For the main processor (AArch64). It builds everything, so a program that runs
 # only on the boot processor must be empty for `target_os = "horizon"`.
 build-switch = "build --target aarch64-nintendo-switch-freestanding -Zbuild-std=core,alloc -Zbuild-std-features=compiler-builtins-mem"

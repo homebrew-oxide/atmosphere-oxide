@@ -2,10 +2,10 @@
 // Copyright (c) Atmosphère-NX
 
 //! The file formats of the release: KIP, NSO, NPDM, PFS0, RomFS, NRO, the boot
-//! images and `package3`. [`keys`] prepares an input of the build.
+//! images, `package3` and ZIP, and the build of the whole release. [`keys`] prepares an input of the build.
 //!
-//! Everything works on byte slices. Only [`dist`] and the command line program
-//! touch files.
+//! The formats work on byte slices. Only [`dist`], [`release`] and the command
+//! line program touch files.
 //!
 //! It is empty in builds for the console, which have no `std`.
 
@@ -26,8 +26,10 @@ pub mod nro;
 pub mod nso;
 pub mod package3;
 pub mod pfs0;
+pub mod release;
 pub mod romfs;
 pub mod splash;
+pub mod zip;
 
 use std::fmt;
 use std::path::Path;

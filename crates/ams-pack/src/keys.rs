@@ -55,6 +55,23 @@ fn collect_from(table: &str, read: impl Fn(&str) -> Result<String>) -> Result<St
     }
 }
 
+/// Checks that a file has every key of the list with the right size.
+pub fn check(text: &str) -> Result<()> {
+    let entries: Vec<_> = TABLE.lines().map(Entry::parse).collect::<Result<_>>()?;
+    let names: Vec<_> = entries
+        .iter()
+        .map(|entry| (entry.name, entry.size))
+        .collect();
+    let missing = ams_key_input::missing(text, &names).map_err(Error::new)?;
+    match missing.as_slice() {
+        [] => Ok(()),
+        [first, ..] => Err(Error::new(format!(
+            "{} keys are missing, the first is {first}",
+            missing.len()
+        ))),
+    }
+}
+
 /// The error is only the reason.
 type Found<T> = std::result::Result<T, String>;
 

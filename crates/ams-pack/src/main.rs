@@ -10,12 +10,15 @@ use std::process::ExitCode;
 
 use ams_pack::package3::{self, Parts, Versions};
 use ams_pack::{
-    Descriptor, Error, Result, dist, elf::Elf, image, keys, kip, npdm, nro, nso, pfs0, read, romfs,
-    splash, write,
+    Descriptor, Error, Result, dist, elf::Elf, image, keys, kip, npdm, nro, nso, pfs0, read,
+    release, romfs, splash, write,
 };
 
 const USAGE: &str = "\
 usage: ams-pack <command>
+  build <out> --keys <file> --tsec-keygen <file>
+       [--target-dir <cargo target folder>] [--splash <file>] [--revision <hex>]
+       [--debug] [--allow-missing]         builds every program and writes the release
   kip <elf> <json> <out> [--unpacked]      KIP1, with --unpacked for package3
   kip-flat <kip> <out> <caps-out>          memory image of a KIP, like kip1converter
   nso <elf> <out> [--name <module>]        NSO0
@@ -33,7 +36,8 @@ usage: ams-pack <command>
   keys --from <Atmosphere source folder> <out>
                                            the file for AMS_KEYS
   dist <out> --target <cargo target folder> --tsec-keygen <file>
-       [--source <repository>] [--profile release] [--splash <file>] [--revision <hex>]";
+       [--source <repository>] [--profile release] [--splash <file>] [--revision <hex>]
+       [--debug] [--allow-missing]         the release from programs that are built";
 
 /// Takes `--name value` out of the arguments.
 fn option(arguments: &mut Vec<String>, name: &str) -> Result<Option<String>> {
@@ -103,6 +107,23 @@ fn package3_from(folder: &Path, revision: u32) -> Result<Vec<u8>> {
     )
 }
 
+fn print_release(release: &dist::Release) {
+    for (name, size, limit) in &release.sizes {
+        println!("{name}: {size:#x} of {limit:#x} bytes");
+    }
+    println!("{}", release.folder.display());
+    println!("{}", release.archive.display());
+    if let Some(archive) = &release.debug_archive {
+        println!("{}", archive.display());
+    }
+    if !release.missing.is_empty() {
+        eprintln!(
+            "INCOMPLETE release, not for a console. missing: {}",
+            release.missing.join(", ")
+        );
+    }
+}
+
 fn run(mut arguments: Vec<String>) -> Result<()> {
     if arguments.is_empty() {
         return Err(Error::new(USAGE));
@@ -132,14 +153,30 @@ fn run(mut arguments: Vec<String>) -> Result<()> {
     if command == "keys" {
         original = option(&mut arguments, "--from")?;
     }
-    let revision = if command == "package3" || command == "dist" {
+    let revision = if command == "package3" {
         revision(&mut arguments)?
     } else {
         0
     };
-    let mut inputs = None;
+    let (mut inputs, mut build) = (None, None);
+    let repository = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    if command == "build" {
+        let target = option(&mut arguments, "--target-dir")?
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from));
+        build = Some(release::Options {
+            repository: repository.into(),
+            target: target.unwrap_or_else(|| Path::new(repository).join("target")),
+            keys: option(&mut arguments, "--keys")?.map(PathBuf::from),
+            tsec_keygen: option(&mut arguments, "--tsec-keygen")?.map(PathBuf::from),
+            splash: option(&mut arguments, "--splash")?.map(PathBuf::from),
+            revision: option(&mut arguments, "--revision")?,
+            allow_missing: switch(&mut arguments, "--allow-missing"),
+            debug: switch(&mut arguments, "--debug"),
+        });
+    }
     if command == "dist" {
-        let repository = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let revision = self::revision(&mut arguments)?;
         inputs = Some(dist::Inputs {
             source: option(&mut arguments, "--source")?
                 .map_or_else(|| PathBuf::from(repository), PathBuf::from),
@@ -150,6 +187,9 @@ fn run(mut arguments: Vec<String>) -> Result<()> {
             tsec_keygen: option(&mut arguments, "--tsec-keygen")?.map(PathBuf::from),
             splash: option(&mut arguments, "--splash")?.map(PathBuf::from),
             revision,
+            revision_name: format!("{revision:08x}"),
+            allow_missing: switch(&mut arguments, "--allow-missing"),
+            debug: switch(&mut arguments, "--debug"),
         });
     }
 
@@ -226,10 +266,14 @@ fn run(mut arguments: Vec<String>) -> Result<()> {
             };
             save(out, keys::collect(source)?.as_bytes())
         }
+        ("build", [out]) => {
+            let options = build.expect("set for this command");
+            print_release(&release::build(&options, Path::new(out))?);
+            Ok(())
+        }
         ("dist", [out]) => {
             let inputs = inputs.expect("set for this command");
-            let folder = dist::dist(&inputs, Path::new(out))?;
-            println!("{}", folder.display());
+            print_release(&dist::dist(&inputs, Path::new(out))?);
             Ok(())
         }
         _ => Err(Error::new(USAGE)),
