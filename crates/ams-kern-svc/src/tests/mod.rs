@@ -6,6 +6,7 @@
 use std::vec::Vec;
 
 use ams_kern::debug::Debug;
+use ams_kern::device_space::DeviceSpace;
 use ams_kern::event::Event;
 use ams_kern::interrupt_event::InterruptEvent;
 use ams_kern::io::{IoPool, IoRegion};
@@ -38,6 +39,7 @@ use crate::CALLS;
 mod activity;
 mod address;
 mod debug;
+mod device_space;
 mod event;
 mod info;
 mod io;
@@ -68,7 +70,7 @@ const UNMAPPED: u64 = 0x6F00_0000;
 /// The first address that a process of the tests cannot have.
 const TOO_HIGH: u64 = 1 << 32;
 
-fn free_objects() -> [usize; 14] {
+fn free_objects() -> [usize; 15] {
     [
         InterruptEvent::slab().free(),
         Port::slab().free(),
@@ -84,6 +86,7 @@ fn free_objects() -> [usize; 14] {
         CodeMemory::slab().free(),
         IoPool::slab().free(),
         IoRegion::slab().free(),
+        DeviceSpace::slab().free(),
     ]
 }
 
@@ -110,7 +113,7 @@ impl Default for Start {
 /// The simulation for one test, which has to leave no object behind.
 struct Kernel {
     simulation: Simulation,
-    free: [usize; 14],
+    free: [usize; 15],
 }
 
 impl Kernel {

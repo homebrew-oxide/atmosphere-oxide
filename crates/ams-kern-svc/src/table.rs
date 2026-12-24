@@ -74,12 +74,6 @@ macro_rules! missing_calls {
 missing_calls! {
     [
         SleepSystem sleep_system,
-        CreateDeviceAddressSpace create_device_address_space,
-        AttachDeviceAddressSpace attach_device_address_space,
-        DetachDeviceAddressSpace detach_device_address_space,
-        MapDeviceAddressSpaceByForce map_device_address_space_by_force,
-        MapDeviceAddressSpaceAligned map_device_address_space_aligned,
-        UnmapDeviceAddressSpace unmap_device_address_space,
     ]
     [
         // They have functions for their registers instead.
