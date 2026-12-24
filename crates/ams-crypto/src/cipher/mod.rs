@@ -63,6 +63,9 @@ pub trait KeyInit: BlockCipher + Sized {
     type Key: ByteArray;
 
     fn new(key: &Self::Key) -> Self;
+
+    /// Changes the key without a second cipher on the stack.
+    fn set_key(&mut self, key: &Self::Key);
 }
 
 /// Collects input until a block is full.

@@ -23,7 +23,8 @@ pub enum DrbgError {
 /// bytes of full entropy. `with_derivation` takes entropy of any size.
 #[derive(Clone, Debug)]
 pub struct CtrDrbg<C: KeyInit> {
-    key: C::Key,
+    /// Has the expanded key, because small stacks have no room to expand it for every request.
+    cipher: C,
     counter: Block,
     reseed_counter: u32,
     derives: bool,
@@ -80,7 +81,7 @@ impl<C: KeyInit> CtrDrbg<C> {
 
     fn from_seed(mut seed: [u8; MAX_SEED_SIZE], derives: bool) -> Self {
         let mut drbg = Self {
-            key: C::Key::ZERO,
+            cipher: C::new(&C::Key::ZERO),
             counter: [0; BLOCK_SIZE],
             reseed_counter: 1,
             derives,
@@ -118,47 +119,60 @@ impl<C: KeyInit> CtrDrbg<C> {
             return Err(DrbgError::ReseedRequired);
         }
 
-        let mut seed = [0; MAX_SEED_SIZE];
-        if !additional.is_empty() {
-            if self.derives {
-                seed = Self::derive_seed([additional, &[], &[]]);
-            } else {
-                seed[..Self::SEED_SIZE][..additional.len()].copy_from_slice(additional);
-            }
-            self.update_state(&seed);
+        if additional.is_empty() {
+            self.fill(output, &[]);
+        } else {
+            self.fill_with_additional(output, additional);
         }
-
-        let cipher = C::new(&self.key);
-        for chunk in output.chunks_mut(BLOCK_SIZE) {
-            let block = self.next_block(&cipher);
-            chunk.copy_from_slice(&block[..chunk.len()]);
-        }
-        self.update_state(&seed);
-        clear(&mut seed);
         self.reseed_counter += 1;
         Ok(())
     }
 
-    fn next_block(&mut self, cipher: &C) -> Block {
+    // Requests without additional input do not need the stack for its seed.
+    #[inline(never)]
+    fn fill_with_additional(&mut self, output: &mut [u8], additional: &[u8]) {
+        let mut seed = [0; MAX_SEED_SIZE];
+        if self.derives {
+            seed = Self::derive_seed([additional, &[], &[]]);
+        } else {
+            seed[..Self::SEED_SIZE][..additional.len()].copy_from_slice(additional);
+        }
+        self.update_state(&seed);
+        self.fill(output, &seed);
+        clear(&mut seed);
+    }
+
+    fn fill(&mut self, output: &mut [u8], seed: &[u8]) {
+        for chunk in output.chunks_mut(BLOCK_SIZE) {
+            let block = self.next_block();
+            chunk.copy_from_slice(&block[..chunk.len()]);
+        }
+        self.update_state(seed);
+    }
+
+    fn next_block(&mut self) -> Block {
         self.counter = u128::from_be_bytes(self.counter)
             .wrapping_add(1)
             .to_be_bytes();
         let mut block = self.counter;
-        cipher.encrypt_block(&mut block);
+        self.cipher.encrypt_block(&mut block);
         block
     }
 
-    fn update_state(&mut self, data: &[u8; MAX_SEED_SIZE]) {
-        let cipher = C::new(&self.key);
+    /// Changes the key and the counter. An empty seed counts as zeros.
+    fn update_state(&mut self, seed: &[u8]) {
         let mut state = [0; MAX_SEED_SIZE];
         for chunk in state[..Self::SEED_SIZE].chunks_mut(BLOCK_SIZE) {
-            let block = self.next_block(&cipher);
+            let block = self.next_block();
             chunk.copy_from_slice(&block[..chunk.len()]);
         }
-        xor(&mut state, data);
-        let (key, counter) = state[..Self::SEED_SIZE].split_at(C::Key::LEN);
-        self.key.as_mut().copy_from_slice(key);
+        xor(&mut state, seed);
+        let (new_key, counter) = state[..Self::SEED_SIZE].split_at(C::Key::LEN);
+        let mut key = C::Key::ZERO;
+        key.as_mut().copy_from_slice(new_key);
+        self.cipher.set_key(&key);
         self.counter.copy_from_slice(counter);
+        clear(key.as_mut());
         clear(&mut state);
     }
 
@@ -170,13 +184,15 @@ impl<C: KeyInit> CtrDrbg<C> {
         seed
     }
 
+    // Callers that never derive a seed do not need the stack for it.
+    #[inline(never)]
     fn derive_seed(inputs: [&[u8]; 3]) -> [u8; MAX_SEED_SIZE] {
         let size: usize = inputs.iter().map(|input| input.len()).sum();
         let mut key = C::Key::ZERO;
         for (i, byte) in key.as_mut().iter_mut().enumerate() {
             *byte = i as u8;
         }
-        let cipher = C::new(&key);
+        let mut cipher = C::new(&key);
 
         let mut seed = [0; MAX_SEED_SIZE];
         for (i, chunk) in seed[..Self::SEED_SIZE].chunks_mut(BLOCK_SIZE).enumerate() {
@@ -199,7 +215,7 @@ impl<C: KeyInit> CtrDrbg<C> {
         key.as_mut().copy_from_slice(new_key);
         let mut block = [0; BLOCK_SIZE];
         block.copy_from_slice(last);
-        let cipher = C::new(&key);
+        cipher.set_key(&key);
         for chunk in seed[..Self::SEED_SIZE].chunks_mut(BLOCK_SIZE) {
             cipher.encrypt_block(&mut block);
             chunk.copy_from_slice(&block[..chunk.len()]);

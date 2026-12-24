@@ -52,12 +52,20 @@ pub struct Aes<const KEY: usize, const ROUND_KEYS: usize> {
 
 impl<const KEY: usize, const ROUND_KEYS: usize> Aes<KEY, ROUND_KEYS> {
     pub fn new(key: &[u8; KEY]) -> Self {
+        let mut aes = Self {
+            round_keys: [[0; BLOCK_SIZE]; ROUND_KEYS],
+        };
+        aes.set_key(key);
+        aes
+    }
+
+    /// Changes the key without a second cipher on the stack.
+    pub fn set_key(&mut self, key: &[u8; KEY]) {
         const {
             assert!(matches!(KEY, 16 | 24 | 32) && ROUND_KEYS == KEY / 4 + 7);
         }
         let key_words = KEY / 4;
-        let mut round_keys = [[0; BLOCK_SIZE]; ROUND_KEYS];
-        let words = round_keys.as_flattened_mut().as_chunks_mut::<4>().0;
+        let words = self.round_keys.as_flattened_mut().as_chunks_mut::<4>().0;
         let (head, _) = words.split_at_mut(key_words);
         head.as_flattened_mut().copy_from_slice(key);
 
@@ -65,8 +73,9 @@ impl<const KEY: usize, const ROUND_KEYS: usize> Aes<KEY, ROUND_KEYS> {
         for i in key_words..words.len() {
             let mut word = words[i - 1];
             if i % key_words == 0 {
-                word.rotate_left(1);
-                word = word.map(|byte| SBOX[usize::from(byte)]);
+                // `rotate_left` would need more stack than all the rest.
+                let [a, b, c, d] = word;
+                word = [b, c, d, a].map(|byte| SBOX[usize::from(byte)]);
                 word[0] ^= round_constant;
                 round_constant = times2(round_constant);
             } else if key_words > 6 && i % key_words == 4 {
@@ -75,7 +84,6 @@ impl<const KEY: usize, const ROUND_KEYS: usize> Aes<KEY, ROUND_KEYS> {
             xor(&mut word, &words[i - key_words]);
             words[i] = word;
         }
-        Self { round_keys }
     }
 
     /// Returns the expanded key in the order of encryption.
@@ -90,6 +98,10 @@ impl<const KEY: usize, const ROUND_KEYS: usize> KeyInit for Aes<KEY, ROUND_KEYS>
 
     fn new(key: &[u8; KEY]) -> Self {
         Self::new(key)
+    }
+
+    fn set_key(&mut self, key: &[u8; KEY]) {
+        self.set_key(key);
     }
 }
 
