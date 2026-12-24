@@ -429,7 +429,7 @@ fn damaged_requests_only_hurt_their_client() {
         // A message whose receive list hides how long it is.
         let words = [4 | 15 << 16 | 15 << 20, 2 << 20 | 1023];
         message().write(0, &words);
-        assert_eq!(session.send(None), Err(svc::INVALID_COMBINATION));
+        assert_eq!(session.send(None), Err(svc::MESSAGE_TOO_LARGE));
 
         // A message that does not fit in the thread local region of the server.
         let raw = MessageCounts {
@@ -475,6 +475,7 @@ fn damaged_replies_are_errors_for_the_client() {
             ..counts()
         };
         reply(pointers, Err(svc::INVALID_HANDLE));
+        reply(pointers, Err(svc::INVALID_HANDLE));
         // The handles are only closed if the headers fit.
         let raw = MessageCounts {
             raw: 1000,
@@ -485,15 +486,57 @@ fn damaged_replies_are_errors_for_the_client() {
     let client = |session: KRef<ClientSession>| {
         let process = current::process();
         let num_handles = process.handle_counts().0;
-        for error in [
-            svc::INVALID_COMBINATION,
-            svc::OUT_OF_RESOURCE,
-            svc::INVALID_COMBINATION,
+        // A list with an entry at the address zero is as good as none.
+        let list = MessageCounts {
+            receive_list: ReceiveListCountType::TO_SINGLE_BUFFER,
+            ..counts()
+        };
+        for (request, error) in [
+            (counts(), svc::INVALID_COMBINATION),
+            (counts(), svc::OUT_OF_RESOURCE),
+            (list, svc::OUT_OF_RESOURCE),
+            (counts(), svc::INVALID_COMBINATION),
         ] {
-            write_words(&[]);
+            let layout = begin(message(), request, SpecialHeader::NONE);
+            message().set(layout.receive_list(), ReceiveListEntry::new(0, 0x100));
             assert_eq!(session.send(None), Err(error));
             assert_eq!(process.handle_counts().0, num_handles);
         }
+    };
+    run_pair(&kernel, server, client);
+}
+
+#[test]
+fn raw_data_can_be_longer_than_the_layout() {
+    const RAW: usize = 70;
+    // The receive list starts right after the headers.
+    const OFFSET: u32 = 2 << 20;
+    let kernel = Kernel::new();
+    let server = |session: KRef<ServerSession>| {
+        let process = current::process();
+        let address = heap();
+        write_user(address, [0; 2]);
+        let buffer = UserBuffer::lock(&process, address, PAGE_SIZE).unwrap();
+        wait(&session).unwrap();
+        session.receive(Some(&buffer)).unwrap();
+        write_words(&[]);
+        session.reply(None).unwrap();
+        // Descriptors behind the buffer of the client are not read.
+        wait(&session).unwrap();
+        assert_eq!(session.receive(Some(&buffer)), Err(svc::NOT_FOUND));
+        buffer.unlock(&process).unwrap();
+        let words = [0, 1, 2, 63].map(|index| read_user(address + index * 4));
+        assert_eq!(words, [4, OFFSET | RAW as u32, 1002, 1063]);
+    };
+    let client = |session: KRef<ClientSession>| {
+        message().write(0, &[4, OFFSET | RAW as u32]);
+        for index in 2..64 {
+            message().set_u32(index, 1000 + index as u32);
+        }
+        // The server gets the message, but the same header cannot take a reply.
+        assert_eq!(session.send(None), Err(svc::INVALID_COMBINATION));
+        message().write(0, &[4 | 15 << 20 | 15 << 24, OFFSET]);
+        assert_eq!(session.send(None), Err(svc::INVALID_COMBINATION));
     };
     run_pair(&kernel, server, client);
 }

@@ -292,6 +292,7 @@ impl ReceiveList {
                 .filter(|entry| entry.size() >= size)
                 .map(|entry| ProcessAddress::new(entry.address())),
         }
+        .filter(|address| !address.is_null())
         .ok_or(svc::OUT_OF_RESOURCE)
     }
 }
@@ -326,16 +327,20 @@ impl<'a> Transfer<'a> {
     fn new(from: &'a Party<'a>, to: &'a Party<'a>) -> Result<Self> {
         let (sent, prepared) = (from.headers(), to.headers());
         let list_offset = prepared.header.receive_list_offset();
-        // The layout of a message can end before its data, if that has a wrong
-        // offset for the receive list.
         if prepared.layout.words() > to.len
-            || sent.layout.words().max(sent.end()) > from.len
+            || sent.layout.words() > from.len
             || list_offset != 0 && list_offset < prepared.end()
         {
             return Err(svc::INVALID_COMBINATION);
         }
         if sent.end() > to.len {
             return Err(svc::MESSAGE_TOO_LARGE);
+        }
+        // With an offset for the receive list, a message can be longer than its
+        // layout. Raw data behind the buffer is copied with the rights of the
+        // sender, but the descriptors are read directly.
+        if sent.layout.raw_data() > from.len {
+            return Err(svc::INVALID_COMBINATION);
         }
         Ok(Self {
             from,
