@@ -40,6 +40,18 @@ const STACKS: [RegionType; 3] = [
     RegionType::KERNEL_MISC_EXCEPTION_STACK,
 ];
 
+/// The main thread of the first core prepares everything, which needs more than one
+/// page.
+const START_STACK_SIZE: usize = 4 * PAGE_SIZE;
+
+fn stack_size(core: CoreId, stack: RegionType) -> usize {
+    if core == CoreId::FIRST && stack == RegionType::KERNEL_MISC_MAIN_STACK {
+        START_STACK_SIZE
+    } else {
+        PAGE_SIZE
+    }
+}
+
 /// The region for everything small, which has much more space than it needs.
 #[doc(alias = "MiscRegionMinimumSize")]
 const MIN_MISC_SIZE: usize = 32 * MIB;
@@ -89,14 +101,17 @@ impl<M: Machine> Mapper<'_, M> {
     #[doc(alias = "MapStackForCore")]
     fn add_stacks(&mut self, layout: &mut Layout, core: CoreId) {
         for stack in STACKS {
+            let size = stack_size(core, stack);
             let misc = RegionType::KERNEL_MISC;
-            let address = layout.place(self, PAGE_SIZE, PAGE_SIZE, misc, PAGE_SIZE);
-            let page = self.pages.allocate_page(self.machine);
+            let address = layout.place(self, size, PAGE_SIZE, misc, PAGE_SIZE);
             layout
                 .virtual_regions
-                .insert(address, PAGE_SIZE, stack, core.index() as u32, 0)
+                .insert(address, size, stack, core.index() as u32, 0)
                 .expect("the place is free");
-            self.map_as(address, page.get(), PAGE_SIZE, DATA);
+            for offset in (0..size).step_by(PAGE_SIZE) {
+                let page = self.pages.allocate_page(self.machine);
+                self.map_as(address + offset as u64, page.get(), PAGE_SIZE, DATA);
+            }
         }
     }
 }
@@ -190,7 +205,7 @@ impl Arrangement {
         }
         layout.add_devices(input.firmware, input.log_port);
 
-        let stacks_size = NUM_CORES * STACKS.len() * 2 * PAGE_SIZE;
+        let stacks_size = NUM_CORES * STACKS.len() * 2 * PAGE_SIZE + START_STACK_SIZE;
         let misc_size = 3 * (stacks_size + layout.mapped_size());
         let misc_size = misc_size
             .max(MIN_MISC_SIZE)
@@ -262,12 +277,13 @@ impl Arrangement {
         layout: &mut Layout,
     ) -> PhysicalAddress {
         let start_code = self.tables.physical_address(machine, start_code);
+        let start_page = start_code.align_down(PAGE_SIZE);
         self.tables.unmap_identity(machine);
         self.tables.map(
             machine,
             &mut self.spare_pages,
-            VirtualAddress::new(start_code.get()),
-            start_code,
+            VirtualAddress::new(start_page.get()),
+            start_page,
             PAGE_SIZE,
             CODE,
         );
@@ -328,8 +344,9 @@ mod tests {
         }
     }
 
-    /// Where the page is in the image that stays mapped.
-    const START_CODE: usize = 0x7_0000;
+    /// Where the page is in the image that stays mapped, and the code in it.
+    const START_PAGE: usize = 0x7_0000;
+    const START_CODE: usize = START_PAGE + 0x7C;
 
     struct Fixture {
         machine: Simulated,
@@ -431,7 +448,7 @@ mod tests {
             self.check_linear_memory();
 
             // Only one page is left in the lower half.
-            let page = self.physical(self.loaded.address.get() + START_CODE as u64);
+            let page = self.physical(self.loaded.address.get() + START_PAGE as u64);
             self.check_attributes(page.get(), PAGE_SIZE, CODE);
             assert_eq!(self.physical(page.get()), page);
             assert!(self.is_free(0, page.get() as usize));
@@ -458,18 +475,21 @@ mod tests {
             for core in CoreId::all() {
                 for stack in STACKS {
                     let end = self.layout.stack_top(core, stack).get();
-                    let start = end - PAGE_SIZE as u64;
-                    self.check_attributes(start, PAGE_SIZE, DATA);
+                    let size = stack_size(core, stack);
+                    let start = end - size as u64;
+                    self.check_attributes(start, size, DATA);
                     assert!(self.is_free(end, PAGE_SIZE));
                     assert!(self.is_free(start - PAGE_SIZE as u64, PAGE_SIZE));
-                    let page = self.physical(start);
-                    assert!((tables.start..self.roots.get()).contains(&page.get()));
-                    pages.push(page);
+                    for address in (start..end).step_by(PAGE_SIZE) {
+                        let page = self.physical(address);
+                        assert!((tables.start..self.roots.get()).contains(&page.get()));
+                        pages.push(page);
+                    }
                 }
             }
             pages.sort_unstable();
             pages.dedup();
-            assert_eq!(pages.len(), NUM_CORES * STACKS.len());
+            assert_eq!(pages.len(), NUM_CORES * STACKS.len() + 3);
             let roots_end = self.roots + NUM_PROCESSES * PAGE_SIZE;
             assert_eq!(tables.end(), roots_end.get());
         }
