@@ -94,11 +94,6 @@ const APPLICATIONS: [(&str, &str, &str); 3] = [
     ("haze", "USB File Transfer", "troposphere/haze/icon.jpg"),
 ];
 
-/// The folder of daybreak and the files of its RomFS, which the build of the
-/// program writes.
-const DAYBREAK: &str = "troposphere/daybreak";
-const DAYBREAK_ROMFS: [&str; 2] = ["shaders/fill_aa_fsh.dksh", "shaders/fill_vsh.dksh"];
-
 const TEMPLATES: [(&str, &str); 4] = [
     (
         "stratosphere.ini",
@@ -192,10 +187,6 @@ impl Inputs {
         folder.join(format!("{name}.json"))
     }
 
-    fn daybreak_romfs(&self, name: &str) -> PathBuf {
-        self.source.join(DAYBREAK).join("romfs").join(name)
-    }
-
     /// The programs that the release needs and that `is_missing`.
     pub fn missing_programs(&self, is_missing: impl Fn(&'static str) -> bool) -> Vec<&'static str> {
         PROGRAMS
@@ -226,13 +217,8 @@ impl Inputs {
             .iter()
             .filter(|application| !self.allow_missing || self.is_built(application.0))
             .map(|application| self.source.join(application.2));
-        let shaders = DAYBREAK_ROMFS
-            .iter()
-            .filter(|_| !self.allow_missing || self.is_built("daybreak"))
-            .map(|name| self.daybreak_romfs(name));
         let mut files: Vec<String> = descriptions
             .chain(icons)
-            .chain(shaders)
             .chain(self.tsec_keygen.clone())
             .chain(self.splash.clone())
             .filter(|path| !path.is_file())
@@ -377,14 +363,6 @@ pub fn dist(inputs: &Inputs, out: &Path) -> Result<Release> {
         stratosphere.add_file(&format!("atmosphere/contents/{id:016x}/exefs.nsp"), nsp);
     }
 
-    let mut daybreak_romfs = romfs::Tree::default();
-    if inputs.is_built("daybreak") {
-        for name in DAYBREAK_ROMFS {
-            daybreak_romfs.add_file(name, read(&inputs.daybreak_romfs(name))?);
-        }
-    }
-    let daybreak_romfs = daybreak_romfs.build()?;
-
     let mut files = Files::default();
     for path in FOLDERS {
         files.add_folder(path);
@@ -411,14 +389,11 @@ pub fn dist(inputs: &Inputs, out: &Path) -> Result<Release> {
             version: "1.0.0",
         };
         let icon = read(&inputs.source.join(icon))?;
-        let mut assets = nro::Assets {
+        let assets = nro::Assets {
             icon: &icon,
             control: Some(control),
             romfs: &[],
         };
-        if name == "daybreak" {
-            assets.romfs = &daybreak_romfs;
-        }
         let application = inputs.convert(name, |elf| nro::from_elf(elf, &assets))?;
         files.add(&format!("switch/{name}.nro"), application);
     }

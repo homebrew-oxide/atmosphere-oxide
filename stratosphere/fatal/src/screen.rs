@@ -11,7 +11,7 @@ use core::fmt::{self, Write};
 use ams_common::{GIT_REVISION, RELEASE_VERSION};
 use ams_fatal::{Architecture, STACK_TRACE_DEPTH_MAX, aarch32, aarch64};
 use ams_results::exosphere;
-use ams_truetype::Font;
+use stb_truetype::Font;
 
 use crate::canvas::{Canvas, WHITE, WIDTH};
 use crate::{Crash, Incident, logo};

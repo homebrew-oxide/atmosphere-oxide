@@ -6,7 +6,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::time::Duration;
 
-use ams_nanovg::{Canvas, Scissor};
+use nanovg::Context as Canvas;
 use nx_services::hid::NpadButton;
 use nx_sf::ResultCode;
 
@@ -178,7 +178,9 @@ impl<S: System + 'static> Menu<S> for FileMenu {
         draw::window(canvas, "Select an update directory", WINDOW);
         draw::text_background(canvas, list);
 
-        canvas.set_scissor(Some(Scissor(list)));
+        let [x, y, width, height] = list;
+        canvas.save();
+        canvas.scissor(x, y, width, height);
         for (index, name) in self.folders.iter().enumerate() {
             let style = if index == self.selected {
                 ButtonStyle::FileSelected
@@ -187,6 +189,6 @@ impl<S: System + 'static> Menu<S> for FileMenu {
             };
             draw::button(canvas, name, self.row_area(index), style, time);
         }
-        canvas.set_scissor(None);
+        canvas.restore();
     }
 }

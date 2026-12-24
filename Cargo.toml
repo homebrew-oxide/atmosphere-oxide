@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "exosphere/*", "mesosphere/*", "fusee/*", "stratosphere/*", "examples/*", "tests/*", "thermosphere", "troposphere/reboot_to_payload", "troposphere/haze/*", "troposphere/daybreak", "troposphere/daybreak/core", "troposphere/daybreak/nanovg"]
+members = ["crates/*", "exosphere/*", "mesosphere/*", "fusee/*", "stratosphere/*", "examples/*", "tests/*", "thermosphere", "troposphere/reboot_to_payload", "troposphere/haze/*", "troposphere/daybreak", "troposphere/daybreak/core"]
 
 [workspace.package]
 version = "0.1.0"
@@ -127,7 +127,6 @@ ams-tegra = { path = "crates/ams-tegra" }
 ams-test-harness = { path = "tests/harness" }
 ams-time = { path = "crates/ams-time" }
 ams-tma = { path = "crates/ams-tma" }
-ams-truetype = { path = "crates/ams-truetype" }
 ams-updater = { path = "crates/ams-updater" }
 ams-usb = { path = "crates/ams-usb" }
 ams-util = { path = "crates/ams-util" }
@@ -135,20 +134,25 @@ ams-wec = { path = "crates/ams-wec" }
 bitflags = "2"
 bytemuck = { version = "1", default-features = false, features = ["derive", "min_const_generics"] }
 deko3d = { path = "../deko3d-oxide/crates/deko3d" }
+dk-framework = { path = "../nanovg-deko3d-oxide/crates/dk-framework" }
 libm = "0.2"
+nanovg = { path = "../nanovg-deko3d-oxide/crates/nanovg" }
+nanovg-dk = { path = "../nanovg-deko3d-oxide/crates/nanovg-dk" }
 nx-display = { path = "../libnx-oxide/crates/nx-display" }
 nx-mock = { path = "../libnx-oxide/crates/nx-mock" }
 nx-services = { path = "../libnx-oxide/crates/nx-services" }
 nx-sf = { path = "../libnx-oxide/crates/nx-sf" }
 nx-sys = { path = "../libnx-oxide/crates/nx-sys" }
+stb-truetype = { path = "../nanovg-deko3d-oxide/crates/stb-truetype" }
 
 # The tests of archives encrypt a lot. The ciphers are generic, so they are compiled with their users.
 [profile.dev.package]
 ams-crypto.opt-level = 1
 ams-daybreak.opt-level = 1
 ams-fssystem.opt-level = 1
-ams-nanovg.opt-level = 1
-ams-truetype.opt-level = 1
+fontstash.opt-level = 1
+nanovg.opt-level = 1
+stb-truetype.opt-level = 1
 
 [workspace.lints.rust]
 missing_debug_implementations = "warn"

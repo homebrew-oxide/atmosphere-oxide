@@ -7,16 +7,16 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-ams-nanovg = { path = "../nanovg" }
 bytemuck.workspace = true
 libm.workspace = true
+nanovg.workspace = true
 nx-services = { path = "../../../../libnx-oxide/crates/nx-services" }
 nx-sf = { path = "../../../../libnx-oxide/crates/nx-sf" }
 
 [dev-dependencies]
-ams-nanovg = { path = "../nanovg", features = ["software"] }
-ams-truetype = { workspace = true, features = ["test-font"] }
+nanovg = { workspace = true, features = ["software"] }
 nx-mock = { path = "../../../../libnx-oxide/crates/nx-mock" }
+stb-truetype = { workspace = true, features = ["test-font"] }
 
 [lints]
 workspace = true

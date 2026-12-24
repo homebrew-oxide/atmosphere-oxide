@@ -486,7 +486,6 @@ fn dist_lays_out_the_release() {
     assert!(error.contains("release/daybreak"), "{error}");
     assert!(error.contains("--tsec-keygen"), "{error}");
     assert!(error.contains("daybreak/icon.jpg"), "{error}");
-    assert!(error.contains("shaders/fill_vsh.dksh"), "{error}");
     assert!(!root.join("out").exists());
 
     let kernel = inputs::kernel(0x1000, 0x1000);
@@ -516,17 +515,8 @@ fn dist_lays_out_the_release() {
     let emummc = root.join("emummc-oxide/program");
     std::fs::create_dir_all(&emummc).unwrap();
     std::fs::write(emummc.join("emummc.json"), include_bytes!("emummc.json")).unwrap();
-    let daybreak = inputs.source.join("troposphere/daybreak");
-    std::fs::create_dir_all(daybreak.join("romfs/shaders")).unwrap();
-    for (file, content) in [
-        ("icon.jpg", "icon"),
-        ("romfs/shaders/fill_vsh.dksh", "vertex"),
-        ("romfs/shaders/fill_aa_fsh.dksh", "fragment"),
-        ("romfs/unknown", "is not packed"),
-    ] {
-        std::fs::write(daybreak.join(file), content).unwrap();
-    }
     for icon in [
+        "troposphere/daybreak/icon.jpg",
         "troposphere/haze/icon.jpg",
         "troposphere/reboot_to_payload/reboot_to_payload.jpg",
     ] {
@@ -569,10 +559,6 @@ fn dist_lays_out_the_release() {
     let part = |at| &assets[word(assets, at) as usize..][..word(assets, at + 8) as usize];
     assert_eq!(part(0x08), b"icon");
     assert_eq!(&part(0x18)[..9], b"Daybreak\0");
-    let romfs = nx_format::romfs::RomFs::new(Image(part(0x28)), 0).unwrap();
-    assert!(romfs.open("/shaders/fill_vsh.dksh").is_ok());
-    assert!(romfs.open("/shaders/fill_aa_fsh.dksh").is_ok());
-    assert!(romfs.open("/unknown").is_err());
 
     let elves = release::unzip(&std::fs::read(made.debug_archive.unwrap()).unwrap());
     assert!(elves.contains_key("exosphere-warmboot.elf"));

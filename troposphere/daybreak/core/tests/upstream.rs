@@ -11,8 +11,8 @@ use std::fmt::Write;
 use std::time::Duration;
 
 use ams_daybreak::Daybreak;
-use ams_nanovg::{Frame, Shape, Uniforms, Vertex};
-use common::{Console, canvas};
+use common::{Console, SIZE, canvas};
+use nanovg::{Frame, Shape, Uniforms, Vertex};
 use nx_services::hid::NpadButton;
 
 const SESSIONS: &str = include_str!("golden/sessions.txt");
@@ -48,12 +48,13 @@ fn describe(frame: &Frame) -> String {
         let (name, contours, last) = match &call.shape {
             Shape::Fill { contours, bounds } => ("fill", contours.clone(), bounds.clone()),
             Shape::ConvexFill { contours } => ("convex", contours.clone(), 0..0),
-            Shape::Triangles { vertices, .. } => ("triangles", 0..0, vertices.clone()),
+            Shape::Stroke { .. } => unreachable!("daybreak has no strokes"),
+            Shape::Triangles { vertices } => ("triangles", 0..0, vertices.clone()),
         };
         let contours = &frame.contours[contours];
         let ranges = contours
             .iter()
-            .flat_map(|contour| [contour.fill.clone(), contour.fringe.clone()])
+            .flat_map(|contour| [contour.fill.clone(), contour.stroke.clone()])
             .chain([last]);
         let vertices: Vec<Vertex> = ranges
             .flat_map(|range| &frame.vertices[range.start as usize..range.end as usize])
@@ -141,7 +142,7 @@ fn replay(session: &str) -> String {
                 let touches: Vec<[u32; 2]> = touches.collect();
                 console.prepare_wait();
                 let result = app.update(NpadButton::from_bits_retain(buttons), &touches);
-                canvas.begin_frame();
+                canvas.begin_frame(SIZE[0], SIZE[1], 1.0);
                 app.draw(&mut canvas, time);
                 result
             }

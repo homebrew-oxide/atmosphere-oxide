@@ -8,8 +8,8 @@ mod common;
 use ams_fatal_server::canvas::{HEIGHT, PIXEL_COUNT, WIDTH, pixel_offset};
 use ams_fatal_server::draw;
 use ams_sf::TargetFirmware;
-use ams_truetype::{Font, test_font};
 use common::*;
+use stb_truetype::{Font, test_font};
 
 /// Returns the pixels on the screen, row after row.
 fn picture(name: &str) -> Vec<Vec<u16>> {

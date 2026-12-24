@@ -4,7 +4,7 @@
 use alloc::vec::Vec;
 use core::time::Duration;
 
-use ams_nanovg::Canvas;
+use nanovg::Context as Canvas;
 use nx_services::hid::NpadButton;
 
 use crate::draw::{self, ButtonStyle};

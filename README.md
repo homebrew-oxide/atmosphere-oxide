@@ -23,7 +23,7 @@ atmosphere-oxide is custom firmware for the Nintendo Switch, a Rust rewrite of [
 
 ## Development
 
-Put [libnx-oxide](https://github.com/homebrew-oxide/libnx-oxide) and [deko3d-oxide](https://github.com/homebrew-oxide/deko3d-oxide) in the same folder as this repository, then run the tests on your computer:
+Put [libnx-oxide](https://github.com/homebrew-oxide/libnx-oxide), [deko3d-oxide](https://github.com/homebrew-oxide/deko3d-oxide) and [nanovg-deko3d-oxide](https://github.com/homebrew-oxide/nanovg-deko3d-oxide) in the same folder as this repository, then run the tests on your computer:
 
 ```sh
 cargo test

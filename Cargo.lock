@@ -234,13 +234,13 @@ dependencies = [
 name = "ams-daybreak"
 version = "0.1.0"
 dependencies = [
- "ams-nanovg",
- "ams-truetype",
  "bytemuck",
  "libm",
+ "nanovg",
  "nx-mock",
  "nx-services",
  "nx-sf",
+ "stb-truetype",
 ]
 
 [[package]]
@@ -1220,18 +1220,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ams-nanovg"
-version = "0.1.0"
-dependencies = [
- "ams-nanovg",
- "ams-truetype",
- "bytemuck",
- "deko3d",
- "libm",
- "nx-sf",
-]
-
-[[package]]
 name = "ams-ncm"
 version = "0.1.0"
 dependencies = [
@@ -1770,15 +1758,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ams-truetype"
-version = "0.1.0"
-dependencies = [
- "ams-truetype",
- "libm",
- "ttf-parser",
-]
-
-[[package]]
 name = "ams-updater"
 version = "0.1.0"
 dependencies = [
@@ -1996,8 +1975,10 @@ name = "daybreak"
 version = "0.1.0"
 dependencies = [
  "ams-daybreak",
- "ams-nanovg",
  "deko3d",
+ "dk-framework",
+ "nanovg",
+ "nanovg-dk",
  "nx",
  "nx-display",
 ]
@@ -2022,6 +2003,16 @@ name = "deko3d-maxwell"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+]
+
+[[package]]
+name = "dk-framework"
+version = "0.1.0"
+dependencies = [
+ "deko3d",
+ "nx",
+ "nx-services",
+ "nx-sf",
 ]
 
 [[package]]
@@ -2211,13 +2202,22 @@ dependencies = [
  "ams-sm",
  "ams-svc",
  "ams-svc-user",
- "ams-truetype",
  "ams-util",
  "bytemuck",
  "nx-display",
  "nx-mock",
  "nx-services",
  "nx-sf",
+ "stb-truetype",
+]
+
+[[package]]
+name = "fontstash"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "nx",
+ "stb-truetype",
 ]
 
 [[package]]
@@ -2386,6 +2386,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
 dependencies = [
  "adler2",
+]
+
+[[package]]
+name = "nanovg"
+version = "0.1.0"
+dependencies = [
+ "bitflags",
+ "bytemuck",
+ "fontstash",
+ "libm",
+ "nx",
+ "stb-image",
+ "stb-truetype",
+]
+
+[[package]]
+name = "nanovg-dk"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "deko3d",
+ "nanovg",
+ "nx-sf",
 ]
 
 [[package]]
@@ -2661,6 +2684,21 @@ dependencies = [
  "ams-sm",
  "ams-spl",
  "ams-spl-server",
+]
+
+[[package]]
+name = "stb-image"
+version = "0.1.0"
+dependencies = [
+ "libm",
+]
+
+[[package]]
+name = "stb-truetype"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "ttf-parser",
 ]
 
 [[package]]

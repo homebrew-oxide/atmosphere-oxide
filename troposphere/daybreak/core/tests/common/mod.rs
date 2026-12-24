@@ -12,11 +12,8 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use ams_daybreak::{Daybreak, SCREEN_HEIGHT, SCREEN_WIDTH, System, UpdateService};
-use ams_nanovg::{
-    Canvas, Color, Font, Frame, Picture, Shape, TextStyle, TextureUpdate, Uniforms, Vertex,
-    VerticalAlign,
-};
+use ams_daybreak::{Daybreak, FONT, SCREEN_HEIGHT, SCREEN_WIDTH, System, UpdateService};
+use nanovg::{Context, Flags, Frame, ImageUpdate, Picture, Shape, Uniforms, Vertex, VerticalAlign};
 use nx_mock::{Answer, Mock, Request};
 use nx_services::hid::NpadButton;
 use nx_services::{Client, SystemVersion};
@@ -264,19 +261,23 @@ pub fn validation(result: u32, ex_fat_result: u32, version: u32) -> Vec<u8> {
     bytes
 }
 
-pub static FONT: LazyLock<Vec<u8>> = LazyLock::new(ams_truetype::test_font);
+pub const SIZE: [f32; 2] = [SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32];
 
-pub fn canvas() -> Canvas<'static> {
-    Canvas::new(Font::parse(&FONT).unwrap())
+static FONT_FILE: LazyLock<Vec<u8>> = LazyLock::new(stb_truetype::test_font);
+
+pub fn canvas() -> Context<'static> {
+    let mut context = Context::new(Flags::ANTIALIAS | Flags::STENCIL_STROKES);
+    context.create_font_mem(FONT, &FONT_FILE[..]).unwrap();
+    context
 }
 
 /// The app with its last frame.
 pub struct App {
     pub console: Console,
     app: Daybreak<Console>,
-    canvas: Canvas<'static>,
+    canvas: Context<'static>,
     pub frame: Frame,
-    textures: Vec<TextureUpdate>,
+    images: Vec<ImageUpdate>,
 }
 
 impl App {
@@ -291,7 +292,7 @@ impl App {
             app: Daybreak::new(console.clone(), update_path).unwrap(),
             canvas: canvas(),
             frame: Frame::default(),
-            textures: vec![],
+            images: vec![],
         };
         app.wait();
         app
@@ -300,10 +301,10 @@ impl App {
     pub fn step(&mut self, pressed: NpadButton, touches: &[[u32; 2]]) -> Result<(), ResultCode> {
         self.console.prepare_wait();
         self.app.update(pressed, touches)?;
-        self.canvas.begin_frame();
+        self.canvas.begin_frame(SIZE[0], SIZE[1], 1.0);
         self.app.draw(&mut self.canvas, Duration::from_secs(1));
         self.frame = self.canvas.end_frame().clone();
-        self.textures.extend(self.frame.textures.iter().cloned());
+        self.images.extend(self.frame.images.iter().cloned());
         Ok(())
     }
 
@@ -332,7 +333,7 @@ impl App {
     pub fn picture(&self) -> Picture {
         let mut picture = Picture::new(SCREEN_WIDTH as usize, SCREEN_HEIGHT as usize);
         picture.draw(&Frame {
-            textures: self.textures.clone(),
+            images: self.images.clone(),
             ..self.frame.clone()
         });
         picture
@@ -351,7 +352,7 @@ impl App {
             .calls
             .iter()
             .filter_map(|call| match &call.shape {
-                Shape::Triangles { vertices, .. } => {
+                Shape::Triangles { vertices } => {
                     let vertices = vertices.start as usize..vertices.end as usize;
                     let shape = shape(&self.frame.vertices[vertices]);
                     let is_same = |expected: &Vec<[f32; 2]>| {
@@ -396,13 +397,10 @@ impl App {
 /// Draws one line of text at the upper left corner.
 fn line(text: &str, size: f32) -> Vec<Vertex> {
     let mut canvas = canvas();
-    let style = TextStyle {
-        size,
-        align: VerticalAlign::Top,
-        color: Color::rgb(0, 0, 0),
-    };
-    canvas.begin_frame();
-    canvas.text(0.0, 0.0, &style, text);
+    canvas.begin_frame(SIZE[0], SIZE[1], 1.0);
+    canvas.font_size(size);
+    canvas.text_align(VerticalAlign::Top);
+    canvas.text(0.0, 0.0, text);
     canvas.end_frame().vertices.clone()
 }
 

@@ -37,13 +37,13 @@ mod horizon {
     use ams_sf::{Object, ServerManager, Session};
     use ams_sm::ServiceName;
     use ams_svc_user::set_unsafe_limit;
-    use ams_truetype::Font;
     use nx_services::bpc::BoardPowerControl;
     use nx_services::i2c::I2c;
     use nx_services::pl::SharedFontType;
     use nx_services::psm::PowerStateManager;
     use nx_services::time::{self, ClockType, Time};
     use nx_services::{SystemVersion, spsm};
+    use stb_truetype::Font;
 
     #[global_allocator]
     static HEAP: StaticHeap<0x1_0000> = StaticHeap::new();

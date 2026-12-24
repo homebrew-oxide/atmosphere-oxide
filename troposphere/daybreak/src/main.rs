@@ -23,11 +23,11 @@ mod horizon {
     use alloc::vec::Vec;
     use core::time::Duration;
 
-    use ams_daybreak::Daybreak;
-    use ams_nanovg::{Canvas, Font};
+    use ams_daybreak::{Daybreak, FONT, SCREEN_HEIGHT, SCREEN_WIDTH};
+    use dk_framework::Application;
+    use nanovg::{Context, Flags};
     use nx::app::Services;
     use nx::pad::{self, Pad};
-    use nx::services::applet::{Applet, FocusHandlingMode, FocusState};
     use nx::services::fatal;
     use nx::services::hid::{Hid, NpadStyleTag, TouchScreenState};
     use nx::services::hiddbg::Hiddbg;
@@ -36,10 +36,9 @@ mod horizon {
     use nx::services::spl::General;
     use nx::services::spsm::PowerStateManager;
     use nx::sf::result::LibnxError;
-    use nx::time::Instant;
-    use nx::{Horizon, Result, debug_println, env, fs};
+    use nx::{Horizon, Result, ResultCode, debug_println, env};
 
-    use crate::console::{Console, file_error};
+    use crate::console::Console;
     use crate::graphics::Graphics;
 
     // Allowed for the entry point, which exports symbols.
@@ -62,7 +61,6 @@ mod horizon {
         let (Some(applet), Some(hid)) = (&services.applet, &services.hid) else {
             return Err(LibnxError::NotInitialized.code());
         };
-        fs::mount_own_romfs(&services.fs, "romfs", None).map_err(file_error)?;
         let power = PowerStateManager::open(sm)?;
         let fonts = SharedFonts::open(sm, ServiceType::USER)?;
         let console = Console {
@@ -77,64 +75,45 @@ mod horizon {
         hid.initialize_touch_screen()?;
         let update_path = env::args().get(1).map(String::as_str);
         let daybreak = Daybreak::new(console, update_path)?;
-
-        // Without a lock, the system could end the program in the middle of an installation. Errors
-        // only mean that this kind of applet has no choice.
-        let _ = applet.self_controller().lock_exit();
-        let _ = applet.set_focus_handling_mode(FocusHandlingMode::NO_SUSPEND);
-        let result = show(services, applet, hid, &fonts, daybreak);
-        let _ = applet.set_focus_handling_mode(FocusHandlingMode::SUSPEND_HOME_SLEEP);
-        let _ = applet.self_controller().unlock_exit();
-        result
-    }
-
-    fn show(
-        services: &Services,
-        applet: &Applet<Horizon>,
-        hid: &Hid<Horizon>,
-        fonts: &SharedFonts<Horizon>,
-        mut daybreak: Daybreak<Console>,
-    ) -> Result<()> {
-        let mut graphics = Graphics::new(services)?;
-        let font = fonts.shared_font_by_type(SharedFontType::STANDARD)?;
-        let font = fonts.read(&font)?;
-        let font = Font::parse(&font).map_err(|_| LibnxError::BadInput.code())?;
-        let mut canvas = Canvas::new(font);
         debug_println!("daybreak: {daybreak:?}");
 
-        let mut pad = Pad::default();
-        // The time stands still while the program is not visible.
-        let mut time_before = Duration::ZERO;
-        let is_focused = || applet.focus_state() == FocusState::IN_FOCUS;
-        let mut focused_since = is_focused().then(Instant::now);
-        while applet.main_loop(|_| ()).unwrap_or(true) {
-            match focused_since {
-                None if is_focused() => {
-                    let _ = applet.set_focus_handling_mode(FocusHandlingMode::NO_SUSPEND);
-                    focused_since = Some(Instant::now());
-                }
-                Some(start) if !is_focused() => {
-                    time_before += start.elapsed();
-                    focused_since = None;
-                    let mode = FocusHandlingMode::SUSPEND_HOME_SLEEP_NOTIFY;
-                    let _ = applet.set_focus_handling_mode(mode);
-                }
-                _ => {}
-            }
-            let Some(start) = focused_since else {
-                continue;
-            };
+        let graphics = Graphics::new(services)?;
+        let font = fonts.read(&fonts.shared_font_by_type(SharedFontType::STANDARD)?)?;
+        let mut canvas = Context::new(Flags::ANTIALIAS | Flags::STENCIL_STROKES);
+        canvas
+            .create_font_mem(FONT, font)
+            .map_err(|_| LibnxError::BadInput.code())?;
+        let mut app = App {
+            hid,
+            pad: Pad::default(),
+            daybreak,
+            canvas,
+            graphics,
+        };
+        dk_framework::run(&Horizon, applet, &mut app)
+    }
 
-            pad.update(hid);
-            daybreak.update(pad.buttons_down(), &touches(hid))?;
-            canvas.begin_frame();
-            daybreak.draw(&mut canvas, time_before + start.elapsed());
-            graphics.show(canvas.end_frame())?;
-            if daybreak.is_exit_requested() {
-                break;
-            }
+    struct App<'a> {
+        hid: &'a Hid<Horizon>,
+        pad: Pad,
+        daybreak: Daybreak<Console>,
+        canvas: Context<'static>,
+        graphics: Graphics,
+    }
+
+    impl Application for App<'_> {
+        type Error = ResultCode;
+
+        fn on_frame(&mut self, time: Duration) -> Result<bool> {
+            self.pad.update(self.hid);
+            let pressed = self.pad.buttons_down();
+            self.daybreak.update(pressed, &touches(self.hid))?;
+            let (width, height) = (SCREEN_WIDTH as f32, SCREEN_HEIGHT as f32);
+            self.canvas.begin_frame(width, height, 1.0);
+            self.daybreak.draw(&mut self.canvas, time);
+            self.graphics.show(self.canvas.end_frame())?;
+            Ok(!self.daybreak.is_exit_requested())
         }
-        Ok(())
     }
 
     /// Where fingers are on the screen.

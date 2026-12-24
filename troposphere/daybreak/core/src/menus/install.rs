@@ -3,7 +3,7 @@
 
 use core::time::Duration;
 
-use ams_nanovg::Canvas;
+use nanovg::Context as Canvas;
 use nx_services::async_ipc::AsyncResult;
 use nx_sf::result::{KernelError, LibnxError};
 use nx_sf::{Kernel, ResultCode};

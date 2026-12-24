@@ -6,8 +6,8 @@
 
 mod common;
 
-use ams_nanovg::Picture;
 use common::{App, Console};
+use nanovg::Picture;
 use nx_services::hid::NpadButton;
 
 type Area = [usize; 4];

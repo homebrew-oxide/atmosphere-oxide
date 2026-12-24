@@ -5,7 +5,7 @@
 //! from the SD card, and the client of `ams:su`.
 //!
 //! [`Daybreak`] gets the input of each frame, reaches the console through a [`System`], and draws
-//! on a [`Canvas`](ams_nanovg::Canvas).
+//! on a [`Context`](nanovg::Context).
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -21,6 +21,7 @@ mod menus;
 mod system;
 mod update;
 
+pub use draw::FONT;
 pub use menu::{Daybreak, SCREEN_HEIGHT, SCREEN_WIDTH};
 pub use system::System;
 pub use update::{UpdateInformation, UpdateService, UpdateValidationInfo};

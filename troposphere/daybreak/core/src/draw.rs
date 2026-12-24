@@ -6,8 +6,12 @@
 use alloc::format;
 use core::time::Duration;
 
-use ams_nanovg::{Canvas, Color, Paint, Path, Scissor, TextStyle, VerticalAlign};
 use libm::cos;
+use nanovg::{Color, Context as Canvas, Paint, VerticalAlign, Winding};
+
+/// The name of the font for all texts.
+#[doc(alias = "SwitchStandardFont")]
+pub const FONT: &str = "switch-standard";
 
 const WINDOW_CORNER_RADIUS: f32 = 20.0;
 const TEXT_AREA_CORNER_RADIUS: f32 = 10.0;
@@ -39,10 +43,11 @@ fn selection_color(time: Duration) -> Color {
 }
 
 fn star(canvas: &mut Canvas<'_>, x: f32, y: f32, width: f32) {
-    let path = Path::new()
-        .ellipse(x, y, width, width * 3.0)
-        .ellipse(x, y, width * 3.0, width);
-    canvas.fill(&path, Color::rgb(65, 71, 115));
+    canvas.begin_path();
+    canvas.ellipse(x, y, width, width * 3.0);
+    canvas.ellipse(x, y, width * 3.0, width);
+    canvas.fill_color(Color::rgb(65, 71, 115));
+    canvas.fill();
 }
 
 /// The night sky behind all windows.
@@ -54,7 +59,10 @@ pub(crate) fn background(canvas: &mut Canvas<'_>, width: f32, height: f32) {
         Color::rgb(20, 24, 50),
         Color::rgb(46, 57, 127),
     );
-    canvas.fill(&Path::new().rect(0.0, 0.0, width, height), paint);
+    canvas.begin_path();
+    canvas.rect(0.0, 0.0, width, height);
+    canvas.fill_paint(paint);
+    canvas.fill();
 
     for [x, y, size] in [
         [40.0, 64.0, 3.0],
@@ -75,11 +83,12 @@ pub(crate) fn background(canvas: &mut Canvas<'_>, width: f32, height: f32) {
 /// Draws around a rounded rectangle, but not on it.
 fn shadow(canvas: &mut Canvas<'_>, area: [f32; 4], corner_radius: f32, paint: Paint) {
     let [x, y, width, height] = area;
-    let path = Path::new()
-        .rect(x - 10.0, y - 10.0, width + 20.0, height + 30.0)
-        .rounded_rect(x, y, width, height, corner_radius)
-        .hole();
-    canvas.fill(&path, paint);
+    canvas.begin_path();
+    canvas.rect(x - 10.0, y - 10.0, width + 20.0, height + 30.0);
+    canvas.rounded_rect(x, y, width, height, corner_radius);
+    canvas.path_winding(Winding::HOLE);
+    canvas.fill_paint(paint);
+    canvas.fill();
 }
 
 pub(crate) fn window(canvas: &mut Canvas<'_>, title: &str, area: [f32; 4]) {
@@ -91,8 +100,10 @@ pub(crate) fn window(canvas: &mut Canvas<'_>, title: &str, area: [f32; 4]) {
         Color::rgb(255, 255, 255),
         Color::rgb(188, 214, 234),
     );
-    let path = Path::new().rounded_rect(x, y, width, height, WINDOW_CORNER_RADIUS);
-    canvas.fill(&path, paint);
+    canvas.begin_path();
+    canvas.rounded_rect(x, y, width, height, WINDOW_CORNER_RADIUS);
+    canvas.fill_paint(paint);
+    canvas.fill();
 
     let paint = Paint::box_gradient(
         [x, y + 2.0, width, height],
@@ -103,25 +114,22 @@ pub(crate) fn window(canvas: &mut Canvas<'_>, title: &str, area: [f32; 4]) {
     );
     shadow(canvas, area, WINDOW_CORNER_RADIUS, paint);
 
-    let style = TextStyle {
-        // Long titles get smaller.
-        size: (47.0 - title.len() as f32 * 0.5).min(32.0),
-        align: VerticalAlign::Middle,
-        color: BLACK,
-    };
-    centered_text(canvas, x, y + 40.0, width, &style, title);
+    // Long titles get smaller.
+    let size = (47.0 - title.len() as f32 * 0.5).min(32.0);
+    set_font(canvas, size, VerticalAlign::Middle, BLACK);
+    centered_text(canvas, x, y + 40.0, width, title);
 }
 
-fn centered_text(
-    canvas: &mut Canvas<'_>,
-    x: f32,
-    y: f32,
-    width: f32,
-    style: &TextStyle,
-    text: &str,
-) {
-    let text_width = canvas.text_width(style.size, text);
-    canvas.text(x + width * 0.5 - text_width * 0.5, y, style, text);
+fn set_font(canvas: &mut Canvas<'_>, size: f32, align: VerticalAlign, color: Color) {
+    canvas.font_face(FONT);
+    canvas.font_size(size);
+    canvas.text_align(align);
+    canvas.fill_color(color);
+}
+
+fn centered_text(canvas: &mut Canvas<'_>, x: f32, y: f32, width: f32, text: &str) {
+    let text_width = canvas.text_bounds(0.0, 0.0, text).advance;
+    canvas.text(x + width * 0.5 - text_width * 0.5, y, text);
 }
 
 pub(crate) fn button(
@@ -141,8 +149,10 @@ pub(crate) fn button(
             ACCENT,
             selection_color(time),
         );
-        let path = Path::new().rounded_rect(x, y, width, height, BUTTON_CORNER_RADIUS);
-        canvas.fill(&path, paint);
+        canvas.begin_path();
+        canvas.rounded_rect(x, y, width, height, BUTTON_CORNER_RADIUS);
+        canvas.fill_paint(paint);
+        canvas.fill();
     }
 
     if style != ButtonStyle::File {
@@ -161,50 +171,42 @@ pub(crate) fn button(
         ButtonStyle::Disabled => Color::rgba(0, 0, 0, 64),
         ButtonStyle::Standard | ButtonStyle::File => BLACK,
     };
-    let text_style = TextStyle {
-        size: 20.0,
-        align: VerticalAlign::Middle,
-        color,
-    };
+    set_font(canvas, 20.0, VerticalAlign::Middle, color);
     let middle = y + height * 0.5;
     if matches!(style, ButtonStyle::File | ButtonStyle::FileSelected) {
-        canvas.text(x + 10.0, middle, &text_style, text);
+        canvas.text(x + 10.0, middle, text);
     } else {
-        centered_text(canvas, x, middle, width, &text_style, text);
+        centered_text(canvas, x, middle, width, text);
     }
 }
 
 pub(crate) fn text_background(canvas: &mut Canvas<'_>, area: [f32; 4]) {
     let [x, y, width, height] = area;
-    let path = Path::new().rounded_rect(x, y, width, height, TEXT_AREA_CORNER_RADIUS);
-    canvas.fill(&path, Color::rgba(0, 0, 0, 16));
+    canvas.begin_path();
+    canvas.rounded_rect(x, y, width, height, TEXT_AREA_CORNER_RADIUS);
+    canvas.fill_color(Color::rgba(0, 0, 0, 16));
+    canvas.fill();
 }
 
 /// Draws one line in the middle between `x` and `x + width`.
 pub(crate) fn text(canvas: &mut Canvas<'_>, x: f32, y: f32, width: f32, text: &str) {
-    let style = TextStyle {
-        size: 20.0,
-        align: VerticalAlign::Top,
-        color: BLACK,
-    };
-    centered_text(canvas, x, y, width, &style, text);
+    set_font(canvas, 20.0, VerticalAlign::Top, BLACK);
+    centered_text(canvas, x, y, width, text);
 }
 
 /// `progress` goes from 0 to 1.
 pub(crate) fn progress_text(canvas: &mut Canvas<'_>, x: f32, y: f32, progress: f32) {
-    let style = TextStyle {
-        size: 24.0,
-        align: VerticalAlign::Middle,
-        color: BLACK,
-    };
+    set_font(canvas, 24.0, VerticalAlign::Middle, BLACK);
     let text = format!("{}% complete", (progress * 100.0) as i32);
-    canvas.text(x, y, &style, &text);
+    canvas.text(x, y, &text);
 }
 
 pub(crate) fn progress_bar(canvas: &mut Canvas<'_>, area: [f32; 4], progress: f32) {
     let [x, y, width, height] = area;
-    let path = Path::new().rounded_rect(x, y, width, height, WINDOW_CORNER_RADIUS);
-    canvas.fill(&path, Color::rgba(0, 0, 0, 128));
+    canvas.begin_path();
+    canvas.rounded_rect(x, y, width, height, WINDOW_CORNER_RADIUS);
+    canvas.fill_color(Color::rgba(0, 0, 0, 128));
+    canvas.fill();
 
     if progress > 0.0 {
         let middle = y + 0.5 * height;
@@ -215,27 +217,26 @@ pub(crate) fn progress_bar(canvas: &mut Canvas<'_>, area: [f32; 4], progress: f3
             Color::rgb(128, 126, 230),
         );
         let filled = WINDOW_CORNER_RADIUS + (width - WINDOW_CORNER_RADIUS) * progress;
-        let path = Path::new().rounded_rect(x, y, filled, height, WINDOW_CORNER_RADIUS);
-        canvas.fill(&path, paint);
+        canvas.begin_path();
+        canvas.rounded_rect(x, y, filled, height, WINDOW_CORNER_RADIUS);
+        canvas.fill_paint(paint);
+        canvas.fill();
     }
 }
 
 /// Draws lines of text. When they do not fit, only the last ones are visible.
 pub(crate) fn text_block(canvas: &mut Canvas<'_>, text: &str, area: [f32; 4]) {
-    const LINE_HEIGHT: f32 = 1.3;
     let [x, y, width, height] = area;
-    let style = TextStyle {
-        size: 18.0,
-        align: VerticalAlign::Top,
-        color: BLACK,
-    };
-    canvas.set_scissor(Some(Scissor(area)));
-    let bottom = canvas.text_box_height(width, LINE_HEIGHT, style.size, text);
+    canvas.save();
+    canvas.scissor(x, y, width, height);
+    set_font(canvas, 18.0, VerticalAlign::Top, BLACK);
+    canvas.text_line_height(1.3);
+    let [_, _, _, bottom] = canvas.text_box_bounds(0.0, 0.0, width, text);
     let hidden = if bottom > height {
         bottom - height
     } else {
         0.0
     };
-    canvas.text_box(x, y - hidden, width, LINE_HEIGHT, &style, text);
-    canvas.set_scissor(None);
+    canvas.text_box(x, y - hidden, width, text);
+    canvas.restore();
 }

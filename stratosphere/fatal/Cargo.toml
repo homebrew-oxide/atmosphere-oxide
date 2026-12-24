@@ -23,12 +23,12 @@ ams-settings.workspace = true
 ams-sf.workspace = true
 ams-svc.workspace = true
 ams-svc-user.workspace = true
-ams-truetype.workspace = true
 ams-util.workspace = true
 bytemuck.workspace = true
 nx-display.workspace = true
 nx-services.workspace = true
 nx-sf.workspace = true
+stb-truetype.workspace = true
 
 [target.'cfg(target_os = "horizon")'.dependencies]
 ams-fs-client.workspace = true
@@ -38,8 +38,8 @@ ams-sm.workspace = true
 
 [dev-dependencies]
 ams-fs-mock.workspace = true
-ams-truetype = { workspace = true, features = ["test-font"] }
 nx-mock.workspace = true
+stb-truetype = { workspace = true, features = ["test-font"] }
 
 [lints]
 workspace = true

@@ -3,22 +3,19 @@
 
 //! The screen and the GPU.
 
-use alloc::vec::Vec;
-
 use ams_daybreak::{SCREEN_HEIGHT, SCREEN_WIDTH};
-use ams_nanovg::{Frame, Renderer};
 use deko3d::{
     ClearValue, ColorMask, ColorState, ColorWriteState, CommandBuffer, CommandList, Device,
     DeviceConfig, Error, Image, ImageFlags, ImageFormat, ImageLayout, ImageLayoutConfig, MemBlock,
-    MemBlockFlags, Queue, QueueConfig, QueueFlags, RasterizerState, Scissor, Shader, Swapchain,
-    Viewport,
+    MemBlockFlags, Queue, QueueConfig, QueueFlags, RasterizerState, Scissor, Swapchain, Viewport,
 };
+use nanovg::Frame;
+use nanovg_dk::Renderer;
 use nx::app::Services;
 use nx::services::nv::{DEFAULT_TRANSFER_MEMORY_SIZE, Driver, ServiceType};
-use nx::{Horizon, Result, ResultCode, fs};
+use nx::{Horizon, Result, ResultCode};
 use nx_display::NativeWindow;
 
-use crate::console::file_error;
 #[cfg(feature = "screenshot")]
 use crate::screenshot::Screenshot;
 
@@ -45,14 +42,10 @@ fn graphics_error(error: Error) -> ResultCode {
 
 impl Graphics {
     pub fn new(services: &Services) -> Result<Self> {
-        let shaders = [
-            fs::read("romfs:/shaders/fill_vsh.dksh").map_err(file_error)?,
-            fs::read("romfs:/shaders/fill_aa_fsh.dksh").map_err(file_error)?,
-        ];
-        Self::set_up(services, &shaders).map_err(graphics_error)
+        Self::set_up(services).map_err(graphics_error)
     }
 
-    fn set_up(services: &Services, shaders: &[Vec<u8>; 2]) -> deko3d::Result<Self> {
+    fn set_up(services: &Services) -> deko3d::Result<Self> {
         let (sm, applet) = (&services.sm, services.applet.as_ref());
         let driver = Driver::open(sm, ServiceType::AUTO, applet, DEFAULT_TRANSFER_MEMORY_SIZE)?;
         let device = Device::new(&driver, DeviceConfig::default())?;
@@ -77,14 +70,9 @@ impl Graphics {
             clear(&mut commands, &images[1], &stencil)?,
         ];
 
-        let [vertex, fragment] = shaders;
-        let shaders = [
-            load_shader(&device, vertex)?,
-            load_shader(&device, fragment)?,
-        ];
         Ok(Self {
             queue,
-            renderer: Renderer::new(&device, [SCREEN_WIDTH, SCREEN_HEIGHT], shaders)?,
+            renderer: Renderer::new(&device)?,
             swapchain,
             clear,
             #[cfg(feature = "screenshot")]
@@ -106,14 +94,6 @@ impl Graphics {
             .take(&mut self.queue, &self.swapchain.images()[slot])?;
         self.queue.present_image(&mut self.swapchain, slot)
     }
-}
-
-// Allowed for the GPU, which runs shaders without checks.
-#[allow(unsafe_code)]
-fn load_shader(device: &Device<Horizon>, file: &[u8]) -> deko3d::Result<Shader<Horizon>> {
-    // SAFETY: the files are a part of this program. The shaders in them only use their inputs and
-    // outputs, and the uniforms and the texture that the renderer binds.
-    unsafe { Shader::load(device, file) }
 }
 
 fn create_image(

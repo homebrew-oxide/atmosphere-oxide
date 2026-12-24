@@ -5,7 +5,7 @@
 
 use core::fmt;
 
-use ams_truetype::Font;
+use stb_truetype::Font;
 
 #[doc(alias = "FatalScreenWidth")]
 pub const WIDTH: u32 = 1280;
