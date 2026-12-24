@@ -4,8 +4,8 @@
 //! The boot images, which upstream makes with Python scripts.
 
 use ams_crypto::sha256;
-
-use crate::{Error, Result, get_u32, put_u32, put_u64, u32_of};
+use ams_pack::fields::{get_u32, put_u32, put_u64, u32_of};
+use ams_pack::{Error, Result};
 
 /// Where the overlays of the fusee program start, and their size.
 const OVERLAYS: usize = 0x2B000;

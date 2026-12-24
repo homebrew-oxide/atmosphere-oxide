@@ -9,11 +9,10 @@ mod release;
 
 use std::path::Path;
 
-use ams_pack::package3::{self, Parts, Versions};
-use ams_pack::{
-    Descriptor, blz, dist, elf::Elf, image, kip, npdm, nro, nso, nsp, pfs0, romfs, zip,
-};
-use inputs::{DESCRIPTION, Segment, TREE, elf, noise};
+use ams_dist::package3::{self, Parts, Versions};
+use ams_dist::{dist, image, nro, zip};
+use ams_pack::{Descriptor, kip, npdm};
+use ams_pack_mock::{Segment, elf, noise, program};
 
 fn hash(data: &[u8]) -> String {
     ams_crypto::sha256(data)
@@ -26,12 +25,8 @@ fn repository() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
-fn description() -> Descriptor {
-    Descriptor::parse(DESCRIPTION.as_bytes()).unwrap()
-}
-
 /// The descriptions of the programs that `npdmtool` takes.
-const NPDMS: [(&str, &str); 16] = [
+const NPDMS: [(&str, &str); 15] = [
     (
         "LogManager",
         "f74fbb578aaa62aa100658d128600287e58a9889f39b2a61b3d834104bbc1638",
@@ -92,15 +87,10 @@ const NPDMS: [(&str, &str); 16] = [
         "ro",
         "f02d265ce6788d5bf038880404347bdc7e1de34f6c01ed88c74ae35adc4b16e8",
     ),
-    // Not from a program that upstream builds, but with every field.
-    (
-        "",
-        "cec8b067b24201f9a68edc67c3588789f2e7e1ba63ad9b8dfa639545520d3b34",
-    ),
 ];
 
-/// The descriptions of the initial processes, with the KIP of [`inputs::program`].
-const KIPS: [(&str, &str); 9] = [
+/// The descriptions of the initial processes, with the KIP of [`program`].
+const KIPS: [(&str, &str); 8] = [
     (
         "emummc",
         "43c19055fe72340e5dbe670d11188a741a6329e2e8e2b9f9604ceb6b0495176d",
@@ -133,16 +123,11 @@ const KIPS: [(&str, &str); 9] = [
         "spl",
         "d09ff06b7c68ce8bbd715958a44e75e3863d421ee2fac9cc6c876da64c550c1d",
     ),
-    (
-        "",
-        "469b11ec3bfff4b5176b02d65ec2b36271cac8afa4d92199389f7005a07339d5",
-    ),
 ];
 
 fn repository_description(name: &str) -> Descriptor {
     let path = match name {
-        "" => return description(),
-        "emummc" => "crates/ams-pack/tests/formats/emummc.json".to_owned(),
+        "emummc" => "crates/ams-dist/tests/formats/emummc.json".to_owned(),
         _ => format!("stratosphere/{name}/{name}.json"),
     };
     Descriptor::parse(&ams_pack::read(&repository().join(path)).unwrap()).unwrap()
@@ -150,7 +135,7 @@ fn repository_description(name: &str) -> Descriptor {
 
 #[test]
 fn kip_matches_elf2kip() {
-    let program = inputs::program();
+    let program = program();
     for (name, expected) in KIPS {
         let kip = kip::from_elf(&program, &repository_description(name)).unwrap();
         assert_eq!(hash(&kip), expected, "{name}");
@@ -167,97 +152,6 @@ fn npdm_matches_npdmtool() {
 
 fn word(data: &[u8], offset: usize) -> u32 {
     u32::from_le_bytes(data[offset..offset + 4].try_into().unwrap())
-}
-
-/// `elf2kip` gives such a program no zeroed memory.
-#[test]
-fn zeroed_memory_in_its_own_segment_ends_on_a_page() {
-    let zeroed = |address, memory_size| Segment {
-        address,
-        data: &[],
-        memory_size,
-    };
-    let content = |address, data| Segment {
-        address,
-        data,
-        memory_size: 0x800,
-    };
-    let data = noise(0x800, 1, 256);
-    let program = elf(&[
-        content(0, &data),
-        content(0x1000, &data),
-        content(0x2000, &data),
-        zeroed(0x3000, 0x2348),
-    ]);
-    let kip = kip::from_elf(&program, &description()).unwrap();
-    assert_eq!((word(&kip, 0x50), word(&kip, 0x54)), (0x3000, 0x3000));
-    let nso = nso::from_elf(&program, None).unwrap();
-    assert_eq!(word(&nso, 0x3C), 0x5348 - 0x2800);
-}
-
-#[test]
-fn unpacked_and_flat_kips() {
-    let program = inputs::program();
-    let packed = kip::from_elf(&program, &description()).unwrap();
-    let plain = kip::unpack(&packed).unwrap();
-    assert_eq!(plain[0x1F] & 7, 0);
-    for segment in 0..3 {
-        let header = 0x20 + 0x10 * segment;
-        assert_eq!(word(&plain, header + 4), word(&plain, header + 8));
-    }
-    let loaded = Elf::parse(&program).unwrap().program().unwrap();
-    let (image, capabilities) = kip::flatten(&packed).unwrap();
-    assert_eq!(kip::flatten(&plain).unwrap().0, image);
-    assert_eq!(capabilities, packed[0x80..0x100]);
-    let mut expected = vec![0; image.len()];
-    for (address, data) in loaded.segments {
-        expected[address as usize..address as usize + data.len()].copy_from_slice(data);
-    }
-    assert_eq!(image, expected);
-}
-
-#[test]
-fn blz_unpacks_what_it_packs() {
-    for size in [0, 1, 3, 8, 100, 0x1003, 0x3000] {
-        for range in [1, 3, 256] {
-            let data = noise(size, 5, range);
-            let packed = blz::compress(&data);
-            assert_eq!(packed.len() % 4, 0);
-            assert_eq!(
-                blz::decompress(&packed, size).unwrap(),
-                data,
-                "{size} {range}"
-            );
-        }
-    }
-    assert!(blz::decompress(&[1, 0, 0, 0], 8).is_err());
-}
-
-#[test]
-fn nso_matches_elf2nso_apart_from_the_lz4_choices() {
-    let program = inputs::program();
-    let nso = nso::from_elf(&program, None).unwrap();
-    let mut header = nso[..0x100].to_vec();
-    let loaded = Elf::parse(&program).unwrap().program().unwrap();
-    for (index, (_, data)) in loaded.segments.into_iter().enumerate() {
-        let offset = word(&nso, 0x10 + 0x10 * index) as usize;
-        let size = word(&nso, 0x60 + 4 * index) as usize;
-        let unpacked = lz4_flex::block::decompress(&nso[offset..offset + size], data.len());
-        assert_eq!(unpacked.unwrap(), data);
-    }
-    // The places that depend on the sizes of the compressed segments.
-    for offset in [0x20, 0x30, 0x60, 0x64, 0x68] {
-        header[offset..offset + 4].fill(0);
-    }
-    assert_eq!(
-        hash(&header),
-        "132e0eca940b440a2f80e7d94c0957b2de3135f156fb5c84c896c4dab0019bd8"
-    );
-
-    let named = nso::from_elf(&program, Some("boot2")).unwrap();
-    assert_eq!((word(&named, 0x1C), word(&named, 0x2C)), (0x100, 6));
-    assert_eq!(&named[0x100..0x106], b"boot2\0");
-    assert_eq!(word(&named, 0x10), 0x106);
 }
 
 #[test]
@@ -285,80 +179,6 @@ fn nro_matches_elf2nro_and_nacptool() {
     assert_eq!(
         hash(&nro),
         "a126c0bee04e6523aeebdee48e463fa9cce45798ec4388a76c60ea99d953c50a"
-    );
-}
-
-#[test]
-fn raw_binary_matches_objcopy() {
-    let program = inputs::program();
-    let elf = Elf::parse(&program).unwrap();
-    assert_eq!(
-        hash(&elf.raw_binary(false).unwrap()),
-        "fc8af26e1bb5d537a5305034372c9c8568b4a392969478171c6bdcf6425d1e06"
-    );
-    assert_eq!(
-        hash(&elf.raw_binary(true).unwrap()),
-        "48600b4cfbbcd46eed7dc1993dad778b8412a7f4ade3780058127aaf53c041e2"
-    );
-}
-
-#[test]
-fn romfs_matches_build_romfs() {
-    let mut tree = romfs::Tree::default();
-    for (path, data) in TREE {
-        tree.add_file(path, data.to_vec());
-    }
-    tree.add_directory("emptydir/inner");
-    let mut many = romfs::Tree::default();
-    for (path, data) in inputs::many_files() {
-        many.add_file(&path, data);
-    }
-    // The reference tree for this value has no empty folder.
-    let mut plain = romfs::Tree::default();
-    for (path, data) in TREE {
-        plain.add_file(path, data.to_vec());
-    }
-    assert_eq!(
-        hash(&plain.build().unwrap()),
-        "810a7af699793aee78f5f6469e5bb81daa254c57b40172583ba33c9d1b560621"
-    );
-    assert_eq!(
-        hash(&many.build().unwrap()),
-        "fc96c5440f46e63a1d9cc8325a90cf6e5990c2b596564f7f7fcd6fe5d32aa009"
-    );
-    read_back(&tree.build().unwrap());
-}
-
-struct Image<'a>(&'a [u8]);
-
-impl nx_format::romfs::Source for Image<'_> {
-    type Error = ();
-
-    fn read(&self, offset: u64, buffer: &mut [u8]) -> Result<usize, ()> {
-        let data = self.0.get(offset as usize..).unwrap_or(&[]);
-        let size = data.len().min(buffer.len());
-        buffer[..size].copy_from_slice(&data[..size]);
-        Ok(size)
-    }
-}
-
-/// The reader of the console finds every file.
-fn read_back(image: &[u8]) {
-    let romfs = nx_format::romfs::RomFs::new(Image(image), 0).unwrap();
-    for (path, data) in TREE {
-        let mut file = romfs.open(&format!("/{path}")).unwrap();
-        let mut content = vec![0; data.len()];
-        assert_eq!(file.read(&mut content), Ok(data.len()));
-        assert_eq!(content, data);
-    }
-    assert!(romfs.metadata("/emptydir/inner").unwrap().is_directory());
-}
-
-#[test]
-fn pfs0_matches_build_pfs0() {
-    assert_eq!(
-        hash(&pfs0::build(&[("main", b"code")]).unwrap()),
-        "981c4874b905a6638dd396e26baae122543de3d0323d0bd03e6a1f5e7a770c33"
     );
 }
 
@@ -469,7 +289,7 @@ fn stand_in(data: &[u8]) -> Vec<u8> {
 /// A release made from stand-ins for the programs.
 #[test]
 fn dist_lays_out_the_release() {
-    let root = std::env::temp_dir().join(format!("ams-pack-dist-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("ams-dist-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let mut inputs = dist::Inputs {
         source: root.join("source"),
@@ -499,9 +319,7 @@ fn dist_lays_out_the_release() {
             "kernel" => stand_in(&kernel),
             "fusee" => stand_in(&fusee),
             "reboot_to_payload" | "daybreak" | "haze" => inputs::nro_program(),
-            "emummc" | "loader" | "ncm" | "pm" | "sm" | "boot" | "spl" | "ams_mitm" => {
-                inputs::program()
-            }
+            "emummc" | "loader" | "ncm" | "pm" | "sm" | "boot" | "spl" | "ams_mitm" => program(),
             _ => stand_in(&noise(0x700, seed, 4)),
         };
         std::fs::write(folder.join(file), content).unwrap();
@@ -642,11 +460,11 @@ fn zip_reads_back() {
 }
 
 /// Builds every program and checks the release, with made-up keys. It takes long:
-/// `cargo test -p ams-pack --release -- --ignored`
+/// `cargo test -p ams-dist --release -- --ignored`
 #[test]
 #[ignore = "builds every program"]
 fn full_release() {
-    let root = std::env::temp_dir().join(format!("ams-pack-release-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("ams-dist-release-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let names = include_str!("../../src/keys.tsv")
@@ -663,9 +481,9 @@ fn full_release() {
     let key = root.join("tsec_keygen.bin");
     std::fs::write(&key, &tsec_keygen).unwrap();
 
-    let target = std::env::var_os("AMS_PACK_TEST_TARGET")
+    let target = std::env::var_os("AMS_DIST_TEST_TARGET")
         .map_or_else(|| repository().join("target"), std::path::PathBuf::from);
-    let options = ams_pack::release::Options {
+    let options = ams_dist::release::Options {
         repository: repository().to_owned(),
         target: target.clone(),
         keys: Some(keys),
@@ -676,7 +494,7 @@ fn full_release() {
         debug: true,
         assertions: false,
     };
-    let made = ams_pack::release::build(&options, &root.join("out")).unwrap();
+    let made = ams_dist::release::build(&options, &root.join("out")).unwrap();
     for (name, size, limit) in &made.sizes {
         println!("{name}: {size:#x} of {limit:#x}");
     }
@@ -690,81 +508,4 @@ fn full_release() {
     }
     .check(&made.archive);
     std::fs::remove_dir_all(&root).unwrap();
-}
-
-/// A description of a program that may use some calls and services.
-fn permissions(calls: &str, services: &str) -> Descriptor {
-    let json = format!(
-        r#"{{
-            "name": "example",
-            "program_id": "0x0100000000000009",
-            "program_id_range_min": "0x0100000000000009",
-            "program_id_range_max": "0x0100000000000009",
-            "main_thread_stack_size": "0x4000",
-            "main_thread_priority": 49,
-            "default_cpu_id": 3,
-            "address_space_type": 1,
-            "is_64_bit": true,
-            "is_retail": true,
-            "pool_partition": 2,
-            "filesystem_access": {{ "permissions": "0x0" }},
-            "service_access": [{services}],
-            "kernel_capabilities": [{{ "type": "syscalls", "value": {{ {calls} }} }}]
-        }}"#
-    );
-    Descriptor::parse(json.as_bytes()).unwrap()
-}
-
-#[test]
-fn nsp_has_the_program_and_its_permissions() {
-    let program = inputs::program();
-    let descriptor = permissions("", r#""fatal:u""#);
-    let main = nso::from_elf(&program, None).unwrap();
-    let meta = npdm::from_descriptor(&descriptor).unwrap();
-    let expected = pfs0::build(&[("main", &main), ("main.npdm", &meta)]).unwrap();
-    assert_eq!(nsp::from_elf(&program, &descriptor).unwrap(), expected);
-}
-
-#[test]
-fn names_what_the_description_does_not_allow() {
-    // `svc #0x1F`, `svc #0x21`, `svc #0x7F`, and `brk #0x21`.
-    let code: Vec<u8> = [0xD400_03E1u32, 0xD400_0421, 0xD400_0FE1, 0xD420_0420]
-        .into_iter()
-        .flat_map(u32::to_le_bytes)
-        .collect();
-    let program = stand_in(&code);
-    let services = r#""fatal:u""#;
-    let one = permissions(r#""svcSendSyncRequest": "0x21""#, services);
-    let missing =
-        "\n    \"svcConnectToNamedPort\": \"0x1f\",\n    \"svcCallSecureMonitor\": \"0x7f\"";
-    for warnings in [nsp::warnings(&program, &one), kip::warnings(&program, &one)] {
-        let warnings = warnings.unwrap();
-        assert_eq!(warnings.len(), 1);
-        assert!(warnings[0].ends_with(missing), "{warnings:?}");
-    }
-    // The program may never make them.
-    assert!(nsp::from_elf(&program, &one).is_ok() && kip::from_elf(&program, &one).is_ok());
-
-    let calls = r#""a": "0x1F", "b": "0x21", "c": 127"#;
-    let descriptor = permissions(calls, services);
-    assert!(nsp::warnings(&program, &descriptor).unwrap().is_empty());
-    // Only initial processes can do without services.
-    let descriptor = permissions(calls, "");
-    assert!(kip::from_elf(&program, &descriptor).is_ok());
-    let error = nsp::from_elf(&program, &descriptor).unwrap_err();
-    assert!(error.to_string().contains("service_access"), "{error}");
-}
-
-#[test]
-fn names_a_stack_that_is_not_there() {
-    let program = inputs::program();
-    let warnings = |size: &str| {
-        let json = DESCRIPTION.replace(r#""0x4000""#, size);
-        let descriptor = Descriptor::parse(json.as_bytes()).unwrap();
-        let of_kip = kip::warnings(&program, &descriptor).unwrap().len();
-        (nsp::warnings(&program, &descriptor).unwrap().len(), of_kip)
-    };
-    assert_eq!(warnings(r#""0x4000""#), (0, 0));
-    assert_eq!(warnings(r#""0x4800""#), (0, 1));
-    assert_eq!(warnings("0"), (1, 1));
 }

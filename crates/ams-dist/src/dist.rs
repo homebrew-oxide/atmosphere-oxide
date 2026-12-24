@@ -7,10 +7,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use ams_pack::{Descriptor, Error, Result, elf::Elf, kip, nsp, read, romfs, write};
+
 use crate::package3::{self, Parts, Versions};
-use crate::{
-    Descriptor, Error, Result, elf::Elf, image, kip, nro, nsp, read, regions, romfs, write, zip,
-};
+use crate::{image, nro, regions, zip};
 
 const HORIZON: &str = "aarch64-nintendo-switch-freestanding";
 pub(crate) const BARE: &str = "aarch64-unknown-none-softfloat";

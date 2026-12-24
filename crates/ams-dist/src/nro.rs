@@ -3,8 +3,8 @@
 
 //! NRO, the format of the homebrew applications.
 
-use crate::elf::Elf;
-use crate::{Error, Result, put_u32, put_u64, u32_of};
+use ams_pack::fields::{put_u32, put_u64, u32_of};
+use ams_pack::{Error, Result, elf::Elf};
 
 const PAGE: u32 = 0x1000;
 const NACP_SIZE: usize = 0x4000;

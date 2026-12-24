@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::{Error, Result};
+use ams_pack::{Error, Result};
 
 const TABLE: &str = include_str!("keys.tsv");
 

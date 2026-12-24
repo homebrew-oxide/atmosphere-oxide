@@ -3,9 +3,9 @@
 
 //! ZIP archives like `zip -r` makes them: folders have entries of their own.
 
+use ams_pack::fields::u32_of;
+use ams_pack::{Error, Result};
 use miniz_oxide::deflate::compress_to_vec;
-
-use crate::{Result, u32_of};
 
 const LOCAL_HEADER: u32 = 0x0403_4B50;
 const CENTRAL_HEADER: u32 = 0x0201_4B50;
@@ -50,7 +50,7 @@ pub fn build(entries: &[(String, Vec<u8>)], level: u8) -> Result<Vec<u8>> {
         for value in [crc32(data), u32_of(packed.len())?, u32_of(data.len())?] {
             fields.extend(value.to_le_bytes());
         }
-        let name_size = u16::try_from(path.len()).map_err(|_| crate::Error::new("a long path"))?;
+        let name_size = u16::try_from(path.len()).map_err(|_| Error::new("a long path"))?;
         fields.extend(name_size.to_le_bytes());
         fields.extend(0u16.to_le_bytes());
 
@@ -73,7 +73,7 @@ pub fn build(entries: &[(String, Vec<u8>)], level: u8) -> Result<Vec<u8>> {
         central.extend(offset.to_le_bytes());
         central.extend_from_slice(path.as_bytes());
     }
-    let count = u16::try_from(entries.len()).map_err(|_| crate::Error::new("too many files"))?;
+    let count = u16::try_from(entries.len()).map_err(|_| Error::new("too many files"))?;
     let central_offset = u32_of(out.len())?;
     out.extend_from_slice(&central);
     out.extend(END.to_le_bytes());

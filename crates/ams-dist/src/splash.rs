@@ -7,8 +7,10 @@
 //! The picture is a BMP file without compression, with 24 or 32 bits for each
 //! pixel.
 
+use ams_pack::fields::get_u32;
+use ams_pack::{Error, Result};
+
 use crate::package3::{SIZE, SPLASH, SPLASH_SIZE};
-use crate::{Error, Result, get_u32};
 
 /// The screen is upright in memory, so a picture for the console held as usual
 /// is turned.
@@ -120,7 +122,7 @@ mod tests {
         let mut file = vec![0; 54 + row * height];
         file[..2].copy_from_slice(b"BM");
         for (at, value) in [(10, 54), (14, 40), (18, width), (22, height)] {
-            crate::put_u32(&mut file, at, value as u32);
+            ams_pack::fields::put_u32(&mut file, at, value as u32);
         }
         file[26] = 1;
         file[28] = 24;

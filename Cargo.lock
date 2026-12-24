@@ -313,6 +313,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-dist"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-crypto",
+ "ams-key-input",
+ "ams-pack",
+ "ams-pack-mock",
+ "lz4_flex",
+ "miniz_oxide",
+ "nx-format",
+ "serde_json",
+]
+
+[[package]]
 name = "ams-dmnt"
 version = "0.1.0"
 dependencies = [
@@ -1356,15 +1371,20 @@ dependencies = [
 name = "ams-pack"
 version = "0.1.0"
 dependencies = [
- "ams-common",
  "ams-crypto",
- "ams-key-input",
+ "ams-pack-mock",
  "ams-svc",
  "bytemuck",
  "lz4_flex",
- "miniz_oxide",
  "nx-format",
  "serde_json",
+]
+
+[[package]]
+name = "ams-pack-mock"
+version = "0.1.0"
+dependencies = [
+ "nx-format",
 ]
 
 [[package]]

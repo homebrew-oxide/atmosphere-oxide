@@ -5,7 +5,8 @@
 
 use std::path::Path;
 
-use crate::{Error, Result, put_u32, put_u64, read, u32_of};
+use crate::fields::{put_u32, put_u64, u32_of};
+use crate::{Error, Result, read};
 
 const HEADER: usize = 0x10;
 const ENTRY: usize = 0x18;

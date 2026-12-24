@@ -9,8 +9,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ams_crypto::sha256;
-
-use crate::Image;
+use ams_pack_mock::Image;
 
 const BOOT: &str = "thumbv4t-none-eabi";
 const BARE: &str = "aarch64-unknown-none-softfloat";
@@ -384,7 +383,7 @@ impl Release<'_> {
             self.check_kip(
                 emummc,
                 "emummc",
-                "crates/ams-pack/tests/formats/emummc.json",
+                "crates/ams-dist/tests/formats/emummc.json",
             );
             order.push(emummc);
         }

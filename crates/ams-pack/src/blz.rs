@@ -7,7 +7,8 @@
 //! start of the data stays as it is if packing it would not help. The choices
 //! are those of CUE's `blz`, which the devkitPro tools use.
 
-use crate::{Error, Result, get_u32};
+use crate::fields::get_u32;
+use crate::{Error, Result};
 
 const WINDOW: usize = 0x1002;
 const MIN_MATCH: usize = 3;

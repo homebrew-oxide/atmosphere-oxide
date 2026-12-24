@@ -6,7 +6,8 @@
 use serde_json::{Map, Value};
 
 use crate::descriptor::{array, boolean, bounded, field, flag, number, object, text};
-use crate::{Descriptor, Error, Result, caps, check, put_u32, put_u64, u32_of};
+use crate::fields::{put_u32, put_u64, u32_of};
+use crate::{Descriptor, Error, Result, caps, check};
 
 const META: usize = 0x80;
 const ACID_HEADER: usize = 0x240;

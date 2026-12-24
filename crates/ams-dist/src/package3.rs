@@ -5,9 +5,10 @@
 
 use ams_common::Version;
 use ams_crypto::sha256;
+use ams_pack::fields::{put_u32, u32_of};
+use ams_pack::{Error, Result};
 
 use crate::image::training_overlays;
-use crate::{Error, Result, put_u32, u32_of};
 
 pub const SIZE: usize = 0x80_0000;
 /// The room of every part that the builder can make too big.

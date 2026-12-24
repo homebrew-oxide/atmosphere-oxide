@@ -5,7 +5,8 @@
 
 use crate::descriptor::{bounded, field, flag, number, text};
 use crate::elf::Elf;
-use crate::{Descriptor, Error, Result, blz, caps, check, get_u32, put_u32, put_u64, u32_of};
+use crate::fields::{get_u32, put_u32, put_u64, u32_of};
+use crate::{Descriptor, Error, Result, blz, caps, check};
 
 const HEADER: usize = 0x100;
 const SEGMENTS: usize = 0x20;

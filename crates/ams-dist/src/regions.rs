@@ -6,9 +6,9 @@
 
 use std::path::Path;
 
-use crate::Result;
+use ams_pack::{Result, elf::Elf};
+
 use crate::dist::{BARE, BOOT};
-use crate::elf::Elf;
 
 /// (target, program, linker script in the repository)
 const PROGRAMS: [(&str, &str, &str); 10] = [

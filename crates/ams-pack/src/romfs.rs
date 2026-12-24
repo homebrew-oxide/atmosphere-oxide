@@ -8,7 +8,8 @@ use std::path::Path;
 
 use nx_format::romfs::{DirectoryEntry, FileEntry, Header, NONE};
 
-use crate::{Error, Result, read, u32_of};
+use crate::fields::u32_of;
+use crate::{Error, Result, read};
 
 const DATA_OFFSET: u64 = 0x200;
 

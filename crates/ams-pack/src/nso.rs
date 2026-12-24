@@ -5,8 +5,9 @@
 
 use ams_crypto::sha256;
 
+use crate::Result;
 use crate::elf::Elf;
-use crate::{Result, put_u32, u32_of};
+use crate::fields::{put_u32, u32_of};
 
 const HEADER: usize = 0x100;
 

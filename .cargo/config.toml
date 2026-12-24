@@ -1,6 +1,6 @@
 [alias]
 # Builds everything and writes the release, see `ams-pack` without arguments.
-ams-pack = "run --release --package ams-pack --features cli --"
+ams-pack = "run --release --package ams-dist --features cli --"
 # For the main processor (AArch64). It builds everything, so a program that runs
 # only on the boot processor must be empty for `target_os = "horizon"`. All
 # system modules share one part of the memory, so a release needs all options for

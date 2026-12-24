@@ -13,8 +13,10 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use ams_pack::{Error, Result, elf::Elf, read, write};
+
 use crate::dist::{self, Inputs, Release};
-use crate::{Error, Result, elf::Elf, image, keys, package3, read, write};
+use crate::{image, keys, package3};
 
 const EXOSPHERE_PARTS: &str = "EXOSPHERE_PARTS";
 const FUSEE_PARTS: &str = "FUSEE_PARTS";
