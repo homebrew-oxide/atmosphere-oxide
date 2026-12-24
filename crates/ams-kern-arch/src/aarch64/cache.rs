@@ -38,17 +38,16 @@ fn maintain_level(level: u64, operation: Operation) {
     for way in 0..=u64::from(last_way) {
         for set in 0..=last_set {
             let line = way << way_shift | set << line_shift | level;
-            // SAFETY: Both write lines back to memory before they forget them, so
-            // the program sees the same values.
-            unsafe {
-                match operation {
-                    Operation::Store => {
-                        asm!("dc csw, {}", in(reg) line, options(nostack, preserves_flags))
-                    }
-                    Operation::Flush => {
-                        asm!("dc cisw, {}", in(reg) line, options(nostack, preserves_flags))
-                    }
-                }
+            match operation {
+                // SAFETY: This only writes the line back to memory.
+                Operation::Store => unsafe {
+                    asm!("dc csw, {}", in(reg) line, options(nostack, preserves_flags))
+                },
+                // SAFETY: This writes the line back to memory before the cache
+                // forgets it, so the program sees the same values.
+                Operation::Flush => unsafe {
+                    asm!("dc cisw, {}", in(reg) line, options(nostack, preserves_flags))
+                },
             }
         }
     }

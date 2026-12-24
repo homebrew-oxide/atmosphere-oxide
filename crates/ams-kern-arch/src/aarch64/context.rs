@@ -16,20 +16,26 @@ use super::cpu;
 use super::registers::{read_register, write_register};
 use crate::exception::{ExceptionContext, ThreadFlags};
 
-/// Loads or stores pairs of vector registers.
+/// Loads or stores pairs of vector registers of the process that has used them
+/// last. Each pair has its place in the array at `base`.
 macro_rules! access_fpu {
     ($instruction:literal, $base:expr, $(($first:literal $second:literal))+) => {
-        asm!(
-            ".arch_extension fp",
-            ".arch_extension simd",
-            $(concat!(
-                $instruction, " q", $first, ", q", $second, ", [{base}, #16*", $first, "]"
-            ),)+
-            base = in(reg) $base,
-            options(nostack, preserves_flags),
-        )
+        // SAFETY: The array belongs to the current thread and has a place for each
+        // register. The kernel does not use them itself.
+        unsafe {
+            asm!(
+                ".arch_extension fp",
+                ".arch_extension simd",
+                $(concat!(
+                    $instruction, " q", $first, ", q", $second, ", [{base}, #16*", $first, "]"
+                ),)+
+                base = in(reg) $base,
+                options(nostack, preserves_flags),
+            )
+        }
     };
 }
+
 /// The registers that a function must not change.
 #[repr(C)]
 struct CalleeSaved {
@@ -220,9 +226,11 @@ impl ThreadContext {
         let (fpcr, fpsr) = if is_fpu_enabled() {
             read_fpu_modes()
         } else {
-            // SAFETY: The pointer is valid, and only this thread changes it.
-            let current = unsafe { &*(*cpu::thread_pointer()).fpu.get() };
-            (current.fpcr, current.fpsr)
+            // SAFETY: The context of the current thread is valid.
+            let current = unsafe { &*cpu::thread_pointer() };
+            // SAFETY: Only this thread changes its registers.
+            let fpu = unsafe { &*current.fpu.get() };
+            (fpu.fpcr, fpu.fpsr)
         };
         // SAFETY: The caller promises that nobody uses the context.
         let fpu = unsafe { &mut *self.fpu.get() };
@@ -248,17 +256,14 @@ impl ThreadContext {
         // SAFETY: Only this thread uses its registers.
         let fpu = unsafe { &mut *self.fpu.get() };
         let base = fpu.v.as_mut_ptr();
-        // SAFETY: Each instruction stores two registers to their place in `v`.
-        unsafe {
-            match (flags.contains(ThreadFlags::FPU_64_BIT), is_call) {
-                (true, true) => access_fpu!("stp", base, (8 9) (10 11) (12 13) (14 15)),
-                (true, false) => {
-                    access_fpu!("stp", base, (0 1) (2 3) (4 5) (6 7) (8 9) (10 11) (12 13) (14 15) (16 17) (18 19) (20 21) (22 23) (24 25) (26 27) (28 29) (30 31));
-                }
-                (false, true) => access_fpu!("stp", base, (4 5) (6 7)),
-                (false, false) => {
-                    access_fpu!("stp", base, (0 1) (2 3) (4 5) (6 7) (8 9) (10 11) (12 13) (14 15))
-                }
+        match (flags.contains(ThreadFlags::FPU_64_BIT), is_call) {
+            (true, true) => access_fpu!("stp", base, (8 9) (10 11) (12 13) (14 15)),
+            (true, false) => {
+                access_fpu!("stp", base, (0 1) (2 3) (4 5) (6 7) (8 9) (10 11) (12 13) (14 15) (16 17) (18 19) (20 21) (22 23) (24 25) (26 27) (28 29) (30 31));
+            }
+            (false, true) => access_fpu!("stp", base, (4 5) (6 7)),
+            (false, false) => {
+                access_fpu!("stp", base, (0 1) (2 3) (4 5) (6 7) (8 9) (10 11) (12 13) (14 15))
             }
         }
         (fpu.fpcr, fpu.fpsr) = read_fpu_modes();
@@ -289,14 +294,10 @@ impl ThreadContext {
             );
         }
         let base = fpu.v.as_ptr();
-        // SAFETY: Each instruction loads two registers from their place in `v`.
-        // The kernel does not use them.
-        unsafe {
-            if self.flags().contains(ThreadFlags::FPU_64_BIT) {
-                access_fpu!("ldp", base, (0 1) (2 3) (4 5) (6 7) (8 9) (10 11) (12 13) (14 15) (16 17) (18 19) (20 21) (22 23) (24 25) (26 27) (28 29) (30 31));
-            } else {
-                access_fpu!("ldp", base, (0 1) (2 3) (4 5) (6 7) (8 9) (10 11) (12 13) (14 15));
-            }
+        if self.flags().contains(ThreadFlags::FPU_64_BIT) {
+            access_fpu!("ldp", base, (0 1) (2 3) (4 5) (6 7) (8 9) (10 11) (12 13) (14 15) (16 17) (18 19) (20 21) (22 23) (24 25) (26 27) (28 29) (30 31));
+        } else {
+            access_fpu!("ldp", base, (0 1) (2 3) (4 5) (6 7) (8 9) (10 11) (12 13) (14 15));
         }
     }
 }
@@ -367,8 +368,10 @@ pub unsafe fn switch(
     stack: VirtualAddress,
     next: extern "C-unwind" fn() -> *const ThreadContext,
 ) {
-    // SAFETY: This is the context of the current thread.
-    unsafe { (*from).save_fpu() };
+    // SAFETY: The caller promises that this is the context of the current thread.
+    let current = unsafe { &*from };
+    // SAFETY: As above.
+    unsafe { current.save_fpu() };
     // SAFETY: As the caller promises.
     unsafe { switch_registers(from, is_last, stack.get(), next) };
 }
