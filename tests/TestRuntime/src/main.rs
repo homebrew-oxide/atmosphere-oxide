@@ -3,7 +3,7 @@
 
 //! A system module that checks threads, timers, sessions and memory.
 //!
-//! It prints a line for every check and ends with `system-module: all checks passed`. After a crash
+//! It prints a line for every check and ends with `test-runtime: all checks passed`. After a crash
 //! it prints where that was. The lines go to `OutputDebugString`.
 
 #![cfg_attr(target_os = "horizon", no_std, no_main)]
@@ -59,7 +59,7 @@ fn print(text: fmt::Arguments<'_>) {
         text: [0; 0x80],
         size: 0,
     };
-    let _ = writeln!(line, "system-module: {text}");
+    let _ = writeln!(line, "test-runtime: {text}");
     // There is nobody else to tell about an error.
     let _ = output_debug_string(&line.text[..line.size]);
 }
@@ -337,7 +337,7 @@ impl SystemModule for Example {
     }
 }
 
-system_module!(Example, name = "system-module");
+system_module!(Example, name = "test-runtime");
 
 #[cfg(test)]
 mod tests {

@@ -1,5 +1,5 @@
 [package]
-name = "system-module"
+name = "test-runtime"
 description = "A system module that checks threads, timers, sessions and memory"
 version.workspace = true
 edition.workspace = true

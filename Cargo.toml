@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "exosphere/*", "mesosphere/*", "fusee/*", "stratosphere/*", "examples/*", "tests/*", "thermosphere", "troposphere/reboot_to_payload", "troposphere/haze/*", "troposphere/daybreak", "troposphere/daybreak/core"]
+members = ["crates/*", "exosphere/*", "mesosphere/*", "fusee/*", "stratosphere/*", "tests/*", "thermosphere", "troposphere/reboot_to_payload", "troposphere/haze/*", "troposphere/daybreak", "troposphere/daybreak/core"]
 
 [workspace.package]
 version = "0.1.0"

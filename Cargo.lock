@@ -2801,20 +2801,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "system-module"
-version = "0.1.0"
-dependencies = [
- "ams-common",
- "ams-mem",
- "ams-os",
- "ams-results",
- "ams-runtime",
- "ams-sf",
- "ams-svc-user",
- "ams-util",
-]
-
-[[package]]
 name = "test-fs"
 version = "0.1.0"
 dependencies = [
@@ -2850,6 +2836,20 @@ dependencies = [
  "ams-runtime",
  "ams-svc-user",
  "ams-test-harness",
+ "ams-util",
+]
+
+[[package]]
+name = "test-runtime"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-mem",
+ "ams-os",
+ "ams-results",
+ "ams-runtime",
+ "ams-sf",
+ "ams-svc-user",
  "ams-util",
 ]
 

@@ -1,5 +1,5 @@
 {
-    "name": "system-module",
+    "name": "test-runtime",
     "title_id": "0x010000000000C0DE",
     "title_id_range_min": "0x010000000000C0DE",
     "title_id_range_max": "0x010000000000C0DE",
