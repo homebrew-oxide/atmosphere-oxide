@@ -22,6 +22,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-bpc-mitm"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-mitm",
+ "ams-mitm-core",
+ "ams-mitm-mock",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-sm-mock",
+ "ams-svc-user",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-cal"
 version = "0.1.0"
 dependencies = [
@@ -800,6 +819,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-mitm-core"
+version = "0.1.0"
+dependencies = [
+ "ams-cfg",
+ "ams-common",
+ "ams-crypto",
+ "ams-diag",
+ "ams-emummc-api",
+ "ams-fs",
+ "ams-fs-client",
+ "ams-fs-mock",
+ "ams-ini",
+ "ams-mitm",
+ "ams-mitm-mock",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-runtime",
+ "ams-settings",
+ "ams-sm",
+ "ams-sm-mock",
+ "ams-smc",
+ "ams-spl",
+ "ams-svc",
+ "ams-svc-user",
+ "bytemuck",
+]
+
+[[package]]
+name = "ams-mitm-mock"
+version = "0.1.0"
+dependencies = [
+ "ams-cfg",
+ "ams-crypto",
+ "ams-emummc-api",
+ "ams-fs",
+ "ams-fs-mock",
+ "ams-mitm-core",
+ "ams-results",
+ "ams-sm",
+ "ams-spl",
+]
+
+[[package]]
 name = "ams-ncm"
 version = "0.1.0"
 dependencies = [
@@ -1079,6 +1142,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-sm-mock"
+version = "0.1.0"
+dependencies = [
+ "ams-mitm",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+]
+
+[[package]]
 name = "ams-smc"
 version = "0.1.0"
 dependencies = [
@@ -1235,6 +1310,25 @@ dependencies = [
  "ams-exo-mock",
  "ams-reg",
  "ams-tegra",
+]
+
+[[package]]
+name = "ams_mitm"
+version = "0.1.0"
+dependencies = [
+ "ams-bpc-mitm",
+ "ams-common",
+ "ams-fs-client",
+ "ams-key-input",
+ "ams-mem",
+ "ams-mitm",
+ "ams-mitm-core",
+ "ams-os",
+ "ams-runtime",
+ "ams-sf",
+ "ams-sm",
+ "ams-sm-mock",
+ "ams-svc-user",
 ]
 
 [[package]]

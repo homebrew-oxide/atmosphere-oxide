@@ -1,0 +1,37 @@
+[package]
+name = "ams_mitm"
+description = "The system module between the services of the system and their clients"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The library `ams-mitm` has the same name in the documentation.
+[[bin]]
+name = "ams_mitm"
+path = "src/main.rs"
+doc = false
+
+[dependencies]
+ams-mitm.workspace = true
+ams-bpc-mitm.workspace = true
+ams-mitm-core.workspace = true
+ams-os.workspace = true
+ams-runtime.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-svc-user.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-common.workspace = true
+ams-fs-client.workspace = true
+ams-mem.workspace = true
+
+[dev-dependencies]
+ams-sm-mock.workspace = true
+
+[build-dependencies]
+ams-key-input.workspace = true
+
+[lints]
+workspace = true

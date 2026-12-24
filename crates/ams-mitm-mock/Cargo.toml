@@ -1,0 +1,21 @@
+[package]
+name = "ams-mitm-mock"
+description = "A console for tests of the modules of ams_mitm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(not(any(target_os = "horizon", target_os = "none")))'.dependencies]
+ams-cfg.workspace = true
+ams-crypto.workspace = true
+ams-emummc-api.workspace = true
+ams-fs.workspace = true
+ams-fs-mock.workspace = true
+ams-mitm-core.workspace = true
+ams-results.workspace = true
+ams-sm.workspace = true
+ams-spl.workspace = true
+
+[lints]
+workspace = true

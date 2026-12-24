@@ -75,3 +75,5 @@ ro_nrr_certification_modulus_prod_0	256	stratosphere/ro/source/impl/ro_nrr_utils
 ro_nrr_certification_modulus_prod_1	256	stratosphere/ro/source/impl/ro_nrr_utils.cpp	ProdModuli[1]
 ro_nrr_certification_modulus_dev_0	256	stratosphere/ro/source/impl/ro_nrr_utils.cpp	DevModuli[0]
 ro_nrr_certification_modulus_dev_1	256	stratosphere/ro/source/impl/ro_nrr_utils.cpp	DevModuli[1]
+ams_mitm_bis_kek_source	16	stratosphere/ams_mitm/source/amsmitm_initialization.cpp	BisKekSource
+ams_mitm_bis_key_sources	128	stratosphere/ams_mitm/source/amsmitm_initialization.cpp	BisKeySources

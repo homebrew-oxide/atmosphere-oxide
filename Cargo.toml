@@ -6,7 +6,6 @@ members = ["crates/*", "emummc/*", "exosphere/*", "mesosphere/*", "fusee/*", "st
 exclude = [
     "stratosphere/LogManager",
     "stratosphere/TioServer",
-    "stratosphere/ams_mitm",
     "stratosphere/boot",
     "stratosphere/boot2",
     "stratosphere/cs",
@@ -31,6 +30,7 @@ publish = false
 
 [workspace.dependencies]
 ams-boot2 = { path = "crates/ams-boot2" }
+ams-bpc-mitm = { path = "crates/ams-bpc-mitm" }
 ams-cal = { path = "crates/ams-cal" }
 ams-cfg = { path = "crates/ams-cfg" }
 ams-cfg-console = { path = "crates/ams-cfg-console" }
@@ -90,6 +90,8 @@ ams-lr = { path = "crates/ams-lr" }
 ams-mem = { path = "crates/ams-mem" }
 ams-memlet = { path = "crates/ams-memlet" }
 ams-mitm = { path = "crates/ams-mitm" }
+ams-mitm-core = { path = "crates/ams-mitm-core" }
+ams-mitm-mock = { path = "crates/ams-mitm-mock" }
 ams-ncm = { path = "crates/ams-ncm" }
 ams-ncm-types = { path = "crates/ams-ncm-types" }
 ams-nim = { path = "crates/ams-nim" }
@@ -111,6 +113,7 @@ ams-settings = { path = "crates/ams-settings" }
 ams-settings-store = { path = "crates/ams-settings-store" }
 ams-sf = { path = "crates/ams-sf" }
 ams-sm = { path = "crates/ams-sm" }
+ams-sm-mock = { path = "crates/ams-sm-mock" }
 ams-smc = { path = "crates/ams-smc" }
 ams-socket = { path = "crates/ams-socket" }
 ams-spl = { path = "crates/ams-spl" }
