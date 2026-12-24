@@ -147,6 +147,9 @@ pub fn terminate_process(handle: Handle) -> Result {
 #[doc(alias = "GetProcessInfo")]
 pub fn get_process_info(out_info: &mut i64, handle: Handle, which: ProcessInfoType) -> Result {
     let process: KRef<Process> = object(handle)?;
+    // Also lets a thread that is stopped with this lock run until it has released it.
+    // Debuggers can see that later in the list of active threads.
+    let _state = process.lock_state();
     *out_info = match which {
         ProcessInfoType::PROCESS_STATE => process.state().0.into(),
         ProcessInfoType::UNKNOWN1 => process.exit_tag(),

@@ -2,6 +2,7 @@
 // Copyright (c) Atmosphère-NX
 
 use ams_kern_arch::user;
+use ams_kern_core::scheduler::RunState;
 use ams_results::svc;
 use ams_svc::SvcId;
 
@@ -156,6 +157,27 @@ fn processes_have_a_state_and_an_exit_tag() {
         assert_eq!(get(0), RUNNING);
         process.terminate(5).unwrap();
         assert_eq!([0, 1].map(get), [TERMINATED, 5]);
+        close(handle);
+    });
+}
+
+#[test]
+fn a_process_shows_no_state_while_it_changes() {
+    let kernel = Kernel::new();
+    kernel.run(BITS_64, || {
+        let process = new_process(BITS_64, &[], |_| {});
+        let handle = add(KernelObject::Process(process.clone()));
+        let reader = new_thread(30, handle, |handle| {
+            call(SvcId::GetProcessInfo, &[0, handle, 0]).unwrap();
+        });
+        let object: KRef<Thread> = current::process().get(Handle(reader as u32)).unwrap();
+        let state = process.lock_state();
+        start(reader);
+        supervisor_call(SvcId::SleepThread as u8, [1_000_000, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(object.control().status().state(), RunState::Waiting);
+        drop(state);
+        drop(object);
+        join(reader);
         close(handle);
     });
 }

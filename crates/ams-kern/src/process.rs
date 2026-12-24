@@ -599,7 +599,7 @@ impl Process {
 impl Process {
     /// Keeps the process from starting, ending and being paused.
     #[doc(alias = "GetStateLock")]
-    pub(crate) fn lock_state(&self) -> LightMutexGuard<'_, ()> {
+    pub fn lock_state(&self) -> LightMutexGuard<'_, ()> {
         self.state_lock.lock()
     }
 
