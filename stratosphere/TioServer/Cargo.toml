@@ -1,0 +1,33 @@
+[package]
+name = "TioServer"
+description = "Lets a development computer use the files of the SD card"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ams_tio_server"
+
+[dependencies]
+ams-fs.workspace = true
+ams-fs-client.workspace = true
+ams-host-socket.workspace = true
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-util.workspace = true
+bytemuck.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-htcs.workspace = true
+ams-mem.workspace = true
+ams-runtime.workspace = true
+ams-sm.workspace = true
+
+[dev-dependencies]
+ams-fs-mock.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true

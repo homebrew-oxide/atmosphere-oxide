@@ -3,6 +3,26 @@
 version = 4
 
 [[package]]
+name = "TioServer"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-fs-client",
+ "ams-fs-mock",
+ "ams-host-socket",
+ "ams-htcs",
+ "ams-mem",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-runtime",
+ "ams-sm",
+ "ams-svc-user",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-boot2"
 version = "0.1.0"
 dependencies = [
