@@ -68,6 +68,7 @@ ams-fusee-program = { path = "fusee/program" }
 ams-fusee-sdram = { path = "fusee/sdram" }
 ams-gdb-server = { path = "crates/ams-gdb-server" }
 ams-gpio = { path = "crates/ams-gpio" }
+ams-hid = { path = "crates/ams-hid" }
 ams-htc = { path = "crates/ams-htc" }
 ams-htclow = { path = "crates/ams-htclow" }
 ams-htclow-mock = { path = "crates/ams-htclow-mock" }

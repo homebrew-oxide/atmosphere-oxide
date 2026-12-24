@@ -1,0 +1,19 @@
+[package]
+name = "ams-hid"
+description = "Client that reads the buttons of the controllers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-common.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-svc.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true

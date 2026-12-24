@@ -545,6 +545,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-hid"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc",
+ "ams-svc-user",
+]
+
+[[package]]
 name = "ams-htc"
 version = "0.1.0"
 dependencies = [
