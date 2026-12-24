@@ -31,7 +31,7 @@ interface! {
     /// The commands of `fsp-srv` that the test needs.
     trait IProxy(0) => ProxyClient {
         [1] fn set_current_process(&self, client: ClientProcessId) -> Result;
-        [8] fn open_file_system_with_id(
+        [10] fn open_file_system_with_id(
             &self,
             path: InStruct<'_, EncodedPath>,
             attributes: ContentAttributes,
