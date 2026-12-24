@@ -3,7 +3,7 @@
 
 //! A service, a server in front of it, and a small service manager that connects both.
 
-use ams_mitm::{MitmQueryServiceClient, QueryServer, pm};
+use ams_mitm::{MitmQueryServiceClient, install_mitm, pm};
 use ams_os::Mutex;
 use ams_os::thread::{JoinHandle, ThreadOptions, ThreadStorage};
 use ams_results::sm::mitm::SHOULD_FORWARD_TO_SESSION;
@@ -184,7 +184,6 @@ impl ISpy for Spy {
     }
 }
 
-static QUERIES: QueryServer<1> = QueryServer::new();
 static FORWARDS: ObjectPool<ForwardSession, SESSIONS> = ObjectPool::new();
 static SPIES: ObjectPool<Spy, SESSIONS> = ObjectPool::new();
 
@@ -234,10 +233,8 @@ fn changes_a_service_for_some_programs() {
         // This client has to wait until the other server is there.
         let client = spawn(|| assert_eq!(connect().double(21), Ok(43)));
 
-        let threads = [spawn(|| QUERIES.run()), spawn(|| REAL.run())];
-        let port = QUERIES
-            .install(NAME, |client| client.program_id == 1)
-            .unwrap();
+        let real = spawn(|| REAL.run());
+        let port = install_mitm(NAME, |client| client.program_id == 1).unwrap();
         SERVER.register_mitm(port, accept);
         let server = spawn(|| SERVER.run());
         client.join();
@@ -258,13 +255,11 @@ fn changes_a_service_for_some_programs() {
         assert_eq!(services.uninstall_mitm(NAME), Ok(()));
         assert_eq!(services.unregister_service(NAME), Ok(()));
         drop(services);
-        QUERIES.request_stop();
         REAL.request_stop();
         SERVER.request_stop();
         MANAGER.server.request_stop();
-        threads
+        [real, server, manager]
             .into_iter()
-            .chain([server, manager])
             .for_each(JoinHandle::join);
         assert_eq!((FORWARDS.len(), SPIES.len()), (0, 0));
         manage_named_port(c"sm:", 0).unwrap();

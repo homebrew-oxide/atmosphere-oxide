@@ -7,7 +7,6 @@
 //! service, and also the ones that return [`SHOULD_FORWARD_TO_SESSION`].
 //!
 //! ```no_run
-//! use ams_mitm::QueryServer;
 //! use ams_results::sf;
 //! use ams_results::sm::mitm::SHOULD_FORWARD_TO_SESSION;
 //! use ams_sf::*;
@@ -37,7 +36,6 @@
 //!     }
 //! }
 //!
-//! static QUERIES: QueryServer<1> = QueryServer::new();
 //! static SERVER: ServerManager<1, SESSIONS, 0x100> = ServerManager::new();
 //! static SERVICES: ObjectPool<ForwardSession, SESSIONS> = ObjectPool::new();
 //! static EXAMPLES: ObjectPool<Example, SESSIONS> = ObjectPool::new();
@@ -51,8 +49,7 @@
 //! }
 //!
 //! # fn main() -> Result {
-//! // Another thread already runs `QUERIES.run()`.
-//! let port = QUERIES.install(NAME, |client| client.program_id == 0x0100_0000_0000_1000)?;
+//! let port = ams_mitm::install_mitm(NAME, |client| client.program_id == 0x0100_0000_0000_1000)?;
 //! SERVER.register_mitm(port, accept);
 //! SERVER.run();
 //! # Ok(())
@@ -66,6 +63,8 @@
 
 pub mod pm;
 
+use ams_os::thread::{ThreadStorage, system};
+use ams_os::{Mutex, expect_success};
 use ams_results::sf;
 use ams_sf::{ForwardSession, Object, ObjectPool, Result, ServerManager, Session, interface};
 use ams_sm::{MitmProcessInfo, ServiceManager, ServiceName};
@@ -93,61 +92,56 @@ impl IMitmQueryService for QueryService {
     }
 }
 
-/// Answers the service manager for up to `SERVICES` services.
+/// How many services a program can stand in front of.
+pub const MAX_SERVICES: usize = 8;
+
+static QUERIES: ServerManager<0, MAX_SERVICES> = ServerManager::new();
+static QUERY_SERVICES: ObjectPool<QueryService, MAX_SERVICES> = ObjectPool::new();
+
+/// Starts the thread that answers the service manager, which does nothing else until it has the
+/// answer.
+#[doc(alias = "QueryServerProcessThreadMain")]
+fn start_query_thread() {
+    static THREAD: ThreadStorage<0x4000> = ThreadStorage::new();
+    static IS_RUNNING: Mutex<bool> = Mutex::new(false);
+    let mut is_running = IS_RUNNING.lock();
+    if !*is_running {
+        let options = system::MITM_SF_QUERY_SERVER_PROCESS_THREAD.options();
+        // It runs as long as the program, so nobody waits for it.
+        core::mem::forget(expect_success(THREAD.spawn(&options, || QUERIES.run())));
+        *is_running = true;
+    }
+}
+
+/// Puts this program between the service `name` and its clients.
 ///
-/// It needs a thread of its own that runs before [`Self::install`]. The service manager does
-/// nothing else until it has the answer.
-#[derive(Debug)]
-pub struct QueryServer<const SERVICES: usize> {
-    server: ServerManager<0, SERVICES>,
-    queries: ObjectPool<QueryService, SERVICES>,
+/// Returns the port for [`ServerManager::register_mitm`]. The first call starts a thread, on which
+/// `query` runs for every new client.
+///
+/// # Errors
+///
+/// [`OUT_OF_SESSION_MEMORY`](sf::hipc::OUT_OF_SESSION_MEMORY) after [`MAX_SERVICES`] services, and
+/// the errors of [`ServiceManager::install_mitm`].
+#[doc(alias(
+    "InstallMitmServerImpl",
+    "RegisterMitmServer",
+    "RegisterMitmQueryHandle"
+))]
+pub fn install_mitm(name: ServiceName, query: Query) -> Result<OwnedHandle> {
+    start_query_thread();
+    let query: Object<dyn IMitmQueryService> = QUERY_SERVICES
+        .insert(QueryService(query))
+        .ok_or(sf::hipc::OUT_OF_SESSION_MEMORY)?;
+    let services = ServiceManager::open()?;
+    let (port, session) = services.install_mitm(name)?;
+    QUERIES.add_session(session, query)?;
+    // Clients can come now that somebody answers.
+    services.clear_future_mitm(name)?;
+    Ok(port)
 }
 
-impl<const SERVICES: usize> QueryServer<SERVICES> {
-    pub const fn new() -> Self {
-        Self {
-            server: ServerManager::new(),
-            queries: ObjectPool::new(),
-        }
-    }
-
-    /// Puts this program between the service `name` and its clients.
-    ///
-    /// Returns the port for [`ServerManager::register_mitm`].
-    #[doc(alias = "InstallMitmServerImpl")]
-    #[doc(alias = "RegisterMitmQueryHandle")]
-    pub fn install(&'static self, name: ServiceName, query: Query) -> Result<OwnedHandle> {
-        let query: Object<dyn IMitmQueryService> = self
-            .queries
-            .insert(QueryService(query))
-            .ok_or(sf::hipc::OUT_OF_SESSION_MEMORY)?;
-        let services = ServiceManager::open()?;
-        let (port, session) = services.install_mitm(name)?;
-        self.server.add_session(session, query)?;
-        // Clients can come now that somebody answers.
-        services.clear_future_mitm(name)?;
-        Ok(port)
-    }
-
-    /// Answers until [`Self::request_stop`].
-    #[doc(alias = "QueryServerProcessThreadMain")]
-    pub fn run(&self) {
-        self.server.run();
-    }
-
-    pub fn request_stop(&self) {
-        self.server.request_stop();
-    }
-}
-
-impl<const SERVICES: usize> Default for QueryServer<SERVICES> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// Returns the client that just connected to the port of [`QueryServer::install`], and its session
-/// of the real service.
+/// Returns the client that just connected to the port of [`install_mitm`], and its session of the
+/// real service.
 ///
 /// The service manager lets the next client wait until the server calls this.
 #[doc(alias = "AcknowledgeMitmSession")]

@@ -32,16 +32,15 @@ pub mod initialization;
 mod mock;
 mod module;
 pub mod prodinfo;
-mod query;
 pub mod reboot;
 pub mod sd_card;
 pub mod settings;
 mod text;
 
+pub use ams_mitm::install_mitm;
 #[cfg(target_os = "horizon")]
 pub use console::Horizon;
 pub use console::{Console, RebootTarget, console};
 pub use initialization::{BisKeySources, is_initialized, set_up, wait_initialized};
 pub use module::{Module, run_modules};
-pub use query::install_mitm;
 pub use sd_card::SD_CARD;

@@ -7,13 +7,11 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ams-os.workspace = true
 ams-results.workspace = true
 ams-sf.workspace = true
 ams-sm.workspace = true
 ams-svc-user.workspace = true
-
-[dev-dependencies]
-ams-os.workspace = true
 
 [lints]
 workspace = true
