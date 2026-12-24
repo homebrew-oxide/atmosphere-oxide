@@ -189,8 +189,7 @@ pub fn exception_registers() -> ExceptionRegisters {
     }
 }
 
-/// Returns `par_el1` for an address, or `None` if the kernel cannot access it like
-/// this.
+/// Returns `par_el1` for an address, or `None` if this access to it would fail.
 macro_rules! translate {
     ($access:literal, $address:expr) => {{
         const HAS_FAILED: u64 = 1;
@@ -216,6 +215,14 @@ pub fn physical_address(address: VirtualAddress) -> Option<PhysicalAddress> {
     const PAGE: u64 = 0xFFFF_FFFF_F000;
     let page = translate!("s1e1r", address.get())? & PAGE;
     Some(PhysicalAddress::new(page) + address.offset_in(PAGE_SIZE))
+}
+
+/// Returns true if the process can write to an address and the memory there is
+/// normal and cached. An atomic access to other memory can fail or never succeed.
+#[doc(alias = "CanAccessAtomic")]
+pub fn can_process_update(address: ProcessAddress) -> bool {
+    const NORMAL_AND_CACHED: u64 = 0xFF;
+    translate!("s1e0w", address.get()).is_some_and(|result| result >> 56 == NORMAL_AND_CACHED)
 }
 
 /// Returns the registers `cpuactlr_el1` and `cpuectlr_el1`, or zeros if this is

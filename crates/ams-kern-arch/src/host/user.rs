@@ -39,6 +39,10 @@ fn byte(address: u64, access: Access) -> Option<&'static AtomicU8> {
     Some(&page[offset as usize])
 }
 
+pub(super) fn is_writable(address: u64) -> bool {
+    byte(address, Access::Write).is_some()
+}
+
 /// Copies bytes until `stop` or a fault. Returns the number, or `None` for a
 /// fault. What was copied before a fault stays, as on the console.
 fn read(from: u64, to: &mut [u8], access: Access, stop: impl Fn(u8) -> bool) -> Option<usize> {

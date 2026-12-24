@@ -196,6 +196,27 @@ fn generated_code_is_for_its_owner() {
 }
 
 #[test]
+fn signals_do_not_change_memory_that_is_only_readable() {
+    check_memory(|| {
+        run(|| {
+            let heap = heap();
+            let process = current::process();
+            process
+                .page_table()
+                .set_memory_permission(heap, PAGE_SIZE, READ)
+                .unwrap();
+            let kind = SignalType::SIGNAL_AND_INCREMENT_IF_EQUAL;
+            let error = address::signal(heap.get(), kind, 1, 1);
+            assert_eq!(error, Err(svc::INVALID_CURRENT_MEMORY));
+            let kind = ArbitrationType::DECREMENT_AND_WAIT_IF_LESS_THAN;
+            let error = address::wait(heap.get(), kind, 0, Timeout::Poll);
+            assert_eq!(error, Err(svc::INVALID_CURRENT_MEMORY));
+            assert_eq!(read_user(heap), 0);
+        });
+    });
+}
+
+#[test]
 fn debuggers_see_the_memory_of_a_process() {
     check_memory(|| {
         let waiter = new_process(WITH_HEAP, &CALLS, |arguments| {

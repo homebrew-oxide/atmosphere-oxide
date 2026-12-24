@@ -11,6 +11,7 @@ use ams_kern_core::address::{PhysicalAddress, ProcessAddress, VirtualAddress};
 use ams_kern_core::cpu::CoreId;
 
 use super::context::ThreadContext;
+use super::user;
 
 pub const DATA_CACHE_LINE_SIZE: usize = 0x40;
 pub const INSTRUCTION_CACHE_LINE_SIZE: usize = 0x40;
@@ -108,6 +109,11 @@ no_effect! {
 /// Returns the same number.
 pub fn physical_address(address: VirtualAddress) -> Option<PhysicalAddress> {
     Some(PhysicalAddress::new(address.get()))
+}
+
+/// Returns true if the simulated process can write to an address.
+pub fn can_process_update(address: ProcessAddress) -> bool {
+    user::is_writable(address.get())
 }
 
 /// Returns zeros, because this core has no such registers.

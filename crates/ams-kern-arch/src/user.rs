@@ -15,6 +15,7 @@ use ams_svc::memory_map::{NULL_GUARD_32_SIZE, arm64};
 use ams_svc::{UserPointer, UserPointerMut};
 use bytemuck::{NoUninit, Pod};
 
+use crate::cpu;
 use crate::imp::user as imp;
 
 #[cfg(not(any(target_os = "none", target_os = "horizon")))]
@@ -170,12 +171,11 @@ pub fn read_instruction(from: ProcessAddress) -> Access<u32> {
 }
 
 /// The instructions for this use the access rights of the kernel, so the address
-/// needs a check. With them, a process can also reach its own memory while it has
-/// lent it to another one.
+/// needs a check. Another core can still change the mapping after it, but only the
+/// process itself can cause that.
 fn check_atomic(address: ProcessAddress) -> Access<u64> {
-    let address = address.get();
-    if address < END {
-        Ok(address)
+    if address.get() < END && cpu::can_process_update(address) {
+        Ok(address.get())
     } else {
         Err(Fault)
     }
