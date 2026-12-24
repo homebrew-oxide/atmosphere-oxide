@@ -64,6 +64,27 @@ fn processes_change_few_registers_of_devices() {
 }
 
 #[test]
+fn only_processes_with_64_bits_call_the_monitor() {
+    fn answer(_: u16, registers: &mut [u64; 8]) {
+        *registers = registers.map(|value| value + 1);
+    }
+    const FIRST_IS_ADDRESS: u64 = 1 << 9;
+    let kernel = Kernel::new();
+    monitor::set_handler(answer);
+    let id = SvcId::CallSecureMonitor as u8;
+    kernel.run(BITS_64, move || {
+        let result = supervisor_call(id, [1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(result, [2, 3, 4, 5, 6, 7, 8, 9]);
+        let result = supervisor_call(id, [FIRST_IS_ADDRESS, UNMAPPED, 3, 0, 0, 0, 0, 0]);
+        assert_eq!(result[1..3], [1, 4]);
+    });
+    kernel.run(BITS_32, move || {
+        let result = supervisor_call(id, [1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(result, [0; 8]);
+    });
+}
+
+#[test]
 fn texts_for_debuggers_are_checked() {
     let kernel = Kernel::new();
     kernel.run(BITS_64, || {

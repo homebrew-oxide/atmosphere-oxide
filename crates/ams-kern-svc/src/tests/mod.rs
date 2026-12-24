@@ -8,7 +8,9 @@ use std::vec::Vec;
 use ams_kern::debug::Debug;
 use ams_kern::event::Event;
 use ams_kern::interrupt_event::InterruptEvent;
+use ams_kern::io::{IoPool, IoRegion};
 use ams_kern::kernel::{self, Settings};
+use ams_kern::lent_memory::{CodeMemory, TransferMemory};
 use ams_kern::light_session::LightSession;
 use ams_kern::object::KernelObject;
 use ams_kern::port::Port;
@@ -26,6 +28,7 @@ use ams_kern_base::slab::{self, KRef, Object};
 use ams_kern_core::resource::Resource;
 use ams_kern_core::scheduler::Timeout;
 use ams_kern_memory::pages::manager::Pool;
+use ams_kern_memory::shared::SharedMemory;
 use ams_results::{Error, Result, svc};
 use ams_svc::abi::Registers;
 use ams_svc::{CreateProcessParameter, CreateProcessParameterFlag, Handle, ProcessState, SvcId};
@@ -37,6 +40,8 @@ mod address;
 mod debug;
 mod event;
 mod info;
+mod io;
+mod lent_memory;
 mod limit;
 mod memory;
 mod process;
@@ -63,7 +68,7 @@ const UNMAPPED: u64 = 0x6F00_0000;
 /// The first address that a process of the tests cannot have.
 const TOO_HIGH: u64 = 1 << 32;
 
-fn free_objects() -> [usize; 9] {
+fn free_objects() -> [usize; 14] {
     [
         InterruptEvent::slab().free(),
         Port::slab().free(),
@@ -74,6 +79,11 @@ fn free_objects() -> [usize; 9] {
         Process::slab().free(),
         Event::slab().free(),
         ResourceLimit::slab().free(),
+        SharedMemory::slab().free(),
+        TransferMemory::slab().free(),
+        CodeMemory::slab().free(),
+        IoPool::slab().free(),
+        IoRegion::slab().free(),
     ]
 }
 
@@ -100,7 +110,7 @@ impl Default for Start {
 /// The simulation for one test, which has to leave no object behind.
 struct Kernel {
     simulation: Simulation,
-    free: [usize; 9],
+    free: [usize; 14],
 }
 
 impl Kernel {

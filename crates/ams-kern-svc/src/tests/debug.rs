@@ -13,6 +13,7 @@ use ams_svc::{
     SvcId, ilp32, lp64,
 };
 
+use super::memory::{PAGE, code_of};
 use super::*;
 
 const LIST: u64 = 0x6070_0000;
@@ -84,6 +85,8 @@ fn debuggers_need_debug_mode() {
             SvcId::SetDebugThreadContext,
             SvcId::SetHardwareBreakPoint,
             SvcId::GetDebugThreadParam,
+            SvcId::ReadDebugProcessMemory,
+            SvcId::WriteDebugProcessMemory,
         ] {
             // Whatever is wrong with the arguments.
             assert_errors(id, &[(&[u64::MAX; 6], svc::NOT_IMPLEMENTED)]);
@@ -400,6 +403,58 @@ fn processes_stop_for_their_debugger() {
         run_process(&process);
         wait_for_end(&process);
         assert_eq!(process.exit_tag(), -1);
+    });
+}
+
+#[test]
+fn debuggers_copy_memory() {
+    run_debugger(|| {
+        let (read_memory, write_memory) = (
+            SvcId::ReadDebugProcessMemory,
+            SvcId::WriteDebugProcessMemory,
+        );
+        let other = Other::new();
+        let code = code_of(&other.process);
+        let debug = attach(&other.process);
+        let size = u64::MAX - 7;
+        // Debuggers see no memory that the process cannot read.
+        let hidden = call(read_memory, &[LIST, debug, code, 8]);
+        assert_eq!(hidden, Err(svc::INVALID_CURRENT_MEMORY));
+        let set_code = SvcId::SetProcessMemoryPermission;
+        call(set_code, &[other.handle, code, PAGE, 5]).unwrap();
+        assert_errors(
+            read_memory,
+            &[
+                (&[LIST, BAD_HANDLE, code, 0], svc::INVALID_SIZE),
+                (&[LIST, BAD_HANDLE, 8, size], svc::INVALID_CURRENT_MEMORY),
+                (&[8, BAD_HANDLE, 0, size], svc::INVALID_CURRENT_MEMORY),
+                (&[LIST, BAD_HANDLE, code, 8], svc::INVALID_HANDLE),
+                (&[LIST, other.handle, code, 8], svc::INVALID_HANDLE),
+                (&[LIST, debug, UNMAPPED, 8], svc::INVALID_CURRENT_MEMORY),
+                (&[LIST, debug, TOO_HIGH, 8], svc::INVALID_CURRENT_MEMORY),
+                (&[UNMAPPED, debug, code, 8], svc::INVALID_POINTER),
+            ],
+        );
+        assert_errors(
+            write_memory,
+            &[
+                (&[BAD_HANDLE, LIST, code, 0], svc::INVALID_SIZE),
+                (&[BAD_HANDLE, LIST, 8, size], svc::INVALID_CURRENT_MEMORY),
+                (&[BAD_HANDLE, 8, 0, size], svc::INVALID_CURRENT_MEMORY),
+                (&[BAD_HANDLE, LIST, code, 8], svc::INVALID_HANDLE),
+                (&[debug, LIST, UNMAPPED, 8], svc::INVALID_CURRENT_MEMORY),
+                (&[debug, UNMAPPED, code, 8], svc::INVALID_CURRENT_MEMORY),
+            ],
+        );
+        user::simulated::store(LIST, &0x1122_3344_u64.to_le_bytes());
+        // A process cannot write its code itself.
+        call(write_memory, &[debug, LIST, code + 0x10, 8]).unwrap();
+        user::simulated::store(LIST, &[0; 8]);
+        call(read_memory, &[LIST, debug, code + 0x10, 8]).unwrap();
+        assert_eq!(load(LIST), [0x1122_3344]);
+        close(debug);
+        slab::destroy_closed();
+        other.end();
     });
 }
 

@@ -226,8 +226,12 @@ pub fn send_async_request_with_user_buffer(
 }
 
 fn send_async(process: &KRef<Process>, buffer: &UserBuffer, session: Handle) -> Result<Handle> {
-    let event = Event::new(process)?;
+    let event = Event::new_within_limit(process);
+    if let Err(svc::LIMIT_REACHED) = event {
+        return Err(svc::LIMIT_REACHED);
+    }
     let session: KRef<ClientSession> = process.get(session)?;
+    let event = event?;
     let handle = process.add_handle(KernelObject::ReadableEvent(event.clone()))?;
     session.send_async(buffer, event).inspect_err(|_| {
         let _ = process.remove_handle(handle);

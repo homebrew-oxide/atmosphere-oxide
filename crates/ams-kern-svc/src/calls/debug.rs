@@ -12,6 +12,7 @@ use ams_kern::thread::{self, Thread};
 use ams_kern_arch::user::{ReadUser, WriteUser};
 use ams_kern_base::sched;
 use ams_kern_base::slab::KRef;
+use ams_kern_core::address::ProcessAddress;
 use ams_kern_core::capabilities::DebugPermission;
 use ams_kern_core::scheduler::{RunState, Suspension};
 use ams_results::{Result, svc};
@@ -23,7 +24,7 @@ use ams_svc::{
 };
 use bytemuck::NoUninit;
 
-use super::memory::check_array;
+use super::memory::{check_array, ensure};
 use super::object;
 use super::process::{check_list, write_list};
 use crate::time;
@@ -231,6 +232,46 @@ pub fn set_debug_thread_context(
     let context = context.read()?;
     let debug: KRef<Debug> = object(debug)?;
     debug.set_thread_context(thread_id, &context, parts)
+}
+
+/// Checks a range of a debugged process and one of the current process.
+fn check_ranges(address: Address, buffer: Address, size: Size) -> Result {
+    ensure(size.0 > 0, svc::INVALID_SIZE)?;
+    let is_valid = |start: Address| start.0.checked_add(size.0).is_some();
+    let are_valid = is_valid(address) && is_valid(buffer);
+    ensure(are_valid, svc::INVALID_CURRENT_MEMORY)
+}
+
+const fn process_address(address: Address) -> ProcessAddress {
+    ProcessAddress::new(address.0 as u64)
+}
+
+/// Copies memory of a debugged process to a buffer.
+#[doc(alias = "ReadDebugProcessMemory")]
+pub fn read_debug_process_memory(
+    buffer: Address,
+    debug: Handle,
+    address: Address,
+    size: Size,
+) -> Result {
+    check_can_look()?;
+    check_ranges(address, buffer, size)?;
+    let debug: KRef<Debug> = object(debug)?;
+    debug.read_memory(process_address(buffer), process_address(address), size.0)
+}
+
+/// Copies a buffer to memory of a debugged process, even if that is read-only.
+#[doc(alias = "WriteDebugProcessMemory")]
+pub fn write_debug_process_memory(
+    debug: Handle,
+    buffer: Address,
+    address: Address,
+    size: Size,
+) -> Result {
+    check_can_change()?;
+    check_ranges(address, buffer, size)?;
+    let debug: KRef<Debug> = object(debug)?;
+    debug.write_memory(process_address(address), process_address(buffer), size.0)
 }
 
 /// Sets a break point or a watch point, or removes it.

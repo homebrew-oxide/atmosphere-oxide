@@ -5,7 +5,7 @@
 
 use ams_common::TargetFirmware;
 use ams_kern::exception::CallTable;
-use ams_kern::kernel;
+use ams_kern::{kernel, system_control};
 use ams_kern_core::capabilities::SvcSet;
 use ams_svc::SvcId;
 use ams_svc::abi::Registers;
@@ -73,31 +73,17 @@ macro_rules! missing_calls {
 
 missing_calls! {
     [
-        MapSharedMemory map_shared_memory,
-        UnmapSharedMemory unmap_shared_memory,
-        CreateTransferMemory create_transfer_memory,
-        CreateIoPool create_io_pool,
-        CreateIoRegion create_io_region,
-        MapIoRegion map_io_region,
-        UnmapIoRegion unmap_io_region,
-        CreateCodeMemory create_code_memory,
-        ControlCodeMemory control_code_memory,
         SleepSystem sleep_system,
-        CreateSharedMemory create_shared_memory,
-        MapTransferMemory map_transfer_memory,
-        UnmapTransferMemory unmap_transfer_memory,
         CreateDeviceAddressSpace create_device_address_space,
         AttachDeviceAddressSpace attach_device_address_space,
         DetachDeviceAddressSpace detach_device_address_space,
         MapDeviceAddressSpaceByForce map_device_address_space_by_force,
         MapDeviceAddressSpaceAligned map_device_address_space_aligned,
         UnmapDeviceAddressSpace unmap_device_address_space,
-        ReadDebugProcessMemory read_debug_process_memory,
-        WriteDebugProcessMemory write_debug_process_memory,
-        CallSecureMonitor call_secure_monitor,
     ]
     [
         // They have functions for their registers instead.
+        call_secure_monitor,
         send_sync_request_light,
         reply_and_receive_light,
     ]
@@ -127,6 +113,12 @@ fn wait_for_address_32(registers: &mut Registers) {
         r7,
     ];
     wrappers_32::wait_for_address(registers);
+}
+
+/// The answer for 32-bit processes, which cannot call the secure monitor.
+#[doc(alias = "CallCallSecureMonitor64From32")]
+fn clear_registers(registers: &mut Registers) {
+    *registers = [0; 8];
 }
 
 /// Returns the function for a number that means another call before a firmware.
@@ -176,6 +168,8 @@ pub static CALLS: CallTable = {
     calls_32[SvcId::QueryMemoryMapping as usize] = entry!(wrappers_32::legacy_query_io_mapping, before V10_0_0, wrappers_32::query_memory_mapping);
     calls_32[SvcId::GetDebugFutureThreadInfo as usize] = entry!(wrappers_32::legacy_get_future_thread_info, before V6_0_0, wrappers_32::get_debug_future_thread_info);
     calls_32[SvcId::ContinueDebugEvent as usize] = entry!(wrappers_32::legacy_continue_debug_event, before V3_0_0, wrappers_32::continue_debug_event);
+    calls_64[SvcId::CallSecureMonitor as usize] = Some(system_control::call_monitor_for_user);
+    calls_32[SvcId::CallSecureMonitor as usize] = Some(clear_registers);
     calls_64[SvcId::SendSyncRequestLight as usize] = Some(calls::send_sync_request_light);
     calls_32[SvcId::SendSyncRequestLight as usize] = Some(calls::send_sync_request_light);
     calls_64[SvcId::ReplyAndReceiveLight as usize] = Some(calls::reply_and_receive_light);

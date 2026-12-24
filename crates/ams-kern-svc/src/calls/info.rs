@@ -4,6 +4,8 @@
 //! Values about processes and the system.
 
 use ams_common::TargetFirmware;
+use ams_kern::io::IoRegion;
+use ams_kern::lent_memory::TransferMemory;
 use ams_kern::object::{FromObject, KernelObject};
 use ams_kern::process::{INITIAL_IDS, Process};
 use ams_kern::thread::Thread;
@@ -11,6 +13,7 @@ use ams_kern::{current, kernel, memory};
 use ams_kern_base::sched;
 use ams_kern_base::slab::KRef;
 use ams_kern_core::cpu::CoreId;
+use ams_kern_core::page_table::Level;
 use ams_kern_core::resource::Resource;
 use ams_kern_memory::pages::manager::Pool;
 use ams_results::{Result, svc};
@@ -147,6 +150,17 @@ fn meta_info(which: u64) -> Result<u64> {
     }
 }
 
+/// Returns the offset in a large block that a mapping of this memory should have,
+/// so that it can use such blocks too.
+#[doc(alias = "GetHint")]
+fn placement_hint(address: u64, size: usize) -> u64 {
+    let block_sizes = [Level::L2.block_size(), Level::L3.contiguous_block_size()];
+    let block_size = block_sizes
+        .into_iter()
+        .find(|block_size| size >= *block_size);
+    block_size.map_or(0, |block_size| address % block_size as u64)
+}
+
 /// Returns a value about a process, a thread or the kernel.
 #[doc(alias = "GetInfo")]
 pub fn get_info(out: &mut u64, which: InfoType, handle: Handle, subtype: u64) -> Result {
@@ -191,6 +205,17 @@ pub fn get_info(out: &mut u64, which: InfoType, handle: Handle, subtype: u64) ->
                 .allowed_calls()
                 .contains(call as u32)
                 .into()
+        }
+        InfoType::IO_REGION_HINT => {
+            no_subtype()?;
+            let region: KRef<IoRegion> = object(handle)?;
+            placement_hint(region.address().get(), region.size())
+        }
+        InfoType::TRANSFER_MEMORY_HINT => {
+            no_subtype()?;
+            let memory: KRef<TransferMemory> = object(handle)?;
+            let pages = memory.pages();
+            placement_hint(pages.address().get(), pages.size())
         }
         InfoType::MESOSPHERE_META => {
             no_handle()?;
