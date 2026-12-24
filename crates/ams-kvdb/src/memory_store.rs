@@ -223,8 +223,22 @@ impl<K: Pod + Ord, A: Allocator + Clone> MemoryKeyValueStore<K, A> {
     }
 
     /// Returns the index of the first entry whose key is not less than `key`.
+    ///
+    /// Archives of other tools are not always sorted. In those, the keys that this looks at decide
+    /// what it finds, so they are the same as for `std::lower_bound`, not `partition_point`.
     fn lower_bound(&self, key: &K) -> usize {
-        self.entries.partition_point(|entry| entry.key < *key)
+        let mut first = 0;
+        let mut count = self.entries.len();
+        while count > 0 {
+            let half = count / 2;
+            if self.entries[first + half].key < *key {
+                first += half + 1;
+                count -= half + 1;
+            } else {
+                count = half;
+            }
+        }
+        first
     }
 
     fn find(&self, key: &K) -> Result<usize> {

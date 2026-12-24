@@ -10,6 +10,7 @@ use std::ptr::NonNull;
 use std::sync::Arc;
 
 use ams_fs::*;
+use ams_kvdb::archive::write_archive;
 use ams_kvdb::*;
 use ams_results::{fs, kvdb};
 use tree::Tree;
@@ -126,6 +127,23 @@ fn damaged_archives_are_errors() {
                 Err(error) => assert_eq!(error, kvdb::INVALID_KEY_VALUE),
             }
         }
+    }
+}
+
+#[test]
+fn unsorted_archives_find_the_same_keys_as_the_original() {
+    let tree = tree();
+    let keys = [8_u16, 1, 6, 3, 5, 9, 2];
+    let entries = keys.iter().map(|key| (bytemuck::bytes_of(key), &b"x"[..]));
+    write(&tree, ARCHIVE, &write_archive(entries).unwrap());
+    let mut store = MemoryKeyValueStore::<u16>::open(tree, DIRECTORY, 8).unwrap();
+    store.load().unwrap();
+
+    // The indices that `std::lower_bound` returns.
+    let bounds = [0, 0, 2, 2, 4, 4, 5, 5, 5, 5, 7];
+    for (key, bound) in bounds.into_iter().enumerate() {
+        let entries = store.entries_from(&(key as u16));
+        assert_eq!(keys.len() - entries.len(), bound, "{key}");
     }
 }
 
