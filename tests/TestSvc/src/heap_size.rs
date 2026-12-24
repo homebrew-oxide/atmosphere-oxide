@@ -81,6 +81,8 @@ pub fn run() {
     subcase(
         "svc::SetHeapSize: Larger size than address space fails",
         || {
+            // This fails with the kernel of upstream too: the size is above the largest memory of a
+            // console, so SetHeapSize refuses it as INVALID_SIZE before it looks at the region.
             let size = (MEMORY_REGION_HEAP_39_SIZE as usize + 1).next_multiple_of(SIZE);
             check!(set_heap_size(size) == Err(svc::OUT_OF_MEMORY));
         },
