@@ -29,6 +29,10 @@ impl<T: ?Sized> IntegratedList<T> {
         }
     }
 
+    pub const fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = &T> {
         self.entries.iter().map(|(_, interface)| &**interface)
     }

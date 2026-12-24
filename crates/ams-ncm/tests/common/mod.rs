@@ -7,7 +7,7 @@ pub mod files;
 pub mod platform;
 
 use ams_ncm::meta::{Digest, PackagedContentInfo, PackagedContentMetaHeader};
-use ams_ncm::{ContentInfo, ContentMetaInfo};
+use ams_ncm::{ContentInfo, ContentMetaHeap, ContentMetaInfo};
 use ams_ncm_types::{ContentId, ContentMetaKey, ContentType, PlaceHolderId};
 use bytemuck::{Pod, bytes_of, cast_slice};
 
@@ -84,4 +84,11 @@ pub fn packaged_content(number: u8, size: u64, content_type: ContentType) -> Pac
         digest: Digest([number; 32]),
         info: content_info(number, size, content_type, 0),
     }
+}
+
+/// Makes a heap for databases with this size.
+pub fn meta_heap(size: usize) -> &'static ContentMetaHeap {
+    let heap: &'static ContentMetaHeap = Box::leak(Box::default());
+    heap.initialize(Box::leak(vec![0; size].into_boxed_slice()));
+    heap
 }

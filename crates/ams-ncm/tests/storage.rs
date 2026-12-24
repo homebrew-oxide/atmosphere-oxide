@@ -286,7 +286,7 @@ fn strange_files_between_placeholders_are_an_error() {
     for name in [
         format!("{A}.nca2"),
         format!("{A}.txt"),
-        format!("{A}"),
+        A.to_string(),
         format!("{}.nca", &A[1..]),
         format!("g{}.nca", &A[1..]),
     ] {

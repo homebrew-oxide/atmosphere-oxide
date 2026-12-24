@@ -8,15 +8,17 @@
 //! - [`interface`] has the commands of the service.
 
 #![no_std]
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 extern crate alloc;
 
+pub mod database;
 mod files;
 mod hash;
 mod info;
 mod integrated_list;
 pub mod interface;
+mod memory;
 mod memory_report;
 pub mod meta;
 mod path;
@@ -29,6 +31,7 @@ pub mod storage;
 mod traits;
 
 pub use info::{ContentInfo, ContentMetaAttributes, ContentMetaInfo, RightsId};
+pub use memory::ContentMetaHeap;
 pub use memory_report::{MemoryReport, MemoryResourceState};
 pub use path::Path;
 pub use platform::Platform;

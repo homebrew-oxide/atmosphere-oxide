@@ -97,7 +97,7 @@ impl ContentStorage for IntegratedContentStorage {
     /// Fails with [`CONTENT_NOT_FOUND`](ncm::CONTENT_NOT_FOUND) if no storage has the content.
     fn has(&self, content_id: ContentId) -> Result<bool> {
         self.enabled(|storages| {
-            if storages.iter().next().is_none() {
+            if storages.is_empty() {
                 return Ok(false);
             }
             storages.try_each(ncm::CONTENT_NOT_FOUND, |storage| {

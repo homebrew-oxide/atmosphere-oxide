@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 ams-crypto.workspace = true
 ams-fs.workspace = true
+ams-kvdb.workspace = true
+ams-mem.workspace = true
 ams-ncm-types.workspace = true
 ams-os.workspace = true
 ams-results.workspace = true
