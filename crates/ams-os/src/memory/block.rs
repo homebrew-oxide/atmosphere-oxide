@@ -7,7 +7,7 @@ use core::ops::{Deref, DerefMut, Range};
 use core::ptr::{NonNull, slice_from_raw_parts_mut, with_exposed_provenance_mut};
 
 use ams_results::{Error, Result, os, svc};
-use ams_svc::{HEAP_SIZE_ALIGNMENT, Handle, MemoryPermission};
+use ams_svc::{HEAP_SIZE_ALIGNMENT, MemoryPermission};
 use ams_svc_user::{
     map_insecure_physical_memory, map_physical_memory_unsafe, set_heap_size,
     unmap_insecure_physical_memory, unmap_physical_memory_unsafe,
@@ -170,11 +170,36 @@ pub fn memory_heap_size() -> usize {
     HEAP.lock().range.len()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Pool {
-    Heap,
-    Insecure,
-    Unsafe,
+/// Gives memory back to where it came from.
+///
+/// It is a function so that a program only contains the system calls of the pools that it uses.
+///
+/// # Safety
+///
+/// The memory must come from this pool, and nothing may use it any more.
+type Free = unsafe fn(*mut [u8]);
+
+#[doc(alias = "FreeMemoryBlock")]
+unsafe fn free_heap(memory: *mut [u8]) {
+    // SAFETY: Nothing uses the memory any more.
+    unsafe { set_memory_permission(memory, MemoryPermission::READ_WRITE) };
+    // SAFETY: As above.
+    unsafe { set_memory_uncached(memory, false) };
+    let start = memory.expose_provenance();
+    // SAFETY: The block came from the heap, and nothing uses it any more.
+    unsafe { HEAP.lock().free.insert(start..start + memory.len()) };
+}
+
+#[doc(alias = "FreeInsecureMemory")]
+unsafe fn free_insecure(memory: *mut [u8]) {
+    // SAFETY: Nothing uses the memory any more.
+    expect_success(unsafe { unmap_insecure_physical_memory(memory.cast(), memory.len()) });
+}
+
+#[doc(alias = "FreeUnsafeMemory")]
+unsafe fn free_unsafe(memory: *mut [u8]) {
+    // SAFETY: Nothing uses the memory any more.
+    expect_success(unsafe { unmap_physical_memory_unsafe(memory.cast(), memory.len()) });
 }
 
 /// Memory that belongs to this process alone. It goes back to where it came from on drop.
@@ -183,7 +208,7 @@ enum Pool {
 #[derive(Debug)]
 pub struct MemoryBlock {
     memory: NonNull<[u8]>,
-    pool: Pool,
+    free: Free,
 }
 
 // SAFETY: The block owns its memory, which is not tied to a thread.
@@ -192,10 +217,10 @@ unsafe impl Send for MemoryBlock {}
 unsafe impl Sync for MemoryBlock {}
 
 impl MemoryBlock {
-    fn new(address: usize, size: usize, pool: Pool) -> Self {
+    fn new(address: usize, size: usize, free: Free) -> Self {
         let memory = slice_from_raw_parts_mut(with_exposed_provenance_mut(address), size);
         let memory = NonNull::new(memory).expect("the kernel never maps the address zero");
-        Self { memory, pool }
+        Self { memory, free }
     }
 
     /// Takes memory from the heap, which needs [`set_memory_heap_size`] first.
@@ -207,7 +232,7 @@ impl MemoryBlock {
     pub fn from_heap(size: usize) -> Result<Self> {
         assert!(size > 0 && size.is_multiple_of(MEMORY_BLOCK_UNIT_SIZE));
         let address = HEAP.lock().free.allocate(size).ok_or(os::OUT_OF_MEMORY)?;
-        Ok(Self::new(address, size, Pool::Heap))
+        Ok(Self::new(address, size, free_heap))
     }
 
     /// \[15.0.0+\] Takes memory from the pool that insecure hardware can access.
@@ -229,7 +254,7 @@ impl MemoryBlock {
             // SAFETY: The kernel only maps memory at a free address.
             unsafe { map_insecure_physical_memory(with_exposed_provenance_mut(address), size) }
         };
-        Self::map(size, Pool::Insecure, ERRORS, map)
+        Self::map(size, free_insecure, ERRORS, map)
     }
 
     /// \[5.0.0+\] Takes memory from the pool that is called unsafe because the GPU can access it.
@@ -253,24 +278,24 @@ impl MemoryBlock {
             // SAFETY: The kernel only maps memory at a free address.
             unsafe { map_physical_memory_unsafe(with_exposed_provenance_mut(address), size) }
         };
-        Self::map(size, Pool::Unsafe, ERRORS, map)
+        Self::map(size, free_unsafe, ERRORS, map)
     }
 
     fn map(
         size: usize,
-        pool: Pool,
+        free: Free,
         errors: &[(Error, Error)],
         map: impl Fn(usize) -> Result,
     ) -> Result<Self> {
         check_size(size);
-        let address = AddressSpace::for_mappings(Handle::CURRENT_PROCESS).map_at_random_address(
+        let address = AddressSpace::for_mappings().map_at_random_address(
             size,
             0,
             &mut random_for_address,
             |address| convert(map(address), errors),
-            |address| drop(Self::new(address, size, pool)),
+            |address| drop(Self::new(address, size, free)),
         )?;
-        Ok(Self::new(address, size, pool))
+        Ok(Self::new(address, size, free))
     }
 
     /// Returns the memory without a limit on how long it lives. It never goes back.
@@ -298,32 +323,8 @@ impl DerefMut for MemoryBlock {
 }
 
 impl Drop for MemoryBlock {
-    #[doc(alias = "FreeMemoryBlock")]
-    #[doc(alias = "FreeInsecureMemory")]
-    #[doc(alias = "FreeUnsafeMemory")]
     fn drop(&mut self) {
-        let address: *mut u8 = self.memory.as_ptr().cast();
-        let size = self.memory.len();
-        match self.pool {
-            Pool::Heap => {
-                // SAFETY: Nothing uses the memory any more.
-                unsafe {
-                    set_memory_permission(self.memory.as_ptr(), MemoryPermission::READ_WRITE)
-                };
-                // SAFETY: As above.
-                unsafe { set_memory_uncached(self.memory.as_ptr(), false) };
-                let start = address.expose_provenance();
-                // SAFETY: The block came from the heap, and nothing uses it any more.
-                unsafe { HEAP.lock().free.insert(start..start + size) };
-            }
-            Pool::Insecure => {
-                // SAFETY: Nothing uses the memory any more.
-                expect_success(unsafe { unmap_insecure_physical_memory(address, size) });
-            }
-            Pool::Unsafe => {
-                // SAFETY: Nothing uses the memory any more.
-                expect_success(unsafe { unmap_physical_memory_unsafe(address, size) });
-            }
-        }
+        // SAFETY: The block owned the memory, which came from where this function gives it back to.
+        unsafe { (self.free)(self.memory.as_ptr()) };
     }
 }

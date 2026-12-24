@@ -6,8 +6,8 @@
 use core::ops::Range;
 
 use ams_results::{Result, os};
-use ams_svc::{Handle, InfoType, MemoryState};
-use ams_svc_user::{info, query_memory, query_process_memory};
+use ams_svc::{Handle, InfoType, MemoryInfo, MemoryState, PageInfo};
+use ams_svc_user::{info, query_memory};
 
 use crate::{MEMORY_PAGE_SIZE, expect_success};
 
@@ -19,11 +19,18 @@ const GUARD_SIZE: usize = 4 * MEMORY_PAGE_SIZE;
 /// Regions that the kernel or something else manages.
 const MAX_FORBIDDEN_REGIONS: usize = 3;
 
+/// Describes the memory at an address of a process.
+///
+/// It is a function so that only programs which map memory in other processes contain the call for
+/// that, which few programs may use.
+type Query = fn(Handle, usize) -> Result<(MemoryInfo, PageInfo)>;
+
 /// A region of the address space in which to map memory.
 #[derive(Clone, Debug)]
 #[doc(alias = "AddressSpaceAllocator")]
 pub(crate) struct AddressSpace {
     process: Handle,
+    query: Query,
     region: Range<usize>,
     forbidden: [Range<usize>; MAX_FORBIDDEN_REGIONS],
 }
@@ -31,11 +38,13 @@ pub(crate) struct AddressSpace {
 impl AddressSpace {
     fn new(
         process: Handle,
+        query: Query,
         region: Range<usize>,
         forbidden: [Range<usize>; MAX_FORBIDDEN_REGIONS],
     ) -> Self {
         Self {
             process,
+            query,
             region,
             forbidden,
         }
@@ -78,6 +87,10 @@ impl AddressSpace {
     }
 }
 
+fn query_own(_: Handle, address: usize) -> Result<(MemoryInfo, PageInfo)> {
+    query_memory(address)
+}
+
 fn region(process: Handle, address: InfoType, size: InfoType) -> Range<usize> {
     let get = |kind| expect_success(info(kind, process, 0)) as usize;
     let start = get(address);
@@ -93,12 +106,25 @@ impl AddressSpace {
         let process = Handle::CURRENT_PROCESS;
         let start = InfoType::STACK_REGION_ADDRESS;
         let stacks = region(process, start, InfoType::STACK_REGION_SIZE);
-        Self::new(process, stacks, [0..0, 0..0, 0..0])
+        Self::new(process, query_own, stacks, [0..0, 0..0, 0..0])
     }
 
-    /// Returns the region of a process in which everything else can be mapped.
+    /// Returns the region of this process in which everything else can be mapped.
     #[doc(alias = "AslrSpaceManager")]
-    pub fn for_mappings(process: Handle) -> Self {
+    pub fn for_mappings() -> Self {
+        Self::mappings(Handle::CURRENT_PROCESS, query_own)
+    }
+
+    /// Returns the region of another process in which everything but stacks can be mapped.
+    #[cfg(target_os = "horizon")]
+    #[doc(alias = "ProcessAslrSpaceManager")]
+    pub fn for_mappings_of(process: Handle) -> Self {
+        Self::mappings(process, |process, address| {
+            ams_svc_user::query_process_memory(process, address as u64)
+        })
+    }
+
+    fn mappings(process: Handle, query: Query) -> Self {
         let get = |address, size| region(process, address, size);
         let everything = get(InfoType::ASLR_REGION_ADDRESS, InfoType::ASLR_REGION_SIZE);
         let heap = get(InfoType::HEAP_REGION_ADDRESS, InfoType::HEAP_REGION_SIZE);
@@ -107,16 +133,12 @@ impl AddressSpace {
         let start = info(InfoType::SHADOW_STACK_REGION_ADDRESS, process, 0).unwrap_or(0) as usize;
         let size = info(InfoType::SHADOW_STACK_REGION_SIZE, process, 0).unwrap_or(0) as usize;
         let shadow_stacks = start..start + size;
-        Self::new(process, everything, [heap, alias, shadow_stacks])
+        Self::new(process, query, everything, [heap, alias, shadow_stacks])
     }
 
     #[doc(alias = "CheckFreeSpace")]
     fn is_free(&self, range: Range<usize>) -> bool {
-        let info = match self.process {
-            Handle::CURRENT_PROCESS => query_memory(range.start),
-            process => query_process_memory(process, range.start as u64),
-        };
-        let (info, _) = expect_success(info);
+        let (info, _) = expect_success((self.query)(self.process, range.start));
         info.state == MemoryState::FREE && range.end as u64 <= info.base_address + info.size
     }
 
@@ -175,7 +197,12 @@ mod tests {
     const PAGE: usize = MEMORY_PAGE_SIZE;
 
     fn space(region: Range<usize>, forbidden: Range<usize>) -> AddressSpace {
-        AddressSpace::new(Handle::CURRENT_PROCESS, region, [forbidden, 0..0, 0..0])
+        AddressSpace::new(
+            Handle::CURRENT_PROCESS,
+            query_own,
+            region,
+            [forbidden, 0..0, 0..0],
+        )
     }
 
     #[test]

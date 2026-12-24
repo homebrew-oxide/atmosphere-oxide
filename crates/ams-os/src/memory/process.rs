@@ -72,7 +72,7 @@ impl ProcessMemory {
             address,
             size,
         };
-        let address = AddressSpace::for_mappings(Handle::CURRENT_PROCESS).map_at_random_address(
+        let address = AddressSpace::for_mappings().map_at_random_address(
             size,
             process_address as usize,
             random,
@@ -156,7 +156,7 @@ pub fn map_process_code_memory(
 ) -> Result<u64> {
     check_process(process);
     let total: u64 = regions.iter().map(|region| region.size).sum();
-    let address = AddressSpace::for_mappings(process).map_at_random_address(
+    let address = AddressSpace::for_mappings_of(process).map_at_random_address(
         total as usize,
         regions[0].address as usize,
         random,

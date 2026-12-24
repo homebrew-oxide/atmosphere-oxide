@@ -118,6 +118,14 @@ impl DataKind for Transfer {
     const IS_ALWAYS_WRITABLE: bool = true;
 }
 
+#[derive(Clone, Copy)]
+struct Mapping {
+    address: usize,
+    /// It is a function so that a program which never maps an object does not contain the call that
+    /// unmaps it.
+    unmap: fn(Handle, usize, usize),
+}
+
 /// Memory that is an object of the kernel. It can be mapped once at a time.
 ///
 /// The owner of the memory, other processes or the hardware can change a mapping at any time, so
@@ -127,7 +135,7 @@ impl DataKind for Transfer {
 pub struct MemoryObject<K: ObjectKind> {
     handle: OwnedHandle,
     size: usize,
-    address: Option<usize>,
+    mapping: Option<Mapping>,
     /// The permission of the mapping.
     permission: MemoryPermission,
     kind: PhantomData<K>,
@@ -161,7 +169,7 @@ impl<K: ObjectKind> MemoryObject<K> {
         Self {
             handle,
             size,
-            address: None,
+            mapping: None,
             permission: MemoryPermission::NONE,
             kind: PhantomData,
         }
@@ -191,9 +199,9 @@ impl<K: ObjectKind> MemoryObject<K> {
     /// Returns the memory if it is mapped.
     #[doc(alias = "GetSharedMemoryAddress")]
     pub fn memory(&self) -> Option<*mut [u8]> {
-        let slice =
-            |address| slice_from_raw_parts_mut(with_exposed_provenance_mut(address), self.size);
-        self.address.map(slice)
+        self.mapping.map(|mapping| {
+            slice_from_raw_parts_mut(with_exposed_provenance_mut(mapping.address), self.size)
+        })
     }
 
     /// Maps the memory and returns it.
@@ -209,9 +217,9 @@ impl<K: ObjectKind> MemoryObject<K> {
     #[doc(alias = "MapTransferMemory")]
     #[doc(alias = "MapIoRegion")]
     pub fn map(&mut self, permission: MemoryPermission) -> Result<*mut [u8]> {
-        assert!(self.address.is_none(), "the memory is mapped already");
+        assert!(self.mapping.is_none(), "the memory is mapped already");
         let (handle, size) = (self.handle.raw(), self.size);
-        let address = AddressSpace::for_mappings(Handle::CURRENT_PROCESS).map_at_random_address(
+        let address = AddressSpace::for_mappings().map_at_random_address(
             size,
             0,
             &mut random_for_address,
@@ -229,7 +237,10 @@ impl<K: ObjectKind> MemoryObject<K> {
             },
             |address| unmap::<K>(handle, address, size),
         )?;
-        self.address = Some(address);
+        self.mapping = Some(Mapping {
+            address,
+            unmap: unmap::<K>,
+        });
         self.permission = permission;
         Ok(slice_from_raw_parts_mut(
             with_exposed_provenance_mut(address),
@@ -242,8 +253,8 @@ impl<K: ObjectKind> MemoryObject<K> {
     #[doc(alias = "UnmapTransferMemory")]
     #[doc(alias = "UnmapIoRegion")]
     pub fn unmap(&mut self) {
-        if let Some(address) = self.address.take() {
-            unmap::<K>(self.handle.raw(), address, self.size);
+        if let Some(mapping) = self.mapping.take() {
+            (mapping.unmap)(self.handle.raw(), mapping.address, self.size);
         }
     }
 }
@@ -373,7 +384,7 @@ impl<K: ObjectKind> fmt::Debug for MemoryObject<K> {
         f.debug_struct(K::NAME)
             .field("handle", &self.handle)
             .field("size", &self.size)
-            .field("address", &self.address)
+            .field("address", &self.mapping.map(|mapping| mapping.address))
             .finish()
     }
 }
