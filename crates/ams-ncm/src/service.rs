@@ -46,7 +46,8 @@ fn for_each_piece(
     mut transfer: impl FnMut(i64, usize, &mut [u8]) -> Result,
 ) -> Result {
     if offset.checked_add_unsigned(size as u64).is_none() {
-        return Err(ncm::INVALID_OFFSET);
+        // The file refuses this byte with the same error as the whole transfer.
+        return transfer(i64::MAX, 0, &mut [0]);
     }
     let mut buffer = try_buffer(size.min(PIECE_SIZE), ncm::ALLOCATION_FAILED)?;
     let mut position = 0;

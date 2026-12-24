@@ -122,9 +122,9 @@ fn test_storage(services: &Services) {
     storage.write_place_holder(id, 0, &[]).unwrap();
     storage.write_place_holder(id, 0x10, &data[0x10..]).unwrap();
     storage.write_place_holder(id, 0, &data[..0x10]).unwrap();
-    for offset in [-1, i64::MAX] {
+    for (offset, error) in [(-1, ncm::INVALID_OFFSET), (i64::MAX, fs::OUT_OF_RANGE)] {
         let result = storage.write_place_holder(id, offset, &data[..0x10]);
-        assert_eq!(result, Err(ncm::INVALID_OFFSET));
+        assert_eq!(result, Err(error));
     }
     let path = storage.place_holder_path(id).unwrap();
     assert_eq!(Ok(path), local.place_holder_path(id));
