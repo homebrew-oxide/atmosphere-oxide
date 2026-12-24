@@ -19,7 +19,10 @@
 //! wait forever, [`run`] panics with a list of what they wait for.
 //!
 //! Outside of a simulation the calls work as well, for tests that only need a
-//! lock now and then. Time is real there, and waiting means polling.
+//! lock now and then. Time is real there, and waiting means polling. Such a
+//! test can run at the same time as a simulation and use the same `static`
+//! locks, so simulated threads poll as well while a thread outside owns a lock.
+//! Signals from outside never reach a simulation.
 //!
 //! Both ends of a session are in the same process, so a test runs a server and
 //! its clients on different threads. The server gets a copy of the buffers in a
@@ -88,7 +91,7 @@ fn current_process() -> Option<Arc<Process>> {
 }
 
 fn new_region() -> Box<Region> {
-    static NEXT_OUTSIDE_HANDLE: AtomicU32 = AtomicU32::new(0x2000_0000);
+    static NEXT_OUTSIDE_HANDLE: AtomicU32 = AtomicU32::new(outside::FIRST_HANDLE);
     // SAFETY: The region only has integers.
     let region: Box<Region> = unsafe { Box::new(core::mem::zeroed()) };
     let handle = NEXT_OUTSIDE_HANDLE.fetch_add(1, Relaxed);

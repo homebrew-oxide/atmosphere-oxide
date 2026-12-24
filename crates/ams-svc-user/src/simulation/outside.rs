@@ -11,11 +11,22 @@ use std::time::{Duration, Instant};
 use ams_results::{Result, svc};
 use ams_svc::{Handle, InfoType, SignalType};
 
+/// Threads have handles from here on. Those of a simulation are smaller.
+pub const FIRST_HANDLE: u32 = 0x2000_0000;
+
 pub const NO_KERNEL: &str = "this call needs a simulation";
 pub const NO_LIGHT_SESSIONS: &str = "light sessions are not simulated";
 
 pub fn unsupported() -> Result {
     panic!("{NO_KERNEL}")
+}
+
+/// Returns whether a thread outside of a simulation owns a lock.
+///
+/// It runs at the same time and unlocks without a call to the simulated kernel. So nothing would
+/// wake a simulated thread that sleeps until then.
+pub fn owns(tag: u32) -> bool {
+    tag & FIRST_HANDLE != 0
 }
 
 pub fn now() -> i64 {

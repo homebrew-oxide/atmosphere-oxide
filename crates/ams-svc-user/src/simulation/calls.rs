@@ -436,9 +436,12 @@ pub unsafe fn reply_and_receive_with_user_buffer(
 /// Waits until the owner of a lock hands it over.
 #[doc(alias = "ArbitrateLock")]
 pub fn arbitrate_lock(owner: Handle, tag: &AtomicU32, _own: Handle) -> Result {
-    let Some(process) = current_process() else {
-        std::thread::yield_now();
-        return Ok(());
+    let process = match current_process() {
+        Some(process) if !outside::owns(owner.0) => process,
+        _ => {
+            std::thread::yield_now();
+            return Ok(());
+        }
     };
     let Some(kernel) = process.enter_kernel() else {
         // The owner never runs again.
@@ -447,6 +450,9 @@ pub fn arbitrate_lock(owner: Handle, tag: &AtomicU32, _own: Handle) -> Result {
     };
     if tag.load(SeqCst) != owner.0 | Handle::WAIT_MASK {
         return Ok(());
+    }
+    if !kernel.is_thread(owner.0) {
+        return Err(svc::INVALID_HANDLE);
     }
     let wait = Wait::Lock { tag: key(tag) };
     process.block(kernel, wait, -1).map(|_| ())

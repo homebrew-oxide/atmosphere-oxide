@@ -18,7 +18,7 @@ use super::debug::{DebugRegisters, OtherProcess};
 use super::memory::{Memory, SharedMemory, TransferMemory};
 use super::message::Message;
 use super::session::{Port, Session};
-use super::{MAIN_THREAD_PRIORITY, Process, enter};
+use super::{MAIN_THREAD_PRIORITY, Process, enter, outside};
 
 const WAIT_MASK: u32 = Handle::WAIT_MASK;
 
@@ -172,7 +172,7 @@ impl Kernel {
     fn new_handle(&mut self) -> u32 {
         // Handles of the console change in their upper half as well.
         loop {
-            self.next_handle = (self.next_handle + 0x1_0001) & 0x1FFF_FFFF;
+            self.next_handle = (self.next_handle + 0x1_0001) & (outside::FIRST_HANDLE - 1);
             if !self.handles.contains_key(&self.next_handle) {
                 return self.next_handle;
             }
@@ -245,6 +245,11 @@ impl Kernel {
             Handle::CURRENT_PROCESS => Ok(Object::Process),
             Handle(raw) => self.handles.get(&raw).copied().ok_or(svc::INVALID_HANDLE),
         }
+    }
+
+    /// Returns whether a handle refers to a thread. Pseudo handles do not count.
+    pub fn is_thread(&self, handle: u32) -> bool {
+        matches!(self.handles.get(&handle), Some(Object::Thread(_)))
     }
 
     fn thread(&mut self, handle: Handle) -> Result<&mut Thread> {
@@ -566,15 +571,26 @@ impl Kernel {
             };
             // SAFETY: The waiting thread borrows the lock until its call returns.
             let lock = unsafe { &*core::ptr::with_exposed_provenance::<AtomicU32>(tag) };
-            if lock.load(SeqCst) == 0 {
-                lock.store(thread, SeqCst);
+            let take = || {
+                lock.update(SeqCst, SeqCst, |owner| match owner {
+                    0 => thread,
+                    owner => owner | WAIT_MASK,
+                })
+            };
+            let mut owner = take();
+            while outside::owns(owner) {
+                std::thread::yield_now();
+                owner = take();
+            }
+            if owner == 0 {
                 self.wake(thread, Ok(0));
-            } else {
-                lock.fetch_or(WAIT_MASK, SeqCst);
+            } else if self.is_thread(owner & !WAIT_MASK) {
                 self.threads.get_mut(&thread).unwrap().state = State::Waiting {
                     wait: Wait::Lock { tag },
                     deadline: None,
                 };
+            } else {
+                self.wake(thread, Err(svc::INVALID_STATE));
             }
         }
         if self.waiters(is_key).is_empty() {

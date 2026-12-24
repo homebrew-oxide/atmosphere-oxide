@@ -5,8 +5,9 @@
 
 #![cfg(not(target_os = "horizon"))]
 
-use std::sync::Mutex;
+use std::panic::catch_unwind;
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+use std::sync::{Mutex, mpsc};
 
 use ams_svc_user::simulation::{advance, now, open_handles, run, run_shuffled};
 use ams_svc_user::*;
@@ -171,6 +172,89 @@ fn a_signaled_thread_waits_for_the_lock() {
         drop(thread);
     });
     assert_eq!(test.take_log(), "signaled woken");
+}
+
+#[test]
+fn nobody_sleeps_for_a_lock_of_a_thread_outside() {
+    let owner = current_thread_handle();
+    let tag = owner.0 | Handle::WAIT_MASK;
+    let lock = AtomicU32::new(tag);
+    run(|| {
+        // The owner could not wake this thread.
+        arbitrate_lock(owner, &lock, current_thread_handle()).unwrap();
+        assert_eq!(lock.load(SeqCst), tag);
+    });
+}
+
+#[test]
+fn a_signaled_thread_gets_the_lock_from_a_thread_outside() {
+    let test = Test::new();
+    run(|| {
+        let thread = test.spawn(10, |test| {
+            test.lock();
+            let own = current_thread_handle();
+            wait_process_wide_key(&test.lock, &test.key, own, -1).unwrap();
+            assert_eq!(test.lock.load(SeqCst), own.0);
+            test.unlock();
+        });
+        let (sender, receiver) = mpsc::channel();
+        let outside = std::thread::spawn(move || {
+            test.lock();
+            sender.send(()).unwrap();
+            while test.lock.load(SeqCst) & Handle::WAIT_MASK == 0 {
+                std::thread::yield_now();
+            }
+            test.unlock();
+        });
+        receiver.recv().unwrap();
+        signal_process_wide_key(&test.key, 1);
+        outside.join().unwrap();
+        wait_synchronization_single(thread.raw(), -1).unwrap();
+    });
+}
+
+#[test]
+fn a_panic_takes_no_lock_from_a_thread_outside() {
+    struct LockOnDrop<'a>(&'a AtomicU32, Handle);
+
+    impl Drop for LockOnDrop<'_> {
+        fn drop(&mut self) {
+            arbitrate_lock(self.1, self.0, current_thread_handle()).unwrap();
+        }
+    }
+
+    let owner = current_thread_handle();
+    let tag = owner.0 | Handle::WAIT_MASK;
+    let lock = AtomicU32::new(tag);
+    run(|| {
+        let result = catch_unwind(|| {
+            let _lock = LockOnDrop(&lock, owner);
+            panic!("unwinds");
+        });
+        assert!(result.is_err());
+    });
+    assert_eq!(lock.load(SeqCst), tag);
+}
+
+#[test]
+fn the_owner_of_a_lock_must_exist() {
+    const NOBODY: Handle = Handle(0x1234);
+    let test = Test::new();
+    run(|| {
+        let thread = test.spawn(10, |test| {
+            test.lock();
+            let own = current_thread_handle();
+            let result = wait_process_wide_key(&test.lock, &test.key, own, -1);
+            assert_eq!(result, Err(ams_results::svc::INVALID_STATE));
+        });
+        test.lock.store(NOBODY.0, SeqCst);
+        signal_process_wide_key(&test.key, 1);
+        assert_eq!(test.lock.load(SeqCst), NOBODY.0 | Handle::WAIT_MASK);
+        wait_synchronization_single(thread.raw(), -1).unwrap();
+
+        let result = arbitrate_lock(NOBODY, &test.lock, current_thread_handle());
+        assert_eq!(result, Err(ams_results::svc::INVALID_HANDLE));
+    });
 }
 
 #[test]
