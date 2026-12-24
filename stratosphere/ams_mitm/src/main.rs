@@ -24,7 +24,8 @@ use ams_svc_user::{connect_to_named_port, manage_named_port};
 static HEAP: ams_mem::StaticHeap<{ 12 << 20 }> = ams_mem::StaticHeap::new();
 
 #[doc(alias = "g_module_definitions")]
-static MODULES: [&Module; 3] = [
+static MODULES: [&Module; 4] = [
+    &ams_set_mitm::MODULE,
     &ams_bpc_mitm::MODULE,
     &ams_bpc_mitm::AMS_MODULE,
     &pm::MODULE,

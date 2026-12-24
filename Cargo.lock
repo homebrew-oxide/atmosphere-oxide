@@ -1030,11 +1030,13 @@ name = "ams-mitm-mock"
 version = "0.1.0"
 dependencies = [
  "ams-cfg",
+ "ams-common",
  "ams-crypto",
  "ams-emummc-api",
  "ams-fs",
  "ams-fs-mock",
  "ams-mitm-core",
+ "ams-ncm-types",
  "ams-results",
  "ams-sm",
  "ams-spl",
@@ -1306,6 +1308,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-set-mitm"
+version = "0.1.0"
+dependencies = [
+ "ams-cfg",
+ "ams-diag",
+ "ams-fs",
+ "ams-mitm",
+ "ams-mitm-core",
+ "ams-mitm-mock",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-pack",
+ "ams-pm",
+ "ams-results",
+ "ams-settings",
+ "ams-sf",
+ "ams-sm",
+ "ams-sm-mock",
+ "ams-svc-user",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-settings"
 version = "0.1.0"
 dependencies = [
@@ -1571,6 +1597,7 @@ dependencies = [
  "ams-mitm-core",
  "ams-os",
  "ams-runtime",
+ "ams-set-mitm",
  "ams-sf",
  "ams-sm",
  "ams-sm-mock",

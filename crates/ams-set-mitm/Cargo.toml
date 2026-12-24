@@ -1,0 +1,32 @@
+[package]
+name = "ams-set-mitm"
+description = "The languages, settings and version of the system that programs see"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-cfg.workspace = true
+ams-diag.workspace = true
+ams-fs.workspace = true
+ams-mitm.workspace = true
+ams-mitm-core.workspace = true
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-pm.workspace = true
+ams-results.workspace = true
+ams-settings.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-util.workspace = true
+bytemuck.workspace = true
+
+[dev-dependencies]
+ams-mitm-mock.workspace = true
+ams-pack = { path = "../ams-pack" }
+ams-sm-mock.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true

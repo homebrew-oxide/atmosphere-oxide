@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
+use std::collections::BTreeMap;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ams_cfg::SdCardAccess;
+use ams_common::Version;
 use ams_crypto::sha256;
 use ams_emummc_api::Emummc;
 use ams_fs::{FileSystem, MemoryStorage, Storage};
 use ams_fs_mock::MockFileSystem;
 use ams_mitm_core::{BisKeySources, Console, RebootTarget};
-use ams_results::{Error, Result};
+use ams_ncm_types::SystemDataId;
+use ams_results::{Error, Result, fs};
 use ams_sm::ServiceName;
 use ams_spl::smc::{EmummcPaths, Registers, SecureMonitor};
 use ams_spl::{AccessKey, AesKey, KeySource};
@@ -41,6 +44,8 @@ pub struct MockConsole {
     /// What happens instead when somebody opens the SD card.
     pub sd_card_error: Option<Error>,
     pub calibration: Arc<MemoryStorage<Vec<u8>>>,
+    /// The images of data that are a part of the system.
+    pub system_data: BTreeMap<SystemDataId, Vec<u8>>,
     pub emummc: Option<Emummc>,
     pub blanks_prodinfo: bool,
     pub allows_writes_to_prodinfo: bool,
@@ -63,6 +68,7 @@ impl MockConsole {
             sd_card: MockFileSystem::new(),
             sd_card_error: None,
             calibration: Arc::new(MemoryStorage::new(vec![0; CALIBRATION_SIZE])),
+            system_data: BTreeMap::new(),
             emummc: None,
             blanks_prodinfo: false,
             allows_writes_to_prodinfo: false,
@@ -132,6 +138,15 @@ impl Console for MockConsole {
 
     fn open_calibration_binary(&self) -> Result<Box<dyn Storage>> {
         Ok(Box::new(self.calibration.clone()))
+    }
+
+    fn open_system_data(&self, data_id: SystemDataId) -> Result<Arc<dyn Storage>> {
+        let image = self.system_data.get(&data_id).ok_or(fs::TARGET_NOT_FOUND)?;
+        Ok(Arc::new(MemoryStorage::new(image.clone())))
+    }
+
+    fn atmosphere_version(&self) -> Version {
+        Version::new(1, 2, 3)
     }
 
     fn should_blank_prodinfo(&self) -> bool {

@@ -8,11 +8,13 @@ publish.workspace = true
 
 [target.'cfg(not(any(target_os = "horizon", target_os = "none")))'.dependencies]
 ams-cfg.workspace = true
+ams-common.workspace = true
 ams-crypto.workspace = true
 ams-emummc-api.workspace = true
 ams-fs.workspace = true
 ams-fs-mock.workspace = true
 ams-mitm-core.workspace = true
+ams-ncm-types.workspace = true
 ams-results.workspace = true
 ams-sm.workspace = true
 ams-spl.workspace = true

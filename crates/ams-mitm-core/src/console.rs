@@ -2,11 +2,14 @@
 // Copyright (c) Atmosphère-NX
 
 use alloc::boxed::Box;
+use alloc::sync::Arc;
 use core::sync::atomic::AtomicU64;
 
 use ams_cfg::SdCardAccess;
+use ams_common::Version;
 use ams_emummc_api::Emummc;
 use ams_fs::Storage;
+use ams_ncm_types::SystemDataId;
 use ams_os::Mutex;
 use ams_results::Result;
 use ams_spl::{AccessKey, AesKey, KeySource};
@@ -30,6 +33,12 @@ pub trait Console: SdCardAccess + Sync {
 
     /// Opens the partition with the calibration data.
     fn open_calibration_binary(&self) -> Result<Box<dyn Storage>>;
+
+    /// Opens the image of data that are a part of the system.
+    fn open_system_data(&self, data_id: SystemDataId) -> Result<Arc<dyn Storage>>;
+
+    /// Returns the release that the secure monitor belongs to.
+    fn atmosphere_version(&self) -> Version;
 
     fn should_blank_prodinfo(&self) -> bool;
 
@@ -93,11 +102,10 @@ pub fn console() -> &'static dyn Console {
 
 #[cfg(target_os = "horizon")]
 mod horizon {
-    use alloc::sync::Arc;
-
     use ams_common::TargetFirmware;
     use ams_fs::{BisPartitionId, FileSystem};
-    use ams_fs_client::{RemoteFileSystem, RemoteStorage, file_system_proxy};
+    use ams_fs_client::{RemoteFileSystem, RemoteStorage, file_system_proxy, open_data_storage};
+    use ams_ncm_types::StorageId;
     use ams_os::{expect_success, system_tick, target_firmware};
     use ams_results::svc;
     use ams_runtime::exosphere;
@@ -144,6 +152,15 @@ mod horizon {
                 file_system_proxy().open_bis_storage(BisPartitionId::CALIBRATION_BINARY)?;
             let client = client.ok_or(svc::INVALID_HANDLE)?;
             Ok(Box::new(RemoteStorage::from(client)))
+        }
+
+        fn open_system_data(&self, data_id: SystemDataId) -> Result<Arc<dyn Storage>> {
+            let storage = open_data_storage(data_id.into(), StorageId::BUILT_IN_SYSTEM)?;
+            Ok(Arc::new(storage))
+        }
+
+        fn atmosphere_version(&self) -> Version {
+            exosphere::api_info().version()
         }
 
         fn should_blank_prodinfo(&self) -> bool {
