@@ -8,7 +8,8 @@
 
 use core::mem::offset_of;
 use core::ops::Range;
-use core::ptr;
+#[cfg(not(any(target_os = "none", target_os = "horizon")))]
+use core::sync::atomic::Ordering::Relaxed;
 
 use ams_common::TargetFirmware;
 use ams_compression::blz;
@@ -16,12 +17,13 @@ use ams_kern::process::Process;
 use ams_kern::{kernel, memory};
 use ams_kern_base::resource_limit::Reservation;
 use ams_kern_base::slab::KRef;
-use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress};
+use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress, ProcessAddress};
 use ams_kern_core::cpu::Priority;
+use ams_kern_core::memory::{Permission, State};
 use ams_kern_core::resource::Resource;
 use ams_kern_memory::linear::LinearMap;
 use ams_kern_memory::memory::KernelMemory;
-use ams_kern_memory::pages::group::PageGroup;
+use ams_kern_memory::pages::group::{OpenPages, PageGroup};
 use ams_kern_memory::pages::manager::{Direction, Placement, Pool};
 use ams_kern_memory::random::Random;
 use ams_kern_memory::resource::SystemResource;
@@ -210,15 +212,13 @@ impl Header {
         }
     }
 
-    /// Fills the memory of the process.
-    ///
-    /// # Safety
-    ///
-    /// Nothing else may use the pages at `start` that the process needs.
-    #[allow(unsafe_code)]
+    /// Fills the memory of the process, which nothing else may use.
     #[doc(alias = "Load")]
-    unsafe fn load(&self, memory: &LinearMap, mut data: PhysicalAddress, start: PhysicalAddress) {
-        memory.fill(start, self.size(), 0);
+    fn load(&self, memory: &'static KernelMemory, mut data: PhysicalAddress, pages: &PageGroup) {
+        let linear = memory.linear();
+        for block in pages.blocks() {
+            linear.fill(block.start, block.size(), 0);
+        }
         let packed = [
             Flags::HAS_PACKED_CODE,
             Flags::HAS_PACKED_CONSTANTS,
@@ -226,16 +226,24 @@ impl Header {
         ];
         for (segment, flag) in self.segments.iter().zip(packed) {
             let packed_size = segment.packed_size as usize;
-            let start = start + segment.address as usize;
+            let mut segment_pages = PageGroup::new(&SystemResource::System(memory));
+            pages
+                .copy_range_to(
+                    &mut segment_pages,
+                    segment.address as usize,
+                    segment.page_size(),
+                )
+                .expect("there are entries for the pages");
             // Some processes have more data than memory. The rest is not used.
-            memory.copy(start, data, packed_size.min(segment.page_size()));
+            let mut copied = 0;
+            for block in segment_pages.blocks() {
+                let size = block.size().min(packed_size - copied);
+                linear.copy(block.start, data + copied, size);
+                copied += size;
+            }
             data += packed_size;
             if self.flags().contains(flag) {
-                let bytes = bytes_of(memory, start, segment.page_size());
-                // SAFETY: The memory is mapped, and every byte has a value. The
-                // caller promises that nothing else uses it.
-                let bytes = unsafe { &mut *bytes };
-                blz::decompress_in_place(bytes, packed_size).expect("the segment can be unpacked");
+                unpack(memory, &segment_pages, packed_size);
             }
         }
     }
@@ -265,7 +273,6 @@ impl Header {
     }
 
     /// Creates the process from its data in the archive.
-    #[allow(unsafe_code)]
     fn create(&self, memory: &'static KernelMemory, data: PhysicalAddress) -> KRef<Process> {
         let firmware = kernel::target_firmware();
         let flags = self.flags();
@@ -280,34 +287,29 @@ impl Header {
 
         let limit = kernel::system_resource_limit();
         let size = self.size();
-        let num_pages = size / PAGE_SIZE;
         let reservation = Reservation::new(limit, Resource::PhysicalMemory, size as i64)
             .expect("the limit has space for the process");
         let placement = Placement {
             pool,
             direction: Direction::FromFront,
         };
-        let start = memory
+        let mut pages = PageGroup::new(&SystemResource::System(memory));
+        memory
             .manager()
-            .allocate_contiguous(num_pages, 1, placement)
+            .allocate(&mut pages, size / PAGE_SIZE, 1, placement)
             .expect("there is memory for the process");
-        // SAFETY: The pages are new.
-        unsafe { self.load(memory.linear(), data, start) };
+        let pages = OpenPages::adopt(pages);
+        self.load(memory, data, pages.group());
 
-        let mut code = PageGroup::new(&SystemResource::System(memory));
-        code.add(start, num_pages)
-            .expect("there is an entry for the pages");
         let process = Process::new_initial(
             &parameter,
-            &code,
+            pages.group(),
             &self.capabilities,
             limit,
             pool,
             flags.contains(Flags::IS_IMMORTAL),
         )
         .expect("the process is valid");
-        // The process has references of its own.
-        memory.manager().close(start, num_pages);
         reservation.commit();
         self.set_permissions(&process);
         process.set_ideal_core(self.ideal_core.into());
@@ -315,11 +317,61 @@ impl Header {
     }
 }
 
-/// Returns where the kernel has mapped a range of memory.
-fn bytes_of(memory: &LinearMap, start: PhysicalAddress, size: usize) -> *mut [u8] {
-    assert!(memory.contains(start, size));
-    let start = memory.virtual_address(start).get() as usize;
-    ptr::slice_from_raw_parts_mut(ptr::with_exposed_provenance_mut(start), size)
+/// Unpacks a segment in its own pages, which nothing else may use. They can be from
+/// everywhere, so the kernel maps them next to each other for that.
+fn unpack(memory: &'static KernelMemory, pages: &PageGroup, packed_size: usize) {
+    let table = memory.page_table();
+    let region = memory.temporary_region();
+    let address = table
+        .map_group_in(region, pages, State::KERNEL, Permission::KERNEL_READ_WRITE)
+        .expect("there is space for the segment");
+    let size = pages.num_pages() * PAGE_SIZE;
+    change_mapped(memory, address, size, |bytes| {
+        blz::decompress_in_place(bytes, packed_size).expect("the segment can be unpacked");
+    });
+    table
+        .unmap_group(address, pages, State::KERNEL)
+        .expect("the segment is mapped");
+}
+
+/// Changes memory that the kernel has mapped for the caller alone.
+#[allow(unsafe_code)]
+#[cfg(any(target_os = "none", target_os = "horizon"))]
+fn change_mapped(
+    _: &KernelMemory,
+    address: ProcessAddress,
+    size: usize,
+    change: impl FnOnce(&mut [u8]),
+) {
+    let start = core::ptr::with_exposed_provenance_mut(address.get() as usize);
+    // SAFETY: The memory is mapped, and every byte has a value. The caller promises
+    // that nothing else uses it.
+    change(unsafe { core::slice::from_raw_parts_mut(start, size) });
+}
+
+/// Changes a copy of the memory, because only the kernel itself has its addresses.
+#[cfg(not(any(target_os = "none", target_os = "horizon")))]
+fn change_mapped(
+    memory: &KernelMemory,
+    address: ProcessAddress,
+    size: usize,
+    change: impl FnOnce(&mut [u8]),
+) {
+    use std::vec::Vec;
+
+    use ams_kern_arch::user::simulated::Access;
+
+    let table = memory.page_table();
+    let pages = (0..size).step_by(PAGE_SIZE).map(|offset| {
+        let page = table.simulated_page(address + offset, Access::PrivilegedRead);
+        page.expect("the page is mapped")
+    });
+    let mapped: Vec<_> = pages.flatten().collect();
+    let mut bytes: Vec<_> = mapped.iter().map(|byte| byte.load(Relaxed)).collect();
+    change(&mut bytes);
+    for (byte, value) in mapped.iter().zip(bytes) {
+        byte.store(value, Relaxed);
+    }
 }
 
 /// The archive with all processes that start with the kernel.
@@ -656,6 +708,61 @@ mod tests {
                 check_memory(&process, &header);
                 end(&process);
             }
+        });
+    }
+
+    #[test]
+    fn processes_do_not_need_a_large_block() {
+        let simulation = Simulation::new(&NO_CALLS);
+        simulation.test(|| {
+            let header = Header {
+                bss_size: 0x50_0000,
+                ..header()
+            };
+            let manager = memory::get().manager();
+            let num_pages = header.size() / PAGE_SIZE;
+            let block = manager.allocate_contiguous(num_pages, 1, Pool::Application.into());
+            assert_eq!(block, None);
+            place(&archive(&[header])).start();
+            let process = find(header.program_id);
+            check_memory(&process, &header);
+            end(&process);
+        });
+    }
+
+    #[test]
+    fn processes_can_have_pages_from_everywhere() {
+        let simulation = Simulation::new(&NO_CALLS);
+        simulation.test(|| {
+            let packed =
+                Flags::HAS_PACKED_CODE | Flags::HAS_PACKED_CONSTANTS | Flags::HAS_PACKED_VARIABLES;
+            let mut header = Header {
+                flags: header().flags | packed.bits(),
+                bss_address: 0x8800,
+                ..header()
+            };
+            header.segments[1].size = 0xF00;
+            header.segments[2].size = 0x4321;
+            header.segments[1].packed_size = 0xF00;
+            header.segments[2].packed_size = 0x4321;
+            let processes = place(&archive(&[header]));
+
+            let manager = memory::get().manager();
+            let mut pages: Vec<_> =
+                core::iter::from_fn(|| manager.allocate_contiguous(1, 1, Pool::Application.into()))
+                    .collect();
+            pages.sort_unstable();
+            let close = |start: usize| {
+                let pages = pages[start..].iter().step_by(2);
+                pages.for_each(|&page| manager.close(page, 1));
+            };
+            close(0);
+
+            processes.start();
+            let process = find(header.program_id);
+            check_memory(&process, &header);
+            end(&process);
+            close(1);
         });
     }
 

@@ -117,6 +117,7 @@ pub struct KernelMemory {
 struct Tables {
     kernel: Table,
     stack_region: Region,
+    temporary_region: Region,
     /// The first levels of the tables of all processes.
     process_roots: PhysicalAddress,
     num_processes: usize,
@@ -283,13 +284,15 @@ impl KernelMemory {
     /// Takes over the page table that the kernel was started with.
     ///
     /// `root` is its first level, which translates the addresses in `all`. The
-    /// stacks of threads come into `stack_region`, where nothing is mapped yet.
+    /// stacks of threads come into `stack_region`, and what the kernel only needs
+    /// for a short time into `temporary_region`. Nothing is mapped there yet.
     /// `process_roots` are pages for the page tables of `num_processes` processes.
     pub fn initialize_page_tables(
         &'static self,
         root: PhysicalAddress,
         all: Region,
         stack_region: Region,
+        temporary_region: Region,
         process_roots: PhysicalAddress,
         num_processes: usize,
     ) {
@@ -298,6 +301,7 @@ impl KernelMemory {
         self.tables.set(Tables {
             kernel: Table::for_kernel(self, root, all),
             stack_region,
+            temporary_region,
             process_roots,
             num_processes,
         });
@@ -316,6 +320,11 @@ impl KernelMemory {
     #[doc(alias = "GetKernelStackRegion")]
     pub(crate) fn stack_region(&self) -> &Region {
         &self.tables().stack_region
+    }
+
+    #[doc(alias = "GetTempRegion")]
+    pub fn temporary_region(&self) -> &Region {
+        &self.tables().temporary_region
     }
 
     pub(crate) fn process_root(&self, index: usize) -> PhysicalAddress {

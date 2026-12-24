@@ -312,15 +312,16 @@ fn take_page_tables(
         start: ProcessAddress::new(start),
         end: ProcessAddress::new(end),
     };
-    let stacks = memory
-        .layout()
-        .virtual_regions
-        .find_type(RegionType::KERNEL_STACK);
-    let stacks = stacks.expect("the kernel has space for stacks");
+    let virtual_region = |region_type| {
+        let found = memory.layout().virtual_regions.find_type(region_type);
+        let found = found.expect("the kernel has space for its mappings");
+        region(found.start, found.end())
+    };
     memory.initialize_page_tables(
         root,
         region(VIRTUAL_SPACE.start, VIRTUAL_SPACE.end),
-        region(stacks.start, stacks.end()),
+        virtual_region(RegionType::KERNEL_STACK),
+        virtual_region(RegionType::KERNEL_TEMP),
         process_roots,
         num_processes,
     );

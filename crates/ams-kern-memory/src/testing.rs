@@ -54,6 +54,10 @@ pub const STACK_REGION: Region = Region {
     start: ProcessAddress::new(0xFFFF_FF90_0000_0000),
     end: ProcessAddress::new(0xFFFF_FF90_0040_0000),
 };
+const TEMPORARY_REGION: Region = Region {
+    start: ProcessAddress::new(0xFFFF_FFA0_0000_0000),
+    end: ProcessAddress::new(0xFFFF_FFA0_0800_0000),
+};
 
 const COUNTS: ResourceCounts = ResourceCounts {
     application_blocks: 256,
@@ -132,6 +136,7 @@ pub fn initialize(memory: &'static KernelMemory, counts: &ResourceCounts) {
         roots,
         KERNEL_SPACE,
         STACK_REGION,
+        TEMPORARY_REGION,
         roots + PAGE_SIZE,
         NUM_PROCESSES,
     );
