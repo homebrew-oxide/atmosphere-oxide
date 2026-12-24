@@ -15,7 +15,8 @@ use core::ops::Range;
 use core::ptr::NonNull;
 
 use ams_mem::StandardAllocator;
-use ams_os::memory::{MemoryBlock, SharedMemory};
+use ams_os::expect_success;
+use ams_os::memory::{MemoryBlock, SharedMemory, set_memory_heap_size};
 use ams_results::Result;
 use ams_svc::MemoryPermission;
 
@@ -23,7 +24,19 @@ use ams_svc::MemoryPermission;
 #[expect(dead_code, reason = "only the drop matters")]
 enum Mapping {
     Block(MemoryBlock),
+    ProcessHeap(ProcessHeap),
     Shared(SharedMemory),
+}
+
+/// All of the heap of the process, which only has a size while this exists.
+struct ProcessHeap(Option<MemoryBlock>);
+
+impl Drop for ProcessHeap {
+    #[doc(alias = "UnmapByHeap")]
+    fn drop(&mut self) {
+        self.0 = None;
+        expect_success(set_memory_heap_size(0));
+    }
 }
 
 /// Memory of its own with an allocator for it.
@@ -50,6 +63,15 @@ impl Region {
     pub fn from_block(mut block: MemoryBlock) -> Self {
         let memory: *mut [u8] = &mut *block;
         Self::new(memory, Mapping::Block(block))
+    }
+
+    /// Uses the heap that the kernel gives to the process, which nothing else uses here.
+    #[doc(alias = "MapByHeap")]
+    pub fn from_process_heap(size: usize) -> Result<Self> {
+        set_memory_heap_size(size)?;
+        let mut heap = ProcessHeap(None);
+        let memory: *mut [u8] = &mut **heap.0.insert(MemoryBlock::from_heap(size)?);
+        Ok(Self::new(memory, Mapping::ProcessHeap(heap)))
     }
 
     /// Uses shared memory that no other process maps.

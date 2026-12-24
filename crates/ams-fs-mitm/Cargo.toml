@@ -7,17 +7,32 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ams-diag.workspace = true
 ams-fs.workspace = true
+ams-fs-client.workspace = true
+ams-fssrv-adapters.workspace = true
+ams-fssrv-sf.workspace = true
+ams-fssystem-fs.workspace = true
 ams-mem.workspace = true
+ams-memlet.workspace = true
+ams-mitm.workspace = true
+ams-mitm-core.workspace = true
+ams-ncm-types.workspace = true
 ams-os.workspace = true
+ams-pm.workspace = true
 ams-results.workspace = true
 ams-sf.workspace = true
+ams-sm.workspace = true
 ams-svc.workspace = true
+ams-util.workspace = true
 bytemuck.workspace = true
 
 [dev-dependencies]
 ams-crypto.workspace = true
 ams-fs-mock.workspace = true
+ams-fssystem.workspace = true
+ams-mitm-mock.workspace = true
+ams-sm-mock.workspace = true
 ams-svc-user.workspace = true
 
 [lints]
