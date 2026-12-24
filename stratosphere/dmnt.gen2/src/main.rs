@@ -42,6 +42,7 @@ static SOCKET_MEMORY: StaticMemory<SOCKET_MEMORY_SIZE> = StaticMemory::new();
 static REGISTERS: DebugRegisters = DebugRegisters::new();
 static SERVER: GdbServer<Either<ams_htcs::Socket<'static>, ams_socket::Socket<'static>>> =
     GdbServer::new(&REGISTERS);
+/// The stack of the main thread, which `dmnt.gen2.json` sets, is too small for anything else.
 static SERVER_THREAD: ThreadStorage<0x8000> = ThreadStorage::new();
 
 struct DebugServer;
@@ -53,15 +54,16 @@ impl SystemModule for DebugServer {
     }
 
     fn main() {
-        let services = expect_success(ServiceManager::open());
-        let Some(transport) = open_transport(&services) else {
-            return;
-        };
-        let monitor = &*Box::leak(Box::new(expect_success(DebugMonitor::open(&services))));
-
         let options = ThreadOptions::new("dmnt.GdbServer", HIGHEST_PRIORITY - 1);
-        let serve = move || SERVER.run(&transport, monitor);
         expect_success(SERVER_THREAD.spawn(&options, serve)).join();
+    }
+}
+
+fn serve() {
+    let services = expect_success(ServiceManager::open());
+    if let Some(transport) = open_transport(&services) {
+        let monitor = &*Box::leak(Box::new(expect_success(DebugMonitor::open(&services))));
+        SERVER.run(&transport, monitor);
     }
 }
 
