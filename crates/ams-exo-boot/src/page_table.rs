@@ -216,16 +216,6 @@ pub const fn map_monitor(l1: &mut L1Table, l2_l3: &mut L2L3Table) {
             Attributes::SECURE_RW_CODE,
         ),
         (
-            VIRTUAL_DEBUG_CODE.start(),
-            PHYSICAL_DEBUG_CODE,
-            Attributes::SECURE_RW_CODE,
-        ),
-        (
-            VIRTUAL_DRAM_DEBUG_DATA_STORE.start(),
-            PHYSICAL_DRAM_DEBUG_DATA_STORE,
-            Attributes::NON_SECURE_RW_DATA,
-        ),
-        (
             VIRTUAL_IRAM_SC7_WORK.start(),
             PHYSICAL_IRAM_SC7_WORK,
             Attributes::NON_SECURE_DEVICE,
@@ -396,6 +386,9 @@ mod tests {
         for address in [
             0,
             0x1_0000_0000,
+            // Only a debug build of the original has code and data there.
+            VIRTUAL_DEBUG_CODE.start(),
+            VIRTUAL_DRAM_DEBUG_DATA_STORE.start(),
             0x1_F01F_0000,
             0x1_F01F_2000,
             0x1_F01F_4000,
