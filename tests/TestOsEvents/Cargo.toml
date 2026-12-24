@@ -1,0 +1,23 @@
+[package]
+name = "test-os-events"
+description = "Checks system events and waiting for several of them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-os.workspace = true
+ams-results.workspace = true
+ams-runtime.workspace = true
+ams-test-harness.workspace = true
+ams-util.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-mem.workspace = true
+
+[dev-dependencies]
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true

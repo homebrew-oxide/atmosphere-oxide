@@ -1,0 +1,19 @@
+[package]
+name = "test-socket"
+description = "Sends data over a loopback connection"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-crypto.workspace = true
+ams-mem.workspace = true
+ams-os.workspace = true
+ams-runtime.workspace = true
+ams-sm.workspace = true
+ams-socket.workspace = true
+ams-test-harness.workspace = true
+
+[lints]
+workspace = true

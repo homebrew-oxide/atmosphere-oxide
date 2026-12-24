@@ -1471,6 +1471,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-test-harness"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-os",
+ "ams-runtime",
+ "ams-svc-user",
+]
+
+[[package]]
 name = "ams-time"
 version = "0.1.0"
 dependencies = [
@@ -2148,6 +2158,71 @@ dependencies = [
  "ams-runtime",
  "ams-sf",
  "ams-svc-user",
+ "ams-util",
+]
+
+[[package]]
+name = "test-fs"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-fs-client",
+ "ams-mem",
+ "ams-os",
+ "ams-results",
+ "ams-runtime",
+ "ams-test-harness",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
+name = "test-os-events"
+version = "0.1.0"
+dependencies = [
+ "ams-mem",
+ "ams-os",
+ "ams-results",
+ "ams-runtime",
+ "ams-svc-user",
+ "ams-test-harness",
+ "ams-util",
+]
+
+[[package]]
+name = "test-socket"
+version = "0.1.0"
+dependencies = [
+ "ams-crypto",
+ "ams-mem",
+ "ams-os",
+ "ams-runtime",
+ "ams-sm",
+ "ams-socket",
+ "ams-test-harness",
+]
+
+[[package]]
+name = "test-stack"
+version = "0.1.0"
+dependencies = [
+ "ams-mem",
+ "ams-os",
+ "ams-runtime",
+ "ams-test-harness",
+]
+
+[[package]]
+name = "test-svc"
+version = "0.1.0"
+dependencies = [
+ "ams-mem",
+ "ams-os",
+ "ams-results",
+ "ams-runtime",
+ "ams-svc",
+ "ams-svc-user",
+ "ams-test-harness",
  "ams-util",
 ]
 

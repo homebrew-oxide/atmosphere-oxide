@@ -1,0 +1,23 @@
+[package]
+name = "test-fs"
+description = "Checks files and directories on the SD card"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-fs.workspace = true
+ams-fs-client.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-runtime.workspace = true
+ams-test-harness.workspace = true
+ams-util.workspace = true
+bytemuck.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-mem.workspace = true
+
+[lints]
+workspace = true

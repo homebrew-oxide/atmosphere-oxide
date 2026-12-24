@@ -1,0 +1,16 @@
+[package]
+name = "ams-test-harness"
+description = "Runs the checks of the test programs and prints their results"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-common.workspace = true
+ams-os.workspace = true
+ams-runtime.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true

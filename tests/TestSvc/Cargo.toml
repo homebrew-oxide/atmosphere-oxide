@@ -1,0 +1,20 @@
+[package]
+name = "test-svc"
+description = "Checks the supervisor calls of the kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-mem.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-runtime.workspace = true
+ams-svc.workspace = true
+ams-svc-user.workspace = true
+ams-test-harness.workspace = true
+ams-util.workspace = true
+
+[lints]
+workspace = true
