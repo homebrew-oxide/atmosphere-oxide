@@ -6,21 +6,18 @@ use alloc::boxed::Box;
 use ams_fs::{
     FileSystem, FileSystemProxyErrorInfo, GAME_CARD_CID_SIZE, GAME_CARD_DEVICE_ID_SIZE,
     GameCardErrorReportInfo, MMC_CID_SIZE, MMC_EXTENDED_CSD_SIZE, MemoryReportInfo, MmcSpeedMode,
-    Path, SD_CARD_CID_SIZE, SaveDataAttribute, SaveDataSpaceId, SaveDataType, SdCardSpeedMode,
+    SD_CARD_CID_SIZE, SaveDataAttribute, SaveDataSpaceId, SaveDataType, SdCardSpeedMode,
     StorageErrorInfo, UserId,
 };
+use ams_fs_atmosphere::open_sd_card_error_report_directory;
 use ams_fs_client as client;
 use ams_fs_client::{RemoteFileSystem, ServiceObject, file_system_proxy};
-use ams_fssystem_fs::{SubDirectoryFileSystem, ensure_directory};
 use ams_ncm_types::ProgramId;
 use ams_os::target_firmware;
 use ams_results::{Result, fs, svc};
 use ams_sf::TargetFirmware;
 
 use crate::{ErrorLog, SAVE_DATA, Storages};
-
-#[doc(alias = "AtmosphereErrorReportDirectory")]
-const REPORT_DIRECTORY: Path<'static> = Path::from_static("/atmosphere/erpt_reports");
 
 const SPACE_ID: SaveDataSpaceId = SaveDataSpaceId::SYSTEM;
 
@@ -103,12 +100,7 @@ impl Storages for SystemStorages {
     }
 
     fn open_report_directory(&self) -> Result<Box<dyn FileSystem>> {
-        let sd_card = remote(file_system_proxy().open_sd_card_file_system()?)?;
-        ensure_directory(&sd_card, REPORT_DIRECTORY)?;
-        Ok(Box::new(SubDirectoryFileSystem::new(
-            sd_card,
-            REPORT_DIRECTORY,
-        )?))
+        Ok(Box::new(open_sd_card_error_report_directory()?))
     }
 
     fn mmc_cid(&self) -> Result<[u8; MMC_CID_SIZE]> {
