@@ -336,6 +336,51 @@ fn light_event_loses_no_signal_in_any_order() {
     }
 }
 
+/// This runs on real cores, because the simulation never reorders memory accesses. The event has no
+/// waiter, so no call reaches the kernel.
+#[test]
+fn light_event_is_clear_before_later_loads() {
+    const ROUNDS: u32 = 500_000;
+    /// Keeps values in different cache lines, or no access would overtake another.
+    #[repr(align(256))]
+    struct Apart<T>(T);
+
+    let Apart(event) = &Apart(LightEvent::new(false, ClearMode::Manual));
+    let Apart(has_work) = &Apart(AtomicBool::new(false));
+    let Apart(round) = &Apart(AtomicU32::new(0));
+    let Apart(done) = &Apart(AtomicU32::new(0));
+    let mut lost = 0;
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for current in 1..=ROUNDS {
+                while round.load(SeqCst) != current {
+                    std::hint::spin_loop();
+                }
+                has_work.store(true, Relaxed);
+                event.signal();
+                done.store(current, SeqCst);
+            }
+        });
+        for current in 1..=ROUNDS {
+            event.signal();
+            has_work.store(false, Relaxed);
+            round.store(current, SeqCst);
+            for _ in 0..current % 32 {
+                std::hint::spin_loop();
+            }
+            event.clear();
+            let sees_work = has_work.load(Relaxed);
+            while done.load(SeqCst) != current {
+                std::hint::spin_loop();
+            }
+            if !sees_work && !event.try_wait() {
+                lost += 1;
+            }
+        }
+    });
+    assert_eq!(lost, 0);
+}
+
 #[test]
 fn barrier_opens_for_everybody() {
     for seed in 0..20 {

@@ -83,6 +83,9 @@ impl LightEvent {
     #[doc(alias = "ClearLightEvent")]
     pub fn clear(&self) {
         self.replace(SIGNALED, NO_WAITER);
+        // The caller looks for work next. That load must not pass the store, or a signal in between
+        // is lost.
+        fence(SeqCst);
     }
 
     fn wait_in_kernel(&self, timeout: i64) -> Wait {
