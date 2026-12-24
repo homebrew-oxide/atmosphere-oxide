@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
+use core::cmp::Ordering;
+
 use ams_sf::values;
 use bytemuck::{Pod, Zeroable};
 
@@ -54,7 +56,10 @@ impl ContentMetaType {
 }
 
 /// Names one version of a set of contents.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Pod, Zeroable)]
+///
+/// Comparisons ignore the padding. Other programs do not always clear it, neither in messages nor in
+/// the databases that they write.
+#[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
 #[repr(C)]
 pub struct ContentMetaKey {
     pub id: u64,
@@ -116,6 +121,27 @@ impl ContentMetaKey {
     }
 }
 
+impl Ord for ContentMetaKey {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let parts = |key: &Self| (key.id, key.version, key.content_type, key.install_type);
+        parts(self).cmp(&parts(other))
+    }
+}
+
+impl PartialOrd for ContentMetaKey {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for ContentMetaKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for ContentMetaKey {}
+
 /// A key together with the application that the contents belong to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 #[repr(C)]
@@ -125,7 +151,9 @@ pub struct ApplicationContentMetaKey {
 }
 
 /// A key together with the storage that has the contents.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Pod, Zeroable)]
+///
+/// Comparisons ignore the reserved bytes, like those of [`ContentMetaKey`].
+#[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
 #[repr(C)]
 pub struct StorageContentMetaKey {
     pub key: ContentMetaKey,
@@ -142,6 +170,26 @@ impl StorageContentMetaKey {
         }
     }
 }
+
+impl Ord for StorageContentMetaKey {
+    fn cmp(&self, other: &Self) -> Ordering {
+        (self.key, self.storage_id).cmp(&(other.key, other.storage_id))
+    }
+}
+
+impl PartialOrd for StorageContentMetaKey {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for StorageContentMetaKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for StorageContentMetaKey {}
 
 const _: () = {
     assert!(size_of::<ContentMetaKey>() == 0x10);

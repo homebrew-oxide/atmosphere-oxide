@@ -61,6 +61,21 @@ fn keys_are_ordered_by_id_version_and_types() {
 }
 
 #[test]
+fn comparisons_ignore_padding() {
+    let key = ContentMetaKey::new(1, 2, ContentMetaType::PATCH);
+    let mut other = key;
+    bytemuck::bytes_of_mut(&mut other)[0xE..].fill(0xFF);
+    assert_eq!(key, other);
+    assert!(other < ContentMetaKey::new(1, 3, ContentMetaType::PATCH));
+
+    let in_storage = |key, id| StorageContentMetaKey::new(key, StorageId(id));
+    let mut stored = in_storage(other, 4);
+    bytemuck::bytes_of_mut(&mut stored)[0x11..].fill(0xFF);
+    assert_eq!(in_storage(key, 4), stored);
+    assert!(stored < in_storage(key, 5));
+}
+
+#[test]
 fn text() {
     assert_eq!(
         format!("{} {:?}", SystemProgramId::BOOT, StorageId(0x20)),
