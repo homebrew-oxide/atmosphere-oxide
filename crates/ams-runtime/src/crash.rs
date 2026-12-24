@@ -4,10 +4,14 @@
 //! The report about a crash.
 
 use ams_common::FatalErrorContext;
+use ams_results::Error;
 use ams_svc::MemoryState;
 use nx_sys::context::ThreadExceptionDump;
 
 use crate::memory::Memory;
+
+/// The syndrome of `brk #1`, which a panic is in a release.
+const PANIC_SYNDROME: u32 = 0xF200_0001;
 
 /// Fills in what the exception and the memory of the program tell about the crash.
 fn describe(report: &mut FatalErrorContext, dump: &ThreadExceptionDump, memory: &impl Memory) {
@@ -20,7 +24,13 @@ fn describe(report: &mut FatalErrorContext, dump: &ThreadExceptionDump, memory: 
     report.pstate = dump.pstate;
     report.esr = dump.esr;
     report.far = dump.far.x();
-    report.error_desc = refine_error(report, dump.error_desc, memory);
+    if dump.esr == PANIC_SYNDROME {
+        // The same report as for a panic that runs the handler.
+        report.registers[0] = ams_os::abort_result().map_or(0, Error::raw).into();
+        report.error_desc = FatalErrorContext::STD_ABORT_ERROR_DESC;
+    } else {
+        report.error_desc = refine_error(report, dump.error_desc, memory);
+    }
 
     let trace = return_addresses(memory, report.fp);
     for (entry, address) in report.stack_trace.iter_mut().zip(trace) {
@@ -76,6 +86,9 @@ pub extern "C" fn handle_exception<M: crate::SystemModule>(dump: &mut ThreadExce
 
     let mut report = FatalErrorContext::zeroed();
     describe(&mut report, dump, &OwnMemory);
+    if report.error_desc == FatalErrorContext::STD_ABORT_ERROR_DESC {
+        crate::panic::allow_preemption();
+    }
     report.program_id = info(InfoType::PROGRAM_ID, Handle::CURRENT_PROCESS, 0).unwrap_or(0);
     report.afsr0 = api_version(ams_common::RELEASE_VERSION);
     report.afsr1 = ams_os::target_firmware().raw();
@@ -213,6 +226,19 @@ mod tests {
         );
         dump.error_desc = 0x100;
         assert_eq!(report(&dump, &stack()).error_desc, 0x100);
+    }
+
+    #[test]
+    fn recognizes_panics() {
+        let mut dump = ThreadExceptionDump {
+            error_desc: 0x100,
+            esr: PANIC_SYNDROME,
+            ..Default::default()
+        };
+        dump.cpu_gprs[0] = CpuRegister(5);
+        let report = report(&dump, &stack());
+        assert_eq!(report.error_desc, FatalErrorContext::STD_ABORT_ERROR_DESC);
+        assert_eq!(report.registers[0], 0);
     }
 
     #[test]

@@ -34,7 +34,7 @@ fn abort_with_value(value: u64) -> ! {
 
 /// Lets the scheduler preempt the thread again, in case it held a busy lock.
 #[doc(alias = "PrepareAbort")]
-fn allow_preemption() {
+pub fn allow_preemption() {
     let was_interrupted = with_thread_local_region(|region| {
         region.disable_count.store(0, SeqCst);
         region.interrupt_flag.load(SeqCst) != 0
