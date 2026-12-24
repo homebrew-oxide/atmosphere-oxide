@@ -11,7 +11,7 @@ impl Timestamp {
     /// Used until [`Volume::set_time`](crate::Volume::set_time) sets another
     /// one, because boot programs do not know the time.
     #[doc(alias = "FF_NORTC_YEAR")]
-    pub const DEFAULT: Self = Self::new(2020, 1, 1, 0, 0, 0);
+    pub const DEFAULT: Self = Self::new(2019, 1, 1, 0, 0, 0);
 
     /// # Panics
     ///
