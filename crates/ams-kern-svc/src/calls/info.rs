@@ -7,7 +7,7 @@ use ams_common::TargetFirmware;
 use ams_kern::io::IoRegion;
 use ams_kern::lent_memory::TransferMemory;
 use ams_kern::object::{FromObject, KernelObject};
-use ams_kern::process::{INITIAL_IDS, Process};
+use ams_kern::process::{Process, initial_ids};
 use ams_kern::thread::Thread;
 use ams_kern::{current, kernel, memory};
 use ams_kern_base::sched;
@@ -105,8 +105,8 @@ fn process_value(which: InfoType) -> Option<fn(&Process) -> u64> {
 #[doc(alias = "GetInitialProcessIdRange")]
 fn initial_process_id(which: u64) -> Result<u64> {
     match InitialProcessIdRangeInfo(which) {
-        InitialProcessIdRangeInfo::MINIMUM => Ok(*INITIAL_IDS.start()),
-        InitialProcessIdRangeInfo::MAXIMUM => Ok(*INITIAL_IDS.end()),
+        InitialProcessIdRangeInfo::MINIMUM => Ok(*initial_ids().start()),
+        InitialProcessIdRangeInfo::MAXIMUM => Ok(*initial_ids().end()),
         _ => Err(svc::INVALID_COMBINATION),
     }
 }

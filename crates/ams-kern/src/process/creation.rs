@@ -3,6 +3,7 @@
 
 //! How a process gets what it consists of.
 
+use core::ops::RangeInclusive;
 use core::sync::atomic::AtomicU64;
 use core::sync::atomic::Ordering::Relaxed;
 
@@ -26,13 +27,18 @@ use ams_svc::{CreateProcessParameter, CreateProcessParameterFlag, KernelVersion,
 use super::{PAGE_SIZE, Process};
 use crate::memory;
 
-/// The identifiers of the processes that start with the kernel.
-#[doc(alias = "GetInitialProcessIdMin")]
-#[doc(alias = "GetInitialProcessIdMax")]
-pub const INITIAL_IDS: core::ops::RangeInclusive<u64> = 1..=0x50;
+/// The identifiers that processes can have if they start with the kernel.
+const INITIAL_IDS: RangeInclusive<u64> = 1..=0x50;
 
 static NEXT_INITIAL_ID: AtomicU64 = AtomicU64::new(*INITIAL_IDS.start());
 static NEXT_ID: AtomicU64 = AtomicU64::new(*INITIAL_IDS.end() + 1);
+
+/// Returns the identifiers of the processes that have started with the kernel.
+#[doc(alias = "GetInitialProcessIdMin")]
+#[doc(alias = "GetInitialProcessIdMax")]
+pub fn initial_ids() -> RangeInclusive<u64> {
+    *INITIAL_IDS.start()..=NEXT_INITIAL_ID.load(Relaxed) - 1
+}
 
 /// Gives a new process what its capabilities name.
 struct Devices<'a> {

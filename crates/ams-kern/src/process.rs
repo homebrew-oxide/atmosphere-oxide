@@ -52,7 +52,7 @@ mod creation;
 mod debugger;
 pub mod mapped;
 
-pub use creation::INITIAL_IDS;
+pub use creation::initial_ids;
 
 /// The number of random values that a process can ask for.
 const NUM_ENTROPY: usize = 4;

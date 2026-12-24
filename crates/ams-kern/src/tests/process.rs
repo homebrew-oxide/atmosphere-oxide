@@ -11,7 +11,7 @@ use ams_svc::{CreateProcessParameter, KernelVersion, MemoryPermission, MemorySta
 
 use super::*;
 use crate::memory;
-use crate::process::INITIAL_IDS;
+use crate::process::initial_ids;
 use crate::simulation::{capabilities, new_resource_limit};
 
 const APPLICATION: CreateProcessParameterFlag = CreateProcessParameterFlag::IS_64_BIT
@@ -188,7 +188,7 @@ fn initial_processes_get_pages_with_their_code() {
         let flags = BITS_64 | CreateProcessParameterFlag::ADDRESS_SPACE_64_BIT_39;
         let main = add_function(|_| {
             let process = current::process();
-            assert!(INITIAL_IDS.contains(&process.id()));
+            assert_eq!(initial_ids(), 1..=process.id());
             let code = process.program().code_address;
             let table = process.page_table();
             assert!(user::read::<u32>(code).is_err());

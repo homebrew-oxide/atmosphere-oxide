@@ -530,7 +530,7 @@ mod tests {
     }
 
     fn find(program_id: u64) -> KRef<Process> {
-        ams_kern::process::INITIAL_IDS
+        ams_kern::process::initial_ids()
             .filter_map(Process::from_id)
             .find(|process| process.program().id == program_id)
             .expect("the process exists")

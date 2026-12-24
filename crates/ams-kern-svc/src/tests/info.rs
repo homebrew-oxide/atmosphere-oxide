@@ -214,7 +214,8 @@ fn old_firmware_has_the_initial_processes_in_another_call() {
         kernel::set_target_firmware(TargetFirmware::V4_1_0);
         assert_eq!(range(BAD_HANDLE, 2), Err(svc::INVALID_HANDLE));
         assert_eq!(range(0, 2), Err(svc::INVALID_COMBINATION));
-        assert_eq!([range(0, 0), range(0, 1)], [Ok(1), Ok(0x50)]);
+        // No process has started with this kernel.
+        assert_eq!([range(0, 0), range(0, 1)], [Ok(1), Ok(0)]);
         kernel::set_target_firmware(current);
     });
 }
@@ -243,7 +244,7 @@ fn the_system_has_memory_in_four_pools() {
         assert!(after >= before + super::memory::HEAP_SIZE);
         assert_eq!(
             [0, 1].map(|which| get_system(range, 0, which)),
-            [Ok(1), Ok(0x50)]
+            [Ok(1), Ok(0)]
         );
     });
 }

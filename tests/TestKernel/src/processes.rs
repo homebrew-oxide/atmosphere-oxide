@@ -8,11 +8,12 @@ use core::{ptr, slice};
 
 use ams_svc_user::{
     ContinueFlag, CreateProcessParameter, CreateProcessParameterFlag, DebugException, DebugInfo,
-    Handle, MemoryPermission, OwnedHandle, ProcessInfoType, ProcessState, SpecificException,
-    ThreadContextFlag, aarch64, break_debug_process, continue_debug_event, create_process,
-    debug_active_process, debug_event, debug_thread_context, flush_data_cache, map_process_memory,
-    process_id, process_info, process_list, read_debug_process_memory, reset_signal,
-    set_debug_thread_context, set_process_memory_permission, sleep_thread, start_process,
+    Handle, InitialProcessIdRangeInfo, MemoryPermission, OwnedHandle, ProcessInfoType,
+    ProcessState, SpecificException, SystemInfoType, ThreadContextFlag, aarch64,
+    break_debug_process, continue_debug_event, create_process, debug_active_process, debug_event,
+    debug_thread_context, flush_data_cache, map_process_memory, process_id, process_info,
+    process_list, read_debug_process_memory, reset_signal, set_debug_thread_context,
+    set_process_memory_permission, sleep_thread, start_process, system_info,
     terminate_debug_process, terminate_process, unmap_process_memory, wait_synchronization_single,
     write_debug_process_memory,
 };
@@ -200,6 +201,25 @@ impl Debugger {
     }
 }
 
+fn initial_processes_have_the_first_identifiers() {
+    let limit = |which: InitialProcessIdRangeInfo| {
+        let kind = SystemInfoType::INITIAL_PROCESS_ID_RANGE;
+        system_info(kind, Handle::INVALID, which.0).expect("an identifier")
+    };
+    let initial =
+        limit(InitialProcessIdRangeInfo::MINIMUM)..=limit(InitialProcessIdRangeInfo::MAXIMUM);
+    let own = process_id(Handle::CURRENT_PROCESS).expect("an identifier");
+    check!(*initial.start() == 1 && initial.contains(&own));
+
+    let child = create_child();
+    let id = process_id(child.raw()).expect("an identifier");
+    check!(id > 0x50 && !initial.contains(&id));
+    let mut ids = [0; 0x50];
+    let count = process_list(&mut ids).unwrap_or(0);
+    let last = ids[..count].iter().filter(|id| **id <= 0x50).max();
+    check!(last.is_some_and(|last| last <= initial.end()));
+}
+
 #[allow(unsafe_code)]
 fn debuggers_control_a_process() {
     /// The instruction that is only for debuggers.
@@ -322,6 +342,10 @@ fn processes_end() {
 }
 
 pub fn run() {
+    case(
+        "Initial processes have the first identifiers",
+        initial_processes_have_the_first_identifiers,
+    );
     case("Debuggers control a process", debuggers_control_a_process);
     case("Processes end at any time", processes_end);
 }
