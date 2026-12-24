@@ -67,9 +67,6 @@ fn secure_devices(target: TargetFirmware, hardware: HardwareType) -> [u32; 3] {
             reg0 |= mask(&[apb::SECURE_REGS_APB_SLAVE_SECURITY_ENABLE_REG0_CEC_SECURITY_EN]);
             reg1 |= mask(&[apb::SECURE_REGS_APB_SLAVE_SECURITY_ENABLE_REG1_UART_B_SECURITY_EN]);
         }
-        HardwareType::Icosa | HardwareType::Iowa | HardwareType::Aula => {
-            reg1 |= mask(&[apb::SECURE_REGS_APB_SLAVE_SECURITY_ENABLE_REG1_I2C4_SECURITY_EN]);
-        }
         // These have no controllers, no battery and no game card slot.
         HardwareType::Calcio | HardwareType::Copper => {
             reg1 |= mask(&[
@@ -81,7 +78,10 @@ fn secure_devices(target: TargetFirmware, hardware: HardwareType) -> [u32; 3] {
             ]);
             reg2 |= mask(&[apb::SECURE_REGS_APB_SLAVE_SECURITY_ENABLE_REG2_SDMMC2_SECURITY_EN]);
         }
-        HardwareType::Undefined => {}
+        // The original wants to protect I2C4 as well, but asks whether the console
+        // is all of these at once, so the normal world keeps it.
+        HardwareType::Icosa | HardwareType::Iowa | HardwareType::Aula | HardwareType::Undefined => {
+        }
     }
     if !matches!(hardware, HardwareType::Icosa | HardwareType::Copper) {
         reg2 |= mask(&[
@@ -387,9 +387,9 @@ mod tests {
     #[test]
     fn protects_what_the_hardware_does_not_use() {
         let current = TargetFirmware::CURRENT;
-        let icosa = [0x50_4244, 0xA370_0000, 0x304];
+        let icosa = [0x50_4244, 0x8370_0000, 0x304];
         assert_eq!(secure_devices(current, HardwareType::Icosa), icosa);
-        let iowa = [0x50_4244, 0xA370_0000, 0x38_0304];
+        let iowa = [0x50_4244, 0x8370_0000, 0x38_0304];
         assert_eq!(secure_devices(current, HardwareType::Iowa), iowa);
         assert_eq!(secure_devices(current, HardwareType::Aula), iowa);
         let hoag = [0x150_4244, 0x8370_2000, 0x38_0304];
