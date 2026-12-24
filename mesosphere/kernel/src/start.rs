@@ -290,6 +290,8 @@ pub fn protect_code() {
             options(nostack, preserves_flags),
         );
     }
+    // Entries of the TLB can still have the permissions from before.
+    cpu::invalidate_tlb();
 }
 
 /// Starts another core with its arguments.
