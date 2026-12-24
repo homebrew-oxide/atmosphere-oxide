@@ -228,7 +228,6 @@ fn debuggers_see_the_memory_of_a_process() {
                 .page_table()
                 .set_memory_permission(heap + PAGE_SIZE, PAGE_SIZE, permission)
                 .unwrap();
-            drop(process);
             wait_forever(arguments);
         });
         run_process(&waiter);

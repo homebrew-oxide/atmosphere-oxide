@@ -137,7 +137,6 @@ pub fn user_break(reason: BreakReason, address: u64, size: u64) {
         log::print_exception("Break() called. ", &process);
         is_handled = process.enter_jit_debug(event());
         if !is_handled {
-            drop(process);
             Process::exit_current(-1);
         }
     }

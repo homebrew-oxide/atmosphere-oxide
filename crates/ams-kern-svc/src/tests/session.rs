@@ -47,7 +47,7 @@ fn new_port(max_sessions: u64, is_light: bool) -> (u64, u64) {
 /// Takes all handles that are left, and calls `run` without them and then with one.
 fn without_handles(run: impl Fn(usize)) {
     let mut handles = std::iter::from_fn(|| {
-        let object = KernelObject::Process(current::process());
+        let object = KernelObject::Process(current::process().clone());
         current::process().add_handle(object).ok()
     })
     .collect::<Vec<_>>();

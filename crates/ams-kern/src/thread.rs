@@ -366,8 +366,6 @@ impl Thread {
         let (scheduler, token) = guard.split();
         scheduler.exit_current_thread();
         worker::THREADS.push(scheduler, token, &this);
-        // The queue has another reference.
-        drop(this);
         drop(guard);
         unreachable!("an ended thread runs");
     }

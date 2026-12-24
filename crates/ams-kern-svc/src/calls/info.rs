@@ -224,7 +224,7 @@ pub fn get_info(out: &mut u64, which: InfoType, handle: Handle, subtype: u64) ->
         InfoType::MESOSPHERE_CURRENT_PROCESS => {
             no_handle()?;
             no_subtype()?;
-            add_handle(KernelObject::Process(current::process()))?
+            add_handle(KernelObject::Process(current::process().clone()))?
         }
         _ => {
             let value = process_value(which).ok_or(svc::INVALID_ENUM_VALUE)?;

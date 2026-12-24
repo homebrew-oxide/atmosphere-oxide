@@ -180,7 +180,7 @@ impl Scheduler {
     #[doc(alias = "GetCoreMask")]
     pub fn core_mask(&self, thread: ThreadKey) -> (i32, u64) {
         let thread = self.threads.at(self.threads.locate(thread));
-        (thread.virtual_ideal_core, thread.virtual_affinity)
+        (thread.virtual_ideal_core, thread.status.virtual_affinity())
     }
 
     /// Returns the physical cores that a process chose for a thread, even if
@@ -215,7 +215,7 @@ impl Scheduler {
             // This includes threads without an ideal core.
             return Err(svc::INVALID_COMBINATION);
         }
-        entry.virtual_affinity = affinity;
+        entry.status.virtual_affinity.store(affinity, Relaxed);
 
         let cores = Cores {
             ideal: usize::try_from(entry.virtual_ideal_core)

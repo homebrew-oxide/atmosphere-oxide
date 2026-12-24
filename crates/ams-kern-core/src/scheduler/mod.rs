@@ -131,6 +131,8 @@ pub struct ThreadStatus {
     is_pinned: AtomicBool,
     /// The core on which the thread is scheduled, or [`NO_CORE`].
     active_core: AtomicU8,
+    /// The virtual cores that the process chose for the thread.
+    virtual_affinity: AtomicU64,
     current_core: AtomicU32,
     wait_result: AtomicU32,
     synced_index: AtomicI32,
@@ -149,6 +151,7 @@ impl ThreadStatus {
             termination_requested: AtomicBool::new(false),
             is_pinned: AtomicBool::new(false),
             active_core: AtomicU8::new(core.index() as u8),
+            virtual_affinity: AtomicU64::new(0),
             raw_state: AtomicU16::new(RunState::Initialized as u16),
             current_core: AtomicU32::new(core.index() as u32),
             wait_result: AtomicU32::new(ams_results::svc::NO_SYNCHRONIZATION_OBJECT.raw()),
@@ -165,6 +168,7 @@ impl ThreadStatus {
             raw_state,
             is_pinned,
             active_core,
+            virtual_affinity,
             current_core,
             wait_result,
             synced_index,
@@ -176,6 +180,8 @@ impl ThreadStatus {
         self.raw_state.store(raw_state.into_inner(), Relaxed);
         self.is_pinned.store(is_pinned.into_inner(), Relaxed);
         self.active_core.store(active_core.into_inner(), Relaxed);
+        self.virtual_affinity
+            .store(virtual_affinity.into_inner(), Relaxed);
         self.current_core.store(current_core.into_inner(), Relaxed);
         self.wait_result.store(wait_result.into_inner(), Relaxed);
         self.synced_index.store(synced_index.into_inner(), Relaxed);
@@ -206,6 +212,12 @@ impl ThreadStatus {
     #[doc(alias = "GetActiveCore")]
     pub fn is_active_on(&self, core: CoreId) -> bool {
         self.active_core.load(Relaxed) == core.index() as u8
+    }
+
+    /// Returns the virtual cores that the process chose for the thread.
+    #[doc(alias = "GetVirtualAffinityMask")]
+    pub fn virtual_affinity(&self) -> u64 {
+        self.virtual_affinity.load(Relaxed)
     }
 
     /// The scheduler of a core calls this before it switches to the thread.
@@ -382,7 +394,6 @@ pub struct ThreadEntry {
     original_cores: Cores,
     migration_disables: u32,
     virtual_ideal_core: i32,
-    virtual_affinity: u64,
     queue_links: [QueueLink; NUM_CORES],
     last_scheduled_tick: i64,
 
@@ -590,7 +601,8 @@ impl Scheduler {
 
     /// Names the thread that has the lock. The lock calls this.
     pub fn set_current(&mut self, thread: Option<ThreadKey>) {
-        self.current = thread.map(|thread| self.threads.locate(thread));
+        debug_assert!(thread.is_none_or(|thread| self.threads.get(thread).is_some()));
+        self.current = thread.map(ThreadKey::position);
     }
 
     fn current(&self) -> Index {
@@ -627,11 +639,15 @@ impl Scheduler {
             affinity: CoreMask::only(core),
         };
         let object = self.objects.insert(SyncObject::new())?;
-        parameters.status.reset(core);
+        let status = parameters.status;
+        status.reset(core);
+        status
+            .virtual_affinity
+            .store(1 << parameters.virtual_core, Relaxed);
         let key = self.threads.insert(
             index,
             ThreadEntry {
-                status: parameters.status,
+                status,
                 process: parameters.process,
                 object,
                 raw_state: RawState::new(RunState::Initialized, Suspension::empty()),
@@ -645,7 +661,6 @@ impl Scheduler {
                 original_cores: cores,
                 migration_disables: 0,
                 virtual_ideal_core: parameters.virtual_core as i32,
-                virtual_affinity: 1 << parameters.virtual_core,
                 queue_links: [QueueLink::UNLINKED; NUM_CORES],
                 last_scheduled_tick: 0,
                 wait: Wait::None,
@@ -951,7 +966,13 @@ impl Scheduler {
         if !core::mem::take(&mut self.is_update_needed) {
             return CoreMask::EMPTY;
         }
+        self.choose_threads(now)
+    }
 
+    // Most locks change nothing. Inside of `update`, this would cost them the time
+    // to save all registers.
+    #[inline(never)]
+    fn choose_threads(&mut self, now: impl Fn() -> i64) -> CoreMask {
         let mut changed = CoreMask::EMPTY;
         let mut idle = CoreMask::EMPTY;
         let mut top = [None; NUM_CORES];

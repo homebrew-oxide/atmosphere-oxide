@@ -188,12 +188,10 @@ pub fn get_thread_context3(out_context: UserPointerMut<ThreadContext>, handle: H
 /// Returns the virtual core on which the thread runs.
 #[doc(alias = "GetCurrentProcessorNumber")]
 pub fn get_current_processor_number() -> i32 {
-    let key = control::current().key();
+    let status = control::current().status();
     loop {
-        let (core, affinity) = {
-            let scheduler = sched::lock();
-            (cpu::current_core(), scheduler.core_mask(key).1)
-        };
+        let core = cpu::current_core();
+        let affinity = status.virtual_affinity();
         if affinity & 1 << core.index() != 0 {
             return core.index() as i32;
         }

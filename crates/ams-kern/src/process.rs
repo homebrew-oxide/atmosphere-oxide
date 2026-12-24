@@ -798,7 +798,6 @@ impl Process {
             let _ = this.end_threads();
             this.end_later();
         }
-        drop(this);
         Thread::exit_current()
     }
 

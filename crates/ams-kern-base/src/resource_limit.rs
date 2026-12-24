@@ -87,7 +87,9 @@ impl ResourceLimit {
     /// that itself.
     #[must_use]
     pub fn reserve(&self, which: Resource, value: i64) -> bool {
-        self.reserve_until(which, value, default_timeout())
+        // Reading the timer takes longer than the rest.
+        self.reserve_until(which, value, Timeout::Poll)
+            || self.reserve_until(which, value, default_timeout())
     }
 
     #[must_use]
@@ -150,12 +152,16 @@ impl Reservation {
     /// Returns `None` if there is not enough, see [`ResourceLimit::reserve`]. Zero
     /// is always enough.
     pub fn new(limit: &KRef<ResourceLimit>, which: Resource, value: i64) -> Option<Self> {
-        Self::new_until(limit, which, value, default_timeout())
+        (value == 0 || limit.reserve(which, value)).then(|| Self::adopt(limit, which, value))
     }
 
     /// Adds something to the limit that is already in use.
     pub fn with_new_limit(limit: &KRef<ResourceLimit>, which: Resource, value: i64) -> Self {
         limit.add(which, value);
+        Self::adopt(limit, which, value)
+    }
+
+    fn adopt(limit: &KRef<ResourceLimit>, which: Resource, value: i64) -> Self {
         Self {
             limit: limit.clone(),
             which,
@@ -171,12 +177,8 @@ impl Reservation {
         value: i64,
         timeout: Timeout,
     ) -> Option<Self> {
-        (value == 0 || limit.reserve_until(which, value, timeout)).then(|| Self {
-            limit: limit.clone(),
-            which,
-            value,
-            is_announced: AtomicBool::new(false),
-        })
+        (value == 0 || limit.reserve_until(which, value, timeout))
+            .then(|| Self::adopt(limit, which, value))
     }
 
     pub fn value(&self) -> i64 {

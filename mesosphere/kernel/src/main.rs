@@ -4,11 +4,13 @@
 //! The kernel.
 //!
 //! [`start`] has the code that runs first on each core. [`setup`] gives the kernel
-//! its memory and its other parts in the right order.
+//! its memory and its other parts in the right order. [`copy`] has the functions that
+//! the compiler calls for memory.
 
 #![no_std]
 #![no_main]
 
+mod copy;
 mod setup;
 mod start;
 

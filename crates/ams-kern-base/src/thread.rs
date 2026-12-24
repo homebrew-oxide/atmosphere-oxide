@@ -187,8 +187,13 @@ impl ThreadControl {
     /// kernel.
     #[doc(alias = "GetOwnerProcess")]
     pub fn process(&self) -> Option<&'static ProcessControl> {
+        self.process_index().map(process::at)
+    }
+
+    /// Returns the index of the process in the scheduler.
+    pub fn process_index(&self) -> Option<usize> {
         let index = self.process.load(Relaxed).checked_sub(1)?;
-        Some(process::at(index as usize))
+        Some(index as usize)
     }
 
     /// Returns the ticks for which the thread has run, up to the last switch.
@@ -221,8 +226,9 @@ impl ThreadControl {
         SvcSet::from_words(self.allowed_calls.each_ref().map(|word| word.load(Relaxed)))
     }
 
-    pub fn is_call_allowed(&self, id: u32) -> bool {
-        self.allowed_calls().contains(id)
+    pub fn is_call_allowed(&self, id: u8) -> bool {
+        let word = self.allowed_calls.get(usize::from(id / 64));
+        word.is_some_and(|word| word.load(Relaxed) & 1 << (id % 64) != 0)
     }
 
     pub fn set_allowed_calls(&self, calls: SvcSet) {
@@ -432,8 +438,8 @@ impl UserFrame {
     #[doc(alias = "GetExceptionContext")]
     pub fn current() -> Option<Self> {
         let current = current();
-        current.process()?;
-        Some(Self {
+        let has_process = current.process.load(Relaxed) != 0;
+        has_process.then(|| Self {
             frame: current.frame(),
         })
     }
@@ -459,8 +465,9 @@ impl UserFrame {
     /// Returns the first registers, which have the parameters of a call.
     pub fn arguments(&self) -> Registers {
         // SAFETY: As above.
-        let registers = unsafe { &(*self.frame).x };
-        core::array::from_fn(|index| registers[index])
+        let x = unsafe { &(*self.frame).x };
+        // A build for the size would call `memcpy` for anything shorter.
+        [x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7]]
     }
 
     /// Stores the results of a call, and clears what the call may have changed.
@@ -468,7 +475,9 @@ impl UserFrame {
         let is_64_bit = self.is_64_bit();
         // SAFETY: As above, and the reference ends with this function.
         let frame = unsafe { &mut *self.frame };
-        frame.x[..results.len()].copy_from_slice(results);
+        let [x0, x1, x2, x3, x4, x5, x6, x7] = *results;
+        (frame.x[0], frame.x[1], frame.x[2], frame.x[3]) = (x0, x1, x2, x3);
+        (frame.x[4], frame.x[5], frame.x[6], frame.x[7]) = (x4, x5, x6, x7);
         if is_64_bit {
             frame.x[results.len()..18].fill(0);
         }

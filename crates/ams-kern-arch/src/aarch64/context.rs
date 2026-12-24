@@ -69,6 +69,9 @@ pub struct ThreadContext {
     /// Whether a core runs the thread or is about to.
     is_locked: AtomicBool,
     flags: AtomicU8,
+    /// [`ThreadFlags::CALLING_SVC`]. Every call changes it, so it is no part of the
+    /// others, which need atomic instructions.
+    is_calling: AtomicBool,
     fpu: UnsafeCell<FpuRegisters>,
 }
 
@@ -88,6 +91,7 @@ impl ThreadContext {
             registers: UnsafeCell::new(CalleeSaved::EMPTY),
             is_locked: AtomicBool::new(false),
             flags: AtomicU8::new(0),
+            is_calling: AtomicBool::new(false),
             fpu: UnsafeCell::new(FpuRegisters {
                 v: [0; 32],
                 fpcr: 0,
@@ -101,6 +105,7 @@ impl ThreadContext {
     pub fn initialize_running(&self) {
         self.is_locked.store(true, Relaxed);
         self.flags.store(0, Relaxed);
+        self.is_calling.store(false, Relaxed);
     }
 
     /// Prepares a thread that calls `start(entry, argument)` with interrupts
@@ -173,11 +178,19 @@ impl ThreadContext {
         // SAFETY: As above.
         unsafe { self.fpu.get().write_bytes(0, 1) };
         self.flags.store(0, Relaxed);
+        self.is_calling.store(false, Relaxed);
         self.is_locked.store(false, Release);
     }
 
     pub fn flags(&self) -> ThreadFlags {
-        ThreadFlags::from_bits_retain(self.flags.load(Relaxed))
+        let mut flags = ThreadFlags::from_bits_retain(self.flags.load(Relaxed));
+        flags.set(ThreadFlags::CALLING_SVC, self.is_calling.load(Relaxed));
+        flags
+    }
+
+    /// Sets [`ThreadFlags::CALLING_SVC`]. Only the thread itself does this.
+    pub fn set_calling(&self, is_calling: bool) {
+        self.is_calling.store(is_calling, Relaxed);
     }
 
     pub fn set_flag(&self, flag: ThreadFlags) {

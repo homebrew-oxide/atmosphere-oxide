@@ -75,7 +75,7 @@ impl FromObject for KRef<Thread> {
     }
 
     fn from_pseudo_handle(handle: ams_svc::Handle) -> Option<Self> {
-        (handle == ams_svc::Handle::CURRENT_THREAD).then(crate::current::thread)
+        (handle == ams_svc::Handle::CURRENT_THREAD).then(|| crate::current::thread().clone())
     }
 }
 
@@ -88,7 +88,7 @@ impl FromObject for KRef<Process> {
     }
 
     fn from_pseudo_handle(handle: ams_svc::Handle) -> Option<Self> {
-        (handle == ams_svc::Handle::CURRENT_PROCESS).then(crate::current::process)
+        (handle == ams_svc::Handle::CURRENT_PROCESS).then(|| crate::current::process().clone())
     }
 }
 

@@ -20,6 +20,7 @@
 #![deny(unsafe_code)]
 
 pub mod address;
+#[allow(unsafe_code)]
 pub mod current;
 #[allow(unsafe_code)]
 pub mod debug;

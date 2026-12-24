@@ -206,7 +206,7 @@ fn handle_interrupt(current: &'static ThreadControl, frame: &UserFrame) {
 #[doc(alias = "SvcHandler64")]
 #[doc(alias = "SvcHandler32")]
 fn handle_call(current: &ThreadControl, frame: &UserFrame, id: u8) -> bool {
-    if !current.is_call_allowed(u32::from(id))
+    if !current.is_call_allowed(id)
         || has_disabled_interrupts(current) && !current.status().is_pinned()
     {
         return false;
@@ -223,7 +223,7 @@ fn handle_call(current: &ThreadControl, frame: &UserFrame, id: u8) -> bool {
     };
 
     current.set_call(id);
-    current.context().set_flag(ThreadFlags::CALLING_SVC);
+    current.context().set_calling(true);
     let mut registers = frame.arguments();
     if !is_64_bit {
         registers = registers.map(|value| value & u64::from(u32::MAX));
@@ -235,13 +235,13 @@ fn handle_call(current: &ThreadControl, frame: &UserFrame, id: u8) -> bool {
         finish_work(current);
         current
             .context()
-            .clear_flag(ThreadFlags::CALLING_SVC | ThreadFlags::IN_USER_EXCEPTION_HANDLER);
+            .clear_flag(ThreadFlags::IN_USER_EXCEPTION_HANDLER);
     } else {
         frame.finish_call(&registers);
         frame.set_step(false);
         finish_work(current);
-        current.context().clear_flag(ThreadFlags::CALLING_SVC);
     }
+    current.context().set_calling(false);
     true
 }
 
@@ -473,7 +473,6 @@ fn handle_user_exception(frame: &UserFrame, mut context: ExceptionContext, raw: 
     if fault.report(&process) {
         return;
     }
-    drop(process);
     Process::exit_current(-1);
 }
 
@@ -628,6 +627,5 @@ pub fn return_from_exception(result: Result) {
             return;
         }
     }
-    drop(process);
     Process::exit_current(-1);
 }

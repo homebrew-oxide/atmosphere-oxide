@@ -271,7 +271,6 @@ fn a_process_ends_all_its_threads() {
             let process = current::process();
             let object = KernelObject::Thread(unused);
             process.add_handle(object).unwrap();
-            drop(process);
             Process::exit_current(7);
         };
         let process = new_process(BITS_64, &CALLS, main);
@@ -566,7 +565,7 @@ fn a_process_handles_its_exceptions() {
             let frame = control::UserFrame::current().unwrap().read();
             assert_eq!((frame.pc, frame.sp), (0x1234_567C, 0x7000));
             assert_eq!((frame.x[2], frame.x[20]), (22, 2020));
-            assert!(!control::current().is_call_allowed(SvcId::ReturnFromException as u32));
+            assert!(!control::current().is_call_allowed(SvcId::ReturnFromException as u8));
 
             // The second exception inside of a handler is the end.
             raise(undefined_instruction(), |_| {});
@@ -626,7 +625,7 @@ fn an_interrupted_thread_can_keep_its_core() {
             interrupt();
             assert!(current.status().is_pinned());
             assert_eq!(region.interrupt_flag.load(Relaxed), 1);
-            let is_allowed = |id| current.is_call_allowed(id as u32);
+            let is_allowed = |id| current.is_call_allowed(id as u8);
             assert!(!is_allowed(SvcId::SleepThread));
             interrupt();
 

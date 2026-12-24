@@ -3,7 +3,7 @@
 
 //! The thread that calls this, and its process.
 
-use ams_kern_base::slab::{KRef, Object};
+use ams_kern_base::slab::{KeptRef, Object};
 use ams_kern_base::thread::{self, NUM_BOOT_THREADS};
 
 use crate::process::Process;
@@ -16,13 +16,13 @@ use crate::thread::Thread;
 /// Panics on the threads that start the cores and on the idle threads, which are
 /// no objects.
 #[doc(alias = "GetCurrentThread")]
-pub fn thread() -> KRef<Thread> {
-    thread::current()
-        .key()
-        .index()
-        .checked_sub(NUM_BOOT_THREADS)
-        .and_then(|index| Thread::slab().get(index))
-        .expect("the current thread is no object")
+pub fn thread() -> KeptRef<Thread> {
+    let index = thread::current().key().index();
+    let index = index.checked_sub(NUM_BOOT_THREADS);
+    let index = index.expect("the current thread is no object");
+    // SAFETY: A thread has a reference to itself, which only another thread drops
+    // after it has ended.
+    unsafe { Thread::slab().get_kept(index) }
 }
 
 /// Returns the process of the current thread.
@@ -31,14 +31,9 @@ pub fn thread() -> KRef<Thread> {
 ///
 /// Panics on a thread of the kernel.
 #[doc(alias = "GetCurrentProcess")]
-pub fn process() -> KRef<Process> {
-    let key = thread::current().key();
-    let process = thread::at(key.index()).process();
-    let index = process
-        .expect("the current thread has no process")
-        .key()
-        .index();
-    Process::slab()
-        .get(index)
-        .expect("a thread keeps its process")
+pub fn process() -> KeptRef<Process> {
+    let index = thread::current().process_index();
+    let index = index.expect("the current thread has no process");
+    // SAFETY: A thread has a reference to its process until it is destroyed.
+    unsafe { Process::slab().get_kept(index) }
 }

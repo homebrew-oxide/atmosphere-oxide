@@ -33,6 +33,9 @@ pub struct ThreadContext {
     changed: Condvar,
     is_locked: AtomicBool,
     flags: AtomicU8,
+    /// [`ThreadFlags::CALLING_SVC`]. Every call changes it, so it is no part of the
+    /// others, which need atomic instructions.
+    is_calling: AtomicBool,
     user: UnsafeCell<ExceptionContext>,
     fpu: UnsafeCell<FpuRegisters>,
 }
@@ -71,6 +74,7 @@ impl ThreadContext {
             changed: Condvar::new(),
             is_locked: AtomicBool::new(false),
             flags: AtomicU8::new(0),
+            is_calling: AtomicBool::new(false),
             user: UnsafeCell::new(ExceptionContext::EMPTY),
             fpu: UnsafeCell::new(FpuRegisters {
                 v: [0; 32],
@@ -86,6 +90,7 @@ impl ThreadContext {
         *lock(&self.turn) = Turn::Running;
         self.is_locked.store(true, SeqCst);
         self.flags.store(0, SeqCst);
+        self.is_calling.store(false, SeqCst);
         SIMULATION.store(ptr::from_ref(self).cast_mut(), SeqCst);
     }
 
@@ -108,6 +113,7 @@ impl ThreadContext {
         });
         self.is_locked.store(false, SeqCst);
         self.flags.store(0, SeqCst);
+        self.is_calling.store(false, SeqCst);
     }
 
     /// Prepares a thread that calls `enter()` and then the function of
@@ -144,6 +150,7 @@ impl ThreadContext {
         });
         self.is_locked.store(false, SeqCst);
         self.flags.store(0, SeqCst);
+        self.is_calling.store(false, SeqCst);
         if user.is_64_bit() {
             self.set_flag(ThreadFlags::FPU_64_BIT);
         }
@@ -172,7 +179,14 @@ impl ThreadContext {
     pub unsafe fn restore_fpu(&self) {}
 
     pub fn flags(&self) -> ThreadFlags {
-        ThreadFlags::from_bits_retain(self.flags.load(SeqCst))
+        let mut flags = ThreadFlags::from_bits_retain(self.flags.load(SeqCst));
+        flags.set(ThreadFlags::CALLING_SVC, self.is_calling.load(SeqCst));
+        flags
+    }
+
+    /// Sets [`ThreadFlags::CALLING_SVC`]. Only the thread itself does this.
+    pub fn set_calling(&self, is_calling: bool) {
+        self.is_calling.store(is_calling, SeqCst);
     }
 
     pub fn set_flag(&self, flag: ThreadFlags) {

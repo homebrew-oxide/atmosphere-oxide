@@ -54,7 +54,7 @@ impl FromObject for Owner {
     }
 
     fn from_pseudo_handle(handle: Handle) -> Option<Self> {
-        (handle == Handle::CURRENT_PROCESS).then(|| Self(current::process()))
+        (handle == Handle::CURRENT_PROCESS).then(|| Self(current::process().clone()))
     }
 }
 

@@ -214,6 +214,19 @@ impl<T: Object> Slab<T> {
         Some(KRef(slot))
     }
 
+    /// Returns a shared object without counting another reference.
+    ///
+    /// # Safety
+    ///
+    /// The object must have a reference that stays as long as the current thread
+    /// runs.
+    pub unsafe fn get_kept(&self, index: usize) -> KeptRef<T> {
+        KeptRef {
+            object: ManuallyDrop::new(KRef(&self.slots()[index])),
+            not_send: PhantomData,
+        }
+    }
+
     /// Returns all objects that are shared, in the order of their slots.
     #[doc(alias = "KAutoObjectWithListContainer")]
     pub fn iter(&self) -> impl Iterator<Item = KRef<T>> {
@@ -353,6 +366,22 @@ impl<T: Object> Drop for KRef<T> {
 impl<T: Object + fmt::Debug> fmt::Debug for KRef<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         (**self).fmt(f)
+    }
+}
+
+/// A reference to an object that the current thread keeps anyway. It is not
+/// counted, because all cores would write the same count with almost every call.
+#[derive(Debug)]
+pub struct KeptRef<T: Object> {
+    object: ManuallyDrop<KRef<T>>,
+    not_send: PhantomData<*const ()>,
+}
+
+impl<T: Object> Deref for KeptRef<T> {
+    type Target = KRef<T>;
+
+    fn deref(&self) -> &KRef<T> {
+        &self.object
     }
 }
 

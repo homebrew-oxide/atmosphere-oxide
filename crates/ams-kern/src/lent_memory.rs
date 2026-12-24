@@ -95,7 +95,7 @@ impl TransferMemory {
         }
         memory.pages = Some(TransferPages::take(table, address, size, permission)?);
         memory.reservation = Some(reservation);
-        memory.owner = Some(owner);
+        memory.owner = Some(owner.clone());
         Ok(memory.share())
     }
 
@@ -120,7 +120,7 @@ impl CodeMemory {
             return Err(svc::INVALID_CURRENT_MEMORY);
         }
         memory.pages = Some(CodePages::take(table, address, size)?);
-        memory.owner = Some(owner);
+        memory.owner = Some(owner.clone());
         Ok(memory.share())
     }
 

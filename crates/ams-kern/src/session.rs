@@ -248,7 +248,7 @@ impl Session {
     fn send(&self, buffer: Option<UserBuffer>, event: Option<KRef<Event>>) -> Result {
         let is_waiting = event.is_none();
         let request = Request {
-            thread: current::thread(),
+            thread: current::thread().clone(),
             buffer,
             event,
         };
@@ -398,7 +398,7 @@ impl ServerSession {
         let server = Party::new(&thread, buffer);
         match message::receive(&request.party(), &server, &mut exchange.mappings) {
             Ok(()) => {
-                exchange.server = Some(current::process());
+                exchange.server = Some(current::process().clone());
                 Ok(())
             }
             Err(failure) => {

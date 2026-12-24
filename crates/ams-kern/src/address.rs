@@ -5,7 +5,7 @@
 //! variables and barriers of processes build on this.
 
 use ams_kern_arch::{cpu, user};
-use ams_kern_base::slab::KRef;
+use ams_kern_base::slab::{KRef, KeptRef};
 use ams_kern_base::{sched, thread as control};
 use ams_kern_core::address::ProcessAddress;
 use ams_kern_core::scheduler::{ThreadKey, Timeout, UserMemory, Waiting};
@@ -18,7 +18,7 @@ use crate::thread::Thread;
 
 /// The memory and handles of the current process.
 struct CurrentProcess {
-    process: KRef<Process>,
+    process: KeptRef<Process>,
     /// The thread that was found last. It is valid at least until the scheduler is
     /// unlocked, and this keeps the owner of a lock while the current thread waits
     /// for it.
