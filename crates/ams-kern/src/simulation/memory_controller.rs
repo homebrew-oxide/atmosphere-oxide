@@ -7,7 +7,9 @@
 //! so a test finds out if the kernel does not.
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering::Relaxed;
 
 use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress};
@@ -16,7 +18,7 @@ use ams_tegra::mc::{self, Mc};
 
 use crate::memory;
 
-const START: u64 = 0x7001_9000;
+pub(super) const ADDRESSES: Range<u64> = 0x7001_9000..0x7001_A000;
 const NUM_REGISTERS: usize = Mc::SIZE / size_of::<u32>();
 const NUM_DIRECTORIES: usize = 0x80;
 
@@ -34,16 +36,24 @@ struct State {
     translations: BTreeMap<(u32, u32), u32>,
 }
 
-static STATE: Mutex<State> = Mutex::new(State {
-    registers: [0; NUM_REGISTERS],
-    directories: [0; NUM_DIRECTORIES],
-    lines: BTreeMap::new(),
-    translations: BTreeMap::new(),
-});
+static STATE: Mutex<State> = Mutex::new(State::NEW);
+
+/// How often the controller has lost its power.
+static LOSSES: AtomicUsize = AtomicUsize::new(0);
+
+/// Forgets everything.
+pub(super) fn lose_power() {
+    *STATE.lock().unwrap() = State::NEW;
+    LOSSES.fetch_add(1, Relaxed);
+}
+
+pub fn losses() -> usize {
+    LOSSES.load(Relaxed)
+}
 
 /// Changes the bits in `mask` of a register, and returns the new value.
 pub(super) fn access(address: u64, mask: u32, value: u32) -> u32 {
-    let offset = (address - START) as usize;
+    let offset = (address - ADDRESSES.start) as usize;
     let mut state = STATE.lock().unwrap();
     let is = |register: Register<Mc>| register.offset() == offset;
     let slot = if is(mc::SMMU_PTB_DATA) {
@@ -63,6 +73,13 @@ pub(super) fn access(address: u64, mask: u32, value: u32) -> u32 {
 }
 
 impl State {
+    const NEW: Self = Self {
+        registers: [0; NUM_REGISTERS],
+        directories: [0; NUM_DIRECTORIES],
+        lines: BTreeMap::new(),
+        translations: BTreeMap::new(),
+    };
+
     fn read(&self, register: Register<Mc>) -> u32 {
         self.registers[register.offset() / size_of::<u32>()]
     }

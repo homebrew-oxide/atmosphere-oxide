@@ -3,7 +3,9 @@
 
 //! Cores, sets of cores and thread priorities.
 
-use core::fmt;
+use core::sync::atomic::AtomicU32;
+use core::sync::atomic::Ordering::{AcqRel, Acquire};
+use core::{fmt, hint};
 
 use ams_svc::{HIGHEST_THREAD_PRIORITY, LOWEST_THREAD_PRIORITY, SYSTEM_THREAD_PRIORITY_HIGHEST};
 
@@ -141,6 +143,31 @@ impl fmt::Debug for CoreMask {
     }
 }
 
+/// A place where cores wait until all of them are there. After that they can see
+/// what the others wrote before.
+#[doc(alias = "SynchronizeAllCores")]
+#[derive(Debug, Default)]
+pub struct CoreBarrier {
+    arrivals: AtomicU32,
+}
+
+impl CoreBarrier {
+    pub const fn new() -> Self {
+        Self {
+            arrivals: AtomicU32::new(0),
+        }
+    }
+
+    /// Waits until `count` cores have called this. The number must be the same for
+    /// all calls, and a power of two.
+    pub fn wait(&self, count: u32) {
+        let round = self.arrivals.fetch_add(1, AcqRel) / count;
+        while self.arrivals.load(Acquire) / count == round {
+            hint::spin_loop();
+        }
+    }
+}
+
 /// The priority of a thread. Lower numbers run first, so the order of this type
 /// is from the most to the least important.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -198,6 +225,8 @@ impl Priority {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::Ordering::Relaxed;
+
     use super::*;
 
     #[test]
@@ -220,6 +249,24 @@ mod tests {
         mask.remove(CoreId(2));
         assert_eq!(mask, CoreMask::only(CoreId(1)));
         assert_eq!(CoreMask::EMPTY.last(), None);
+    }
+
+    #[test]
+    fn cores_wait_for_each_other() {
+        const ROUNDS: usize = 200;
+        let barrier = CoreBarrier::new();
+        let arrived = [const { AtomicU32::new(0) }; ROUNDS];
+        std::thread::scope(|scope| {
+            for _ in CoreId::all() {
+                scope.spawn(|| {
+                    for arrived in &arrived {
+                        arrived.fetch_add(1, Relaxed);
+                        barrier.wait(NUM_CORES as u32);
+                        assert_eq!(arrived.load(Relaxed), NUM_CORES as u32);
+                    }
+                });
+            }
+        });
     }
 
     #[test]

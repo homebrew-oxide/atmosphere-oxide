@@ -6,5 +6,6 @@ pub mod context;
 pub mod cpu;
 pub mod debug;
 pub mod monitor;
+pub mod sleep;
 pub mod timer;
 pub mod user;

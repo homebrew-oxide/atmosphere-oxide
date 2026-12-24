@@ -4,7 +4,7 @@
 //! The parts of the kernel that depend on the processor.
 //!
 //! On the console, [`cpu`], [`cache`], [`context`], [`debug`], [`monitor`],
-//! [`timer`] and [`user`] use the processor. On any other target they simulate one
+//! [`sleep`], [`timer`] and [`user`] use the processor. On any other target they simulate one
 //! core, so everything that is built on this crate can run in tests. There each
 //! thread of the kernel is a thread of the host, but only one of them runs at a
 //! time, and the clock only moves when a test moves it. That makes tests of
@@ -22,6 +22,7 @@ pub mod exception;
 pub mod gic;
 #[allow(unsafe_code)]
 mod set_once;
+pub mod start;
 #[allow(unsafe_code)]
 pub mod user;
 
@@ -37,5 +38,5 @@ mod host;
 #[cfg(not(any(target_os = "none", target_os = "horizon")))]
 use host as imp;
 
-pub use imp::{context, cpu, debug, monitor, timer};
+pub use imp::{context, cpu, debug, monitor, sleep, timer};
 pub use set_once::SetOnce;

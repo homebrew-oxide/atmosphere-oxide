@@ -6,7 +6,7 @@
 use core::arch::asm;
 use core::marker::PhantomData;
 
-use ams_kern_core::address::{ProcessAddress, VirtualAddress};
+use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress, ProcessAddress, VirtualAddress};
 use ams_kern_core::cpu::{CoreId, NUM_CORES};
 
 use super::context::ThreadContext;
@@ -189,30 +189,59 @@ pub fn exception_registers() -> ExceptionRegisters {
     }
 }
 
+/// Returns `par_el1` for an address, or `None` if the kernel cannot access it like
+/// this.
+macro_rules! translate {
+    ($access:literal, $address:expr) => {{
+        const HAS_FAILED: u64 = 1;
+        let result: u64;
+        let _interrupts = disable_interrupts();
+        // SAFETY: This only translates the address.
+        unsafe {
+            asm!(
+                concat!("at ", $access, ", {}"), "isb", "mrs {}, par_el1",
+                in(reg) $address,
+                out(reg) result,
+                options(nostack, preserves_flags),
+            );
+        }
+        (result & HAS_FAILED == 0).then_some(result)
+    }};
+}
+
+/// Returns where an address of the kernel is in the memory, or `None` if nothing
+/// is mapped there.
+#[doc(alias = "GetPhysicalAddressReadable")]
+pub fn physical_address(address: VirtualAddress) -> Option<PhysicalAddress> {
+    const PAGE: u64 = 0xFFFF_FFFF_F000;
+    let page = translate!("s1e1r", address.get())? & PAGE;
+    Some(PhysicalAddress::new(page) + address.offset_in(PAGE_SIZE))
+}
+
+/// Returns the registers `cpuactlr_el1` and `cpuectlr_el1`, or zeros if this is
+/// neither a Cortex-A53 nor a Cortex-A57.
+pub fn implementation_controls() -> (u64, u64) {
+    const ARM: u64 = 0x41;
+    const CORTEX_A53: u64 = 0xD03;
+    const CORTEX_A57: u64 = 0xD07;
+    let id = read_register!(midr_el1);
+    let (implementer, part) = (id >> 24 & 0xFF, id >> 4 & 0xFFF);
+    if implementer != ARM || !matches!(part, CORTEX_A53 | CORTEX_A57) {
+        return (0, 0);
+    }
+    (read_register!(s3_1_c15_c2_0), read_register!(s3_1_c15_c2_1))
+}
+
 /// Reads a word of the kernel after an error. Returns `None` if there is no normal
 /// memory at the address that the kernel can write.
 #[doc(alias = "GetPhysicalAddressWritable")]
 pub fn read_kernel_memory(address: VirtualAddress) -> Option<u64> {
     const IS_KERNEL: u64 = 1 << 63;
-    const HAS_FAILED: u64 = 1;
     if address.get() & IS_KERNEL == 0 || !address.is_aligned(size_of::<u64>()) {
         return None;
     }
-    let result: u64;
-    {
-        let _interrupts = disable_interrupts();
-        // SAFETY: This only translates the address.
-        unsafe {
-            asm!(
-                "at s1e1w, {}", "isb", "mrs {}, par_el1",
-                in(reg) address.get(),
-                out(reg) result,
-                options(nostack, preserves_flags),
-            );
-        }
-    }
-    let is_device = result >> 60 == 0;
-    if result & HAS_FAILED != 0 || is_device {
+    let is_device = translate!("s1e1w", address.get())? >> 60 == 0;
+    if is_device {
         return None;
     }
     let value;

@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::marker::PhantomData;
 use std::ptr;
 
-use ams_kern_core::address::ProcessAddress;
+use ams_kern_core::address::{PhysicalAddress, ProcessAddress, VirtualAddress};
 use ams_kern_core::cpu::CoreId;
 
 use super::context::ThreadContext;
@@ -103,6 +103,16 @@ no_effect! {
     invalidate_instruction_caches
     invalidate_tlb
     invalidate_tlb_for_data
+}
+
+/// Returns the same number.
+pub fn physical_address(address: VirtualAddress) -> Option<PhysicalAddress> {
+    Some(PhysicalAddress::new(address.get()))
+}
+
+/// Returns zeros, because this core has no such registers.
+pub fn implementation_controls() -> (u64, u64) {
+    (0, 0)
 }
 
 /// Does nothing here.

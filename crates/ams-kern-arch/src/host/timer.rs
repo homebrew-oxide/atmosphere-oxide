@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-//! A clock that only moves when a test moves it.
+//! A clock that only moves when a test moves it, or when the kernel waits for it
+//! without letting another thread run.
 
 use std::sync::atomic::AtomicI64;
 use std::sync::atomic::Ordering::SeqCst;
@@ -11,6 +12,10 @@ static DEADLINE: AtomicI64 = AtomicI64::new(i64::MAX);
 
 pub fn tick() -> i64 {
     NOW.load(SeqCst)
+}
+
+pub fn spin(ticks: i64) {
+    NOW.fetch_add(ticks, SeqCst);
 }
 
 pub fn initialize() {

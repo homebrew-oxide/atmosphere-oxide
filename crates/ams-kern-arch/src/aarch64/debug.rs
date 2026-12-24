@@ -33,9 +33,9 @@ pub fn last_registers() -> LastRegisters {
     }
 }
 
-/// Defines a function that sets a pair of registers.
+/// Defines functions that set and read a pair of registers.
 macro_rules! register_pairs {
-    ($(#[$meta:meta])* $name:ident, $control:literal, $value:literal, $($index:literal)+) => {
+    ($(#[$meta:meta])* $name:ident $read:ident, $control:literal $value:literal, $($index:literal)+) => {
         $(#[$meta])*
         pub fn $name(index: u32, control: u64, value: u64) {
             match index {
@@ -56,6 +56,27 @@ macro_rules! register_pairs {
                 _ => panic!("the register does not exist"),
             }
         }
+
+        /// Returns the control and the value of a register.
+        pub(super) fn $read(index: u32) -> (u64, u64) {
+            let (control, value);
+            match index {
+                $($index => {
+                    // SAFETY: Reading the registers has no effect.
+                    unsafe {
+                        asm!(
+                            concat!("mrs {}, ", $control, $index, "_el1"),
+                            concat!("mrs {}, ", $value, $index, "_el1"),
+                            out(reg) control,
+                            out(reg) value,
+                            options(nomem, nostack, preserves_flags),
+                        );
+                    }
+                })+
+                _ => panic!("the register does not exist"),
+            }
+            (control, value)
+        }
     };
 }
 
@@ -65,7 +86,7 @@ register_pairs! {
     /// # Panics
     ///
     /// Panics if there never is such a register.
-    set_break_point, "dbgbcr", "dbgbvr", 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+    set_break_point break_point, "dbgbcr" "dbgbvr", 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
 }
 register_pairs! {
     /// Stops processes that access data.
@@ -73,7 +94,7 @@ register_pairs! {
     /// # Panics
     ///
     /// Panics if there never is such a register.
-    set_watch_point, "dbgwcr", "dbgwvr", 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+    set_watch_point watch_point, "dbgwcr" "dbgwvr", 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
 }
 
 /// Sets whether a process stops after one instruction. This changes with the next

@@ -13,7 +13,7 @@ use core::sync::atomic::AtomicU32;
 use core::sync::atomic::Ordering::Relaxed;
 
 use ams_kern_base::cache;
-use ams_kern_base::mutex::LightMutex;
+use ams_kern_base::mutex::{LightMutex, LightMutexGuard};
 use ams_kern_base::secure_monitor::MemoryControllerRegister;
 use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress, ProcessAddress};
 use ams_kern_memory::device_space::DeviceTable;
@@ -201,19 +201,38 @@ struct Controller {
     used: u128,
     #[doc(alias = "g_reserved_table_phys_addr")]
     empty: PhysicalAddress,
+    /// What the registers had before the console went to sleep.
+    saved: SavedRegisters,
+}
+
+struct SavedRegisters {
+    #[doc(alias = "g_saved_page_tables")]
+    directories: [u32; NUM_NUMBERS as usize],
+    #[doc(alias = "g_saved_asid_registers")]
+    devices: [u32; DeviceName::COUNT],
 }
 
 #[doc(alias = "g_lock", alias = "KDeviceAsidManager")]
 static CONTROLLER: LightMutex<Controller> = LightMutex::new(Controller {
     used: (1 << (NO_MEMORY + 1)) - 1,
     empty: PhysicalAddress::NULL,
+    saved: SavedRegisters {
+        directories: [0; NUM_NUMBERS as usize],
+        devices: [0; DeviceName::COUNT],
+    },
 });
+
+const CONFIG: MemoryControllerRegister = register(mc::SMMU_CONFIG);
+const ENABLED: u32 = 1;
+
+/// Chooses the directory that [`DIRECTORY`] is about.
+const NUMBER: MemoryControllerRegister = register(mc::SMMU_PTB_ASID);
+const DIRECTORY: MemoryControllerRegister = register(mc::SMMU_PTB_DATA);
 
 impl Controller {
     /// Waits until the controller has seen all writes.
     #[doc(alias = "SmmuSynchronizationBarrier")]
     fn synchronize(&self) {
-        const CONFIG: MemoryControllerRegister = register(mc::SMMU_CONFIG);
         CONFIG.read();
     }
 
@@ -256,6 +275,18 @@ impl Controller {
         unsafe { FLUSH.write(value) };
     }
 
+    /// Forgets everything that it has read from the memory.
+    fn forget_all(&mut self) {
+        self.forget_lines();
+        self.forget_translations(Translations::All);
+        self.synchronize();
+    }
+
+    fn select(&mut self, number: Number) {
+        // SAFETY: This only selects what the next register means.
+        unsafe { NUMBER.write(u32::from(number)) };
+    }
+
     /// Changes the directory behind a number.
     ///
     /// # Safety
@@ -263,12 +294,9 @@ impl Controller {
     /// `page` must be a directory that stays as long as the number has it.
     #[doc(alias = "SetTable")]
     unsafe fn set_directory(&mut self, number: Number, page: PhysicalAddress) {
-        const NUMBER: MemoryControllerRegister = register(mc::SMMU_PTB_ASID);
-        const DATA: MemoryControllerRegister = register(mc::SMMU_PTB_DATA);
-        // SAFETY: This only selects what the next register means.
-        unsafe { NUMBER.write(u32::from(number)) };
+        self.select(number);
         // SAFETY: The caller promises that this is a directory.
-        unsafe { DATA.write(Entry::new(page, Entry::ACCESS).0) };
+        unsafe { DIRECTORY.write(Entry::new(page, Entry::ACCESS).0) };
         self.synchronize();
         self.forget_lines();
         self.forget_translations(Translations::Directory(number));
@@ -313,8 +341,6 @@ enum Translations {
 #[doc(alias = "KDevicePageTable::Initialize")]
 pub fn initialize() {
     const STATUS: MemoryControllerRegister = register(mc::INTSTATUS);
-    const CONFIG: MemoryControllerRegister = register(mc::SMMU_CONFIG);
-    const ENABLED: u32 = 1;
 
     let empty = new_page(memory::get()).expect("there is memory for a page table");
     let mut controller = CONTROLLER.lock();
@@ -326,14 +352,57 @@ pub fn initialize() {
     for device in &DEVICES {
         controller.write_device(device, device.value([NO_MEMORY; MAX_DIRECTORIES]));
     }
-    controller.forget_lines();
-    controller.forget_translations(Translations::All);
-    controller.synchronize();
+    controller.forget_all();
     // SAFETY: This only clears the old errors.
     unsafe { STATUS.write(STATUS.read()) };
     // SAFETY: No device can use any memory yet.
     unsafe { CONFIG.write(ENABLED) };
     controller.synchronize();
+}
+
+/// The controller while the console sleeps. No address space can change what
+/// devices see until this is dropped.
+pub(crate) struct Asleep(LightMutexGuard<'static, Controller>);
+
+/// Saves what the controller forgets when it loses its power.
+#[doc(alias = "KDevicePageTable::Lock", alias = "KDevicePageTable::Sleep")]
+pub(crate) fn sleep() -> Asleep {
+    let mut guard = CONTROLLER.lock();
+    let controller = &mut *guard;
+    for number in 0..NUM_NUMBERS {
+        controller.select(number);
+        controller.synchronize();
+        controller.saved.directories[usize::from(number)] = DIRECTORY.read();
+    }
+    for (saved, device) in controller.saved.devices.iter_mut().zip(&DEVICES) {
+        *saved = device.register.read();
+    }
+    Asleep(guard)
+}
+
+impl Asleep {
+    /// Gives the controller its registers back. No device can run before this.
+    #[doc(alias = "KDevicePageTable::Wakeup")]
+    pub(crate) fn wake_up(&mut self) {
+        let controller = &mut *self.0;
+        controller.forget_all();
+        // SAFETY: Without power, no device has started to use memory.
+        unsafe { CONFIG.write(0) };
+        for number in 0..NUM_NUMBERS {
+            controller.select(number);
+            controller.synchronize();
+            // SAFETY: `sleep` has found this directory, and has kept it since then.
+            unsafe { DIRECTORY.write(controller.saved.directories[usize::from(number)]) };
+        }
+        controller.synchronize();
+        for (index, device) in DEVICES.iter().enumerate() {
+            controller.write_device(device, controller.saved.devices[index]);
+        }
+        controller.forget_all();
+        // SAFETY: Every device has its directories again.
+        unsafe { CONFIG.write(ENABLED) };
+        controller.synchronize();
+    }
 }
 
 /// Takes a page of zeros for a directory or a table.

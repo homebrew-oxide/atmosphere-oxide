@@ -500,13 +500,17 @@ pub unsafe fn stop_core() -> Failure {
 
 /// Turns off this core, which is the last one, and most of the console. After the
 /// wake-up it continues at `entry` like in [`start_core`]. This only returns if
-/// that fails.
+/// that fails, or if the core woke up before it lost anything.
 ///
 /// # Safety
 ///
 /// As for [`start_core`] and [`stop_core`].
 #[doc(alias = "CpuSuspend")]
-pub unsafe fn suspend_core(state: u32, entry: PhysicalAddress, argument: u64) -> Failure {
+pub unsafe fn suspend_core(
+    state: u32,
+    entry: PhysicalAddress,
+    argument: u64,
+) -> Result<(), Failure> {
     let arguments = [
         function::SUSPEND_CORE,
         u64::from(state),
@@ -515,10 +519,7 @@ pub unsafe fn suspend_core(state: u32, entry: PhysicalAddress, argument: u64) ->
     ];
     // SAFETY: The caller promises that nothing needs the core and that the code can
     // run.
-    match unsafe { call(arguments) } {
-        Ok(_) => Failure(0),
-        Err(failure) => failure,
-    }
+    unsafe { call(arguments) }.map(drop)
 }
 
 #[cfg(test)]

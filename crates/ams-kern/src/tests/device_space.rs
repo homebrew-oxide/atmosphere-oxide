@@ -12,18 +12,18 @@ use super::*;
 use crate::memory;
 use crate::simulation::memory_controller::translate;
 
-const GIB: u64 = 1 << 30;
+pub(super) const GIB: u64 = 1 << 30;
 const SECTION_SIZE: usize = 4 << 20;
 const PAGE: u64 = PAGE_SIZE as u64;
 /// Enough for a block of [`SECTION_SIZE`], wherever the memory is.
 const SIZE: usize = 0x60_0000;
 const READ: MemoryPermission = MemoryPermission::READ;
-const READ_WRITE: MemoryPermission = MemoryPermission::READ_WRITE;
-const HDA: Register<Mc> = mc::SMMU_HDA_ASID;
+pub(super) const READ_WRITE: MemoryPermission = MemoryPermission::READ_WRITE;
+pub(super) const HDA: Register<Mc> = mc::SMMU_HDA_ASID;
 
 /// Runs a process with a heap of [`SIZE`] until its end. All memory must be free
 /// then.
-fn run(main: impl Fn(ProcessAddress) + Send + Sync + 'static) {
+pub(super) fn run(main: impl Fn(ProcessAddress) + Send + Sync + 'static) {
     let kernel = Kernel::new();
     let free = kernel.run(free_memory);
     kernel.run(|| {
@@ -42,7 +42,7 @@ fn free_memory() -> (usize, usize) {
     (memory::get().manager().free_size(), tables.used())
 }
 
-fn map(
+pub(super) fn map(
     space: &DeviceSpace,
     address: ProcessAddress,
     size: usize,
@@ -62,7 +62,12 @@ fn map(
     )
 }
 
-fn unmap(space: &DeviceSpace, address: ProcessAddress, size: usize, at: u64) -> Result<()> {
+pub(super) fn unmap(
+    space: &DeviceSpace,
+    address: ProcessAddress,
+    size: usize,
+    at: u64,
+) -> Result<()> {
     space.unmap(current::process().page_table(), address, size, at)
 }
 
@@ -72,7 +77,13 @@ fn physical_address(address: ProcessAddress) -> PhysicalAddress {
 }
 
 /// Checks each page that a device sees.
-fn check_pages(device: Register<Mc>, at: u64, address: ProcessAddress, size: usize, writes: bool) {
+pub(super) fn check_pages(
+    device: Register<Mc>,
+    at: u64,
+    address: ProcessAddress,
+    size: usize,
+    writes: bool,
+) {
     for offset in (0..size).step_by(PAGE_SIZE) {
         let expected = physical_address(address + offset) + 0x18;
         let found = translate(device, at + offset as u64 + 0x18);
@@ -82,7 +93,7 @@ fn check_pages(device: Register<Mc>, at: u64, address: ProcessAddress, size: usi
     assert_eq!(translate(device, at + size as u64), None);
 }
 
-fn check_nothing(device: Register<Mc>, at: u64, size: usize) {
+pub(super) fn check_nothing(device: Register<Mc>, at: u64, size: usize) {
     for offset in (0..size).step_by(PAGE_SIZE) {
         assert_eq!(
             translate(device, at + offset as u64),

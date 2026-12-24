@@ -23,8 +23,8 @@ use ams_kern_base::sched;
 use ams_kern_base::simulation as base;
 use ams_kern_base::slab::{self, KRef, Object};
 use ams_kern_base::thread::{self, UserFrame};
-use ams_kern_core::address::{PAGE_SIZE, ProcessAddress};
-use ams_kern_core::cpu::{CoreId, Priority};
+use ams_kern_core::address::{PAGE_SIZE, ProcessAddress, VirtualAddress};
+use ams_kern_core::cpu::{CoreId, CoreMask, Priority};
 use ams_kern_core::resource::Resource;
 use ams_kern_memory::memory::ResourceCounts;
 use ams_kern_memory::pages::manager::Pool;
@@ -48,7 +48,7 @@ use crate::process::Process;
 use crate::process::mapped::{self, EntrySlot};
 use crate::session::{self, MoreMappings, RequestSlot, Session};
 use crate::thread::Thread;
-use crate::{kernel, memory, smmu, worker};
+use crate::{kernel, memory, sleep, smmu, worker};
 
 type Function = Arc<dyn Fn(Registers) + Send + Sync>;
 
@@ -123,16 +123,22 @@ fn start() {
     kernel::set_system_resource_limit(new_resource_limit());
     smmu::initialize();
     worker::start(CoreId::FIRST).expect("there are free threads");
+    // SAFETY: The simulated core never starts again, so nothing uses the address.
+    #[allow(unsafe_code)]
+    let result = unsafe { sleep::start_on(CoreMask::only(CoreId::FIRST), VirtualAddress::NULL) };
+    result.expect("there are free threads");
     kernel::set_ready();
 }
 
 /// A secure monitor that only has numbers which are not random. Processes get their
-/// arguments back.
+/// arguments back. When the kernel sleeps, only the memory controller loses its
+/// registers, and the core continues at once.
 pub(crate) fn answer(caller: u16, registers: &mut [u64; 8]) {
     const USER: u16 = 0;
     const GENERATE_RANDOM_BYTES: u64 = 0xC300_0005;
     const CONFIGURE_CARVEOUT: u64 = 0xC300_0007;
     const READ_WRITE_REGISTER: u64 = 0xC300_0008;
+    const SUSPEND_CORE: u64 = 0xC400_0001;
     if caller == USER {
         registers[0] = 0;
         return;
@@ -142,8 +148,16 @@ pub(crate) fn answer(caller: u16, registers: &mut [u64; 8]) {
         CONFIGURE_CARVEOUT => [0; 8],
         READ_WRITE_REGISTER => {
             let [_, address, mask, value, ..] = *registers;
-            let value = memory_controller::access(address, mask as u32, value as u32);
+            let value = if memory_controller::ADDRESSES.contains(&address) {
+                memory_controller::access(address, mask as u32, value as u32)
+            } else {
+                0
+            };
             [0, value.into(), 0, 0, 0, 0, 0, 0]
+        }
+        SUSPEND_CORE => {
+            memory_controller::lose_power();
+            [0; 8]
         }
         _ => [1, 0, 0, 0, 0, 0, 0, 0],
     };

@@ -14,6 +14,14 @@ pub fn tick() -> i64 {
     read_register!(cntpct_el0) as i64
 }
 
+/// Waits without letting another thread run.
+pub fn spin(ticks: i64) {
+    let end = tick() + ticks;
+    while tick() < end {
+        core::hint::spin_loop();
+    }
+}
+
 fn control(value: u64) {
     // SAFETY: The timer only causes an interrupt.
     unsafe { write_register!(cntp_ctl_el0, value) };
