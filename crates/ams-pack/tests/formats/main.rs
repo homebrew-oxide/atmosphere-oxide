@@ -125,7 +125,7 @@ const KIPS: [(&str, &str); 9] = [
     ),
     (
         "sm",
-        "235ccece94e210587e3b5097834569d59048091bc98eb8c9e682e5ca65cda19a",
+        "f7cfb0ba37efc1fd534337d029f845d724dac0aed7b78044068bfa5d38379e33",
     ),
     (
         "spl",

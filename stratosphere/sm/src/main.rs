@@ -17,7 +17,7 @@ mod horizon {
     #[global_allocator]
     static HEAP: StaticHeap<0x10> = StaticHeap::new();
 
-    static DISPATCHER: ThreadStorage<0x4000> = ThreadStorage::new();
+    static DISPATCHER: ThreadStorage<0x2000> = ThreadStorage::new();
 
     fn initial_process_id(end: InitialProcessIdRangeInfo) -> u64 {
         let kind = SystemInfoType::INITIAL_PROCESS_ID_RANGE;
