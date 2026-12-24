@@ -200,6 +200,7 @@ fn clients_get_what_is_on_the_sd_card() {
         test.save_data_go_to_the_sd_card();
         test.browsers_show_pages_of_the_sd_card();
         test.only_the_memory_limits_the_files();
+        test.files_do_not_take_the_ids_of_other_objects();
         test.large_games_give_memory(&layered[3]);
     });
 }
@@ -677,6 +678,33 @@ impl Test {
         assert!(files.iter().all(|file| file.size() == Ok(16)));
         assert!(directories.iter().all(|entry| entry.entry_count() == Ok(1)));
         drop((files, directories, pages, client));
+        assert_eq!(self.real.open_objects(), 0);
+        self.real.take_calls();
+    }
+
+    fn files_do_not_take_the_ids_of_other_objects(&self) {
+        let (client, pages) = Self::open_pages_in_domain();
+        // The service gives an ID to the storages, and the module one to the files.
+        let content = EncodedPath::from_static(CONTENT_PATH);
+        let (attributes, fs_type) = (ContentAttributes::empty(), FileSystemProxyType::MANUAL);
+        let open = || {
+            let storage = client.open_data_storage_by_path(&content, attributes, fs_type);
+            let file = pages.open_file(path("/page"), OpenMode::READ);
+            let directory = pages.open_directory(Path::ROOT, OpenDirectoryMode::ALL);
+            (remote_storage(storage), file.unwrap(), directory.unwrap())
+        };
+        let objects = [(); 8].map(|()| open());
+        let ids = objects.iter().flat_map(|(storage, file, directory)| {
+            [storage.object_id(), file.object_id(), directory.object_id()]
+        });
+        let ids: BTreeSet<_> = ids.map(|id| id.unwrap().0).collect();
+        assert_eq!(ids.len(), 3 * objects.len());
+        for (storage, file, directory) in &objects {
+            assert!(read_all(storage) == self.real.images[&PROGRAM.0]);
+            assert_eq!(file.size(), Ok(16));
+            assert_eq!(directory.entry_count(), Ok(1));
+        }
+        drop((objects, pages, client));
         assert_eq!(self.real.open_objects(), 0);
         self.real.take_calls();
     }

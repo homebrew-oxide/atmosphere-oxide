@@ -133,7 +133,10 @@ fn serve_file_system(
     static FILE_SYSTEMS: Objects<FileSystemInterfaceAdapter> = Objects::new();
     static FILES: OpenFiles = OpenFiles::new();
 
-    let adapter = FileSystemInterfaceAdapter::new(try_arc(file_system, NO_MEMORY)?, &FILES);
+    // An ID of this server could be the one of another object that the client has from the real
+    // service, and its commands would go to the wrong object. Upstream has this problem.
+    let adapter =
+        FileSystemInterfaceAdapter::new(try_arc(file_system, NO_MEMORY)?, &FILES).with_object_ids();
     let object = FILE_SYSTEMS.insert_with(|block| block.insert(adapter));
     Ok(ObjectWithId(object.ok_or(NO_MEMORY)?, id))
 }
