@@ -187,9 +187,12 @@ fn terminated_threads_do_not_wait() {
 fn time_belongs_to_the_thread_that_ran() {
     let simulation = Simulation::new();
     let busy = simulation.spawn(20, || {
+        // The idle thread gets its time when it leaves the core, so this is not known earlier.
+        let idle_time = sched::idle_time(None).unwrap();
         // The clock only moves here because the test does it.
         timer::advance_to(timer::tick() + 700);
         let _ = sched::lock().sleep(Timeout::At(timer::tick() + 50));
+        assert_eq!(sched::idle_time(Some(CoreId::FIRST)), Some(idle_time + 50));
         timer::advance_to(timer::tick() + 30);
         let time_on = |core| sched::cpu_time(thread::current(), core);
         assert_eq!(time_on(None), 730);
@@ -197,12 +200,10 @@ fn time_belongs_to_the_thread_that_ran() {
         assert_eq!(time_on(CoreId::new(1)), 0);
         assert_eq!(sched::idle_time(CoreId::new(1)), None);
     });
-    let idle_time = sched::idle_time(None).unwrap();
     simulation.run();
     assert_eq!(busy.control().cpu_time(), 700);
     simulation.advance(60);
     assert_eq!(busy.control().cpu_time(), 730);
-    assert_eq!(sched::idle_time(Some(CoreId::FIRST)), Some(idle_time + 50));
     assert!(busy.has_ended());
 }
 
