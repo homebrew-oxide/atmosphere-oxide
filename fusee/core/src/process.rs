@@ -475,8 +475,10 @@ fn append_file_system(
                 .checked_sub(data.len())
                 .ok_or(Error::DamagedFs)?;
             range.end = output.reserve(missing)?.end;
-            blz::decompress_in_place(&mut output.data[range.clone()], data.len())
-                .map_err(|_| Error::DamagedFs)?;
+            let size = blz::decompress_in_place(&mut output.data[range.clone()], data.len());
+            if size != Ok(range.len()) {
+                return Err(Error::DamagedFs);
+            }
             segment.packed_size = segment.size;
         }
         segments[index] = range;

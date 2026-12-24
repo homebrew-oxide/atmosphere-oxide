@@ -7,16 +7,16 @@ use crate::Error;
 
 const FOOTER_SIZE: usize = 12;
 
-/// Unpacks a segment in place, from its end to its start.
+/// Unpacks a segment in place, from its end to its start, and returns its size.
 ///
-/// The packed data is at the start of the segment, whose length is the size
-/// after unpacking.
+/// The packed data is at the start of the segment, which needs enough space for
+/// the result. What is behind that stays as it is.
 #[doc(alias = "BlzUncompress")]
-pub fn decompress_in_place(segment: &mut [u8], packed_size: usize) -> Result<(), Error> {
+pub fn decompress_in_place(segment: &mut [u8], packed_size: usize) -> Result<usize, Error> {
     unpack(segment, packed_size).ok_or(Error::Corrupted)
 }
 
-fn unpack(segment: &mut [u8], packed_size: usize) -> Option<()> {
+fn unpack(segment: &mut [u8], packed_size: usize) -> Option<usize> {
     let footer = segment.get(..packed_size)?.last_chunk::<FOOTER_SIZE>()?;
     let word = |index: usize| {
         let word = [0, 1, 2, 3].map(|byte| footer[index * 4 + byte]);
@@ -29,9 +29,10 @@ fn unpack(segment: &mut [u8], packed_size: usize) -> Option<()> {
     let data = &mut segment[start..];
     let mut input = total_size.checked_sub(footer_size)?;
     let mut output = total_size.checked_add(added_size)?;
-    if output != data.len() {
+    if output > data.len() {
         return None;
     }
+    let size = start + output;
     while output > 0 {
         input = input.checked_sub(1)?;
         let mut flags = data[input];
@@ -57,7 +58,7 @@ fn unpack(segment: &mut [u8], packed_size: usize) -> Option<()> {
             flags <<= 1;
         }
     }
-    Some(())
+    Some(size)
 }
 
 #[cfg(test)]
@@ -74,7 +75,9 @@ mod tests {
     fn decompress(packed: &[u8], size: usize) -> Result<Vec<u8>, Error> {
         let mut segment = packed.to_vec();
         segment.resize(size.max(packed.len()), 0xEE);
-        decompress_in_place(&mut segment, packed.len())?;
+        let size = decompress_in_place(&mut segment, packed.len())?;
+        assert!(segment[size..].iter().all(|&byte| byte == 0xEE));
+        segment.truncate(size);
         Ok(segment)
     }
 
@@ -83,14 +86,15 @@ mod tests {
         let text = text();
         let packed = ams_pack::blz::compress(&text);
         assert!(packed.len() < text.len());
-        assert_eq!(decompress(&packed, text.len()), Ok(text));
+        assert_eq!(decompress(&packed, text.len()).as_ref(), Ok(&text));
+        assert_eq!(decompress(&packed, text.len() + 3), Ok(text));
     }
 
     #[test]
     fn refuses_damaged_data() {
         let text = text();
         let packed = ams_pack::blz::compress(&text);
-        assert_eq!(decompress(&packed, text.len() + 1), Err(Error::Corrupted));
+        assert_eq!(decompress(&packed, text.len() - 1), Err(Error::Corrupted));
         assert_eq!(decompress(&packed[..8], text.len()), Err(Error::Corrupted));
         for position in 0..packed.len() * 8 {
             let mut damaged = packed.clone();

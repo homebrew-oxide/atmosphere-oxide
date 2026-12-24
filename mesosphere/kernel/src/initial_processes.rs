@@ -236,7 +236,7 @@ impl Header {
             memory.copy(start, data, packed_size);
             data += packed_size;
             if self.flags().contains(flag) {
-                let bytes = bytes_of(memory, start, segment.size as usize);
+                let bytes = bytes_of(memory, start, segment.page_size());
                 // SAFETY: The memory is mapped, and every byte has a value. The
                 // caller promises that nothing else uses it.
                 let bytes = unsafe { &mut *bytes };
