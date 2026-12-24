@@ -529,8 +529,24 @@ fn dist_lays_out_the_release() {
     std::fs::write(&key, &tsec_keygen).unwrap();
     inputs.tsec_keygen = Some(key);
 
+    // A region that a section fills to its end with zeros behind its content.
+    let script = inputs.source.join("exosphere/warmboot");
+    std::fs::create_dir_all(&script).unwrap();
+    std::fs::write(
+        script.join("program.ld"),
+        "MEMORY\n{\n    main : ORIGIN = 0x0, LENGTH = 1K - 0x300\n}\n",
+    )
+    .unwrap();
+    let warmboot = inputs.target.join("thumbv4t-none-eabi/release/warmboot");
+    let mut content = vec![0; 0x100];
+    content[..0x30].fill(1);
+    std::fs::write(warmboot, stand_in(&content)).unwrap();
+
     let out = root.join("out");
     let made = dist::dist(&inputs, &out).unwrap();
+    let region = &made.regions[0];
+    assert_eq!((region.program, region.name.as_str()), ("warmboot", "main"));
+    assert_eq!((region.free, region.size), (0xD0, 0x100));
     assert!(made.folder.ends_with("atmosphere-1.12.3-main-12345678"));
     assert!(made.missing.is_empty());
     let check = |folder: &Path, archive: &Path| {

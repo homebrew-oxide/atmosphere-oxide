@@ -26,6 +26,7 @@ pub mod nro;
 pub mod nso;
 pub mod package3;
 pub mod pfs0;
+pub mod regions;
 pub mod release;
 pub mod romfs;
 pub mod splash;

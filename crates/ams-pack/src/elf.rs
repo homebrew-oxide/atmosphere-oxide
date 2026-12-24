@@ -26,8 +26,8 @@ pub struct Section<'a> {
     pub kind: u32,
     pub flags: u64,
     pub address: u64,
-    offset: u64,
-    size: u64,
+    pub offset: u64,
+    pub size: u64,
 }
 
 #[derive(Debug)]

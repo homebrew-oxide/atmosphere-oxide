@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use crate::descriptor::{field, number};
 use crate::package3::{self, Parts, Versions};
 use crate::{
-    Descriptor, Error, Result, elf::Elf, image, kip, npdm, nro, nso, pfs0, read, romfs, write, zip,
+    Descriptor, Error, Result, elf::Elf, image, kip, npdm, nro, nso, pfs0, read, regions, romfs,
+    write, zip,
 };
 
 const HORIZON: &str = "aarch64-nintendo-switch-freestanding";
@@ -167,6 +168,8 @@ pub struct Release {
     pub missing: Vec<&'static str>,
     /// The parts with a limit, as (name, size, limit).
     pub sizes: Vec<(&'static str, usize, usize)>,
+    /// The room in the memory of the programs with fixed addresses.
+    pub regions: Vec<regions::Region>,
 }
 
 impl Inputs {
@@ -349,6 +352,7 @@ pub fn dist(inputs: &Inputs, out: &Path) -> Result<Release> {
     let (folder, archive, debug_archive) = inputs.names(out, !missing.is_empty());
 
     // Everything is built before the first file is written.
+    let regions = regions::regions(&inputs.source, &inputs.target, &inputs.profile)?;
     let versions = Versions::new(inputs.revision);
     let (package3, sizes) = build_package3(inputs, &versions)?;
     let fusee = inputs.binary("fusee_loader_stub", true)?;
@@ -425,6 +429,7 @@ pub fn dist(inputs: &Inputs, out: &Path) -> Result<Release> {
         debug_archive,
         missing,
         sizes,
+        regions,
     })
 }
 

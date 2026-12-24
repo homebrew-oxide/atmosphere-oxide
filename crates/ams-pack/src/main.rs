@@ -113,6 +113,12 @@ fn print_release(release: &dist::Release) {
     for (name, size, limit) in &release.sizes {
         println!("{name}: {size:#x} of {limit:#x} bytes");
     }
+    for region in &release.regions {
+        println!(
+            "{} {}: {:#x} of {:#x} bytes free",
+            region.program, region.name, region.free, region.size
+        );
+    }
     println!("{}", release.folder.display());
     println!("{}", release.archive.display());
     if let Some(archive) = &release.debug_archive {

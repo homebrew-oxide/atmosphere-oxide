@@ -44,7 +44,7 @@ pub struct Options {
     pub allow_missing: bool,
     /// Also writes the archive with the ELF files.
     pub debug: bool,
-    /// Builds with the debug assertions and for size, like `nx_debug` of
+    /// Builds with the debug assertions of this code, like `nx_debug` of
     /// upstream. Programs with assertions also have logs.
     pub assertions: bool,
 }
@@ -83,9 +83,27 @@ fn check_inputs(options: &Options) -> Result<(PathBuf, PathBuf)> {
     Ok((absolute(keys)?, absolute(tsec_keygen)?))
 }
 
+/// Leaves out the checks of the compiler and of the standard library that the
+/// debug assertions switch on. Upstream does not have them, and the small
+/// programs have no room for them. The flags are added to those of the aliases.
+const ASSERTION_OPTIONS: [&str; 10] = [
+    "--config",
+    "profile.release.package.core.debug-assertions=false",
+    "--config",
+    "profile.release.overflow-checks=false",
+    "--config",
+    "target.thumbv4t-none-eabi.rustflags=['-Zub-checks=no']",
+    "--config",
+    "target.aarch64-unknown-none-softfloat.rustflags=['-Zub-checks=no']",
+    "--config",
+    "target.aarch64-nintendo-switch-freestanding.rustflags=['-Zub-checks=no']",
+];
+
 struct Cargo<'a> {
     repository: &'a Path,
     target: PathBuf,
+    /// Whether the debug assertions are on, which needs [`ASSERTION_OPTIONS`].
+    assertions: bool,
     /// Variables of the build scripts, which grow from call to call.
     variables: Vec<(&'static str, OsString)>,
 }
@@ -145,12 +163,19 @@ impl Cargo<'_> {
     /// Runs one of the build aliases of `.cargo/config.toml`.
     fn build(&self, alias: &str) -> Result<()> {
         eprintln!("cargo {alias} --release");
-        let status = self
-            .command()
+        let mut command = self.command();
+        command
             .args([alias, "--release", "--target-dir"])
-            .arg(&self.target)
-            .status()
-            .map_err(|error| self.no_cargo(&error))?;
+            .arg(&self.target);
+        if self.assertions {
+            command.args(ASSERTION_OPTIONS);
+        }
+        // The programs of the system keep the messages of their panics. The
+        // others have no room for them.
+        if self.assertions && alias == "build-switch" {
+            command.args(["--config", "profile.release.panic='abort'"]);
+        }
+        let status = command.status().map_err(|error| self.no_cargo(&error))?;
         if !status.success() {
             return Err(Error::new(format!("cargo {alias} failed")));
         }
@@ -293,10 +318,6 @@ pub fn build(options: &Options, out: &Path) -> Result<Release> {
         (GIT_REVISION, (&revision_name).into()),
         (GIT_HASH, hash.into()),
     ];
-    if options.assertions {
-        variables.push(("CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS", "true".into()));
-        variables.push(("CARGO_PROFILE_RELEASE_OPT_LEVEL", "s".into()));
-    }
     let inputs = Inputs {
         source: options.repository.clone(),
         target: target.clone(),
@@ -310,14 +331,19 @@ pub fn build(options: &Options, out: &Path) -> Result<Release> {
     };
     // Before the build, which takes long.
     inputs.check_output(out)?;
+    if options.assertions {
+        variables.push(("CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS", "true".into()));
+    }
     let mut cargo = Cargo {
         repository: &options.repository,
         target,
+        assertions: options.assertions,
         variables,
     };
     let emummc = Cargo {
         repository: &options.repository.join(dist::EMUMMC),
         target: cargo.target.clone(),
+        assertions: options.assertions,
         variables: cargo.variables.clone(),
     };
     let mut programs = cargo.programs()?;
