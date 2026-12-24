@@ -277,6 +277,8 @@ fn compare_paths(
     left_name[..common]
         .cmp(&right_name[..common])
         .then_with(|| after(left, left_name).cmp(&after(right, right_name)))
+        // A name in a damaged image can have a slash, but it is not the same as a directory.
+        .then_with(|| left_name.len().cmp(&right_name.len()))
 }
 
 struct FileList<'a> {
@@ -494,12 +496,35 @@ impl Builder {
             Ok(())
         };
 
-        let Some((root, _)) = until_missing_key(directory_table.entry::<DirectoryEntry>(0))? else {
-            return Ok(());
-        };
         let mut pending = try_vec(16, self.heap.clone())?;
-        pending.push((ROOT, root.file, root.child));
-        'directories: while let Some((directory, mut file, mut child)) = pending.pop() {
+        pending.push((None, 0));
+        'directories: while let Some((parent, offset)) = pending.pop() {
+            let entry = match parent {
+                Some(_) => directory_table.entry::<DirectoryEntry>(offset),
+                None => directory_table
+                    .entry_without_name(offset)
+                    .map(|root| (root, &[][..])),
+            };
+            let Some((entry, name)) = until_missing_key(entry)? else {
+                continue;
+            };
+            count(&mut directories_left)?;
+            pending
+                .try_reserve(2)
+                .map_err(|_| fs::ALLOCATION_MEMORY_FAILED_NEW)?;
+            let directory = match parent {
+                Some(parent) => {
+                    // The next directory waits until everything in this one is there. An image can
+                    // have two with the same name, and the files of the first one count.
+                    if entry.sibling != NONE {
+                        pending.push((Some(parent), entry.sibling));
+                    }
+                    self.directories
+                        .find_or_add(parent, name, &mut self.names)?
+                }
+                None => ROOT,
+            };
+            let mut file = entry.file;
             while file != NONE {
                 let entry = until_missing_key(file_table.entry::<FileEntry>(file))?;
                 let Some((entry, name)) = entry else {
@@ -509,26 +534,15 @@ impl Builder {
                 if entry.size < 0 {
                     return Err(fs::ROM_CORRUPTED.into());
                 }
-                let offset = entry.offset.checked_add(header.body_offset);
+                // Upstream does not use the offset in the header, and images with another one work.
+                let offset = entry.offset.checked_add(BODY_OFFSET);
                 let origin = PackedOrigin::new(image, offset.ok_or(fs::ROM_CORRUPTED)?)?;
                 let name = self.names.push(name)?;
                 push_file(&mut self.files, directory, name, entry.size, origin)?;
                 file = entry.sibling;
             }
-            while child != NONE {
-                let entry = until_missing_key(directory_table.entry::<DirectoryEntry>(child))?;
-                let Some((entry, name)) = entry else {
-                    continue 'directories;
-                };
-                count(&mut directories_left)?;
-                let index = self
-                    .directories
-                    .find_or_add(directory, name, &mut self.names)?;
-                pending
-                    .try_reserve(1)
-                    .map_err(|_| fs::ALLOCATION_MEMORY_FAILED_NEW)?;
-                pending.push((index, entry.file, entry.child));
-                child = entry.sibling;
+            if entry.child != NONE {
+                pending.push((Some(directory), entry.child));
             }
         }
         Ok(())

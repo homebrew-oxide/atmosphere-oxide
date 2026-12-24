@@ -144,6 +144,101 @@ fn images_are_the_same_as_upstream() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// Changes an image in the ways of careless tools. What upstream does not look at is wrong, two
+/// directories have the same name, and there is a slash in the name of a file.
+fn make_unusual(image: &mut [u8], random: &mut Random) {
+    let mut header = RomFileSystemInformation::default();
+    bytemuck::bytes_of_mut(&mut header).copy_from_slice(&image[..0x50]);
+    for (offset, size, entry_size, unused) in [
+        (
+            header.directory_entry_offset,
+            header.directory_entry_size,
+            0x18,
+            [0, 0x10],
+        ),
+        (
+            header.file_entry_offset,
+            header.file_entry_size,
+            0x20,
+            [0, 0x18],
+        ),
+    ] {
+        let mut entries = &mut image[offset as usize..][..size as usize];
+        while !entries.is_empty() {
+            for field in unused {
+                entries[field..][..4].copy_from_slice(&random.bytes(4));
+            }
+            let name_size = u32::from_le_bytes(*entries[entry_size - 4..].first_chunk().unwrap());
+            let (entry, rest) =
+                entries.split_at_mut(entry_size + (name_size as usize).next_multiple_of(4));
+            let name = &mut entry[entry_size..][..name_size as usize];
+            match &*name {
+                b"d2" => name[1] = b'1',
+                b"c0x" => name[1] = b'/',
+                _ => {}
+            }
+            entries = rest;
+        }
+    }
+    let root_name_size = header.directory_entry_offset as usize + 0x14;
+    image[root_name_size..][..4].copy_from_slice(&[0, 0, 0xFF, 0]);
+    header.directory_bucket_offset = random.next() as i64;
+    header.directory_bucket_size = 0;
+    header.file_bucket_offset = -1;
+    header.file_bucket_size = random.next() as i64;
+    header.body_offset = random.below(0x400) as i64;
+    image[..0x50].copy_from_slice(bytemuck::bytes_of(&header));
+}
+
+#[test]
+fn unusual_images_are_the_same_as_upstream() {
+    // The hashes are from the images that upstream's builder made.
+    const CASES: &[(u64, &str)] = &[
+        (300, "12ee1c712c49d051"),
+        (301, "e1c8e1de706d54aa"),
+        (302, "da195ea59db8d5af"),
+        (303, "d98739bfe2adb1e4"),
+        (304, "0be5220e453d0efe"),
+        (305, "99b0cd841b2518a8"),
+    ];
+    let mut failures = Vec::new();
+    for &(seed, expected) in CASES {
+        let mut random = Random::new(seed);
+        let mut tree = |paths: &[&str]| -> Tree {
+            let files = paths.iter().zip(0x31..);
+            files
+                .map(|(path, size)| (path.to_string(), Some(random.bytes(size))))
+                .collect()
+        };
+        let unusual = tree(&[
+            "/c/a", "/c0x", "/d1/a", "/d1/b", "/d2/b", "/d2/c", "/d2/t/y", "/z",
+        ]);
+        let usual = tree(&["/c/a", "/d1/c", "/d1/d", "/D1/a", "/z"]);
+        let loose = tree(&["/d1/c", "/D1/A", "/D1/a", "/y"]);
+        let mut unusual_image = image_of(&unusual, &mut random);
+        make_unusual(&mut unusual_image, &mut random);
+        let usual_image = image_of(&usual, &mut random);
+        let (replacement_image, original_image) = match seed % 2 {
+            0 => (Some(unusual_image), usual_image),
+            _ => (None, unusual_image),
+        };
+        let sources = Sources {
+            loose,
+            replacement: None,
+            original: usual,
+            replacement_image,
+            original_image,
+        };
+        let image = read_all(&sources.build());
+        sources.dump(&seed.to_string(), &image);
+        let hash = hash_of(&image);
+        if hash != expected {
+            failures.push(format!("({seed}, \"{hash}\"),"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn every_file_is_found_with_its_contents() {
     for seed in 100..130 {

@@ -144,11 +144,17 @@ impl<'a> TableReader<'a> {
         Ok(split)
     }
 
+    /// Returns an entry without its name.
+    pub fn entry_without_name<E: Entry>(&mut self, offset: u32) -> Result<E> {
+        let bytes = self.bytes(offset as usize, size_of::<E>())?;
+        Ok(bytemuck::pod_read_unaligned(bytes))
+    }
+
     /// Returns an entry and its name.
     #[doc(alias = "GetEntry")]
     pub fn entry<E: Entry>(&mut self, offset: u32) -> Result<(E, &[u8])> {
         let position = offset as usize;
-        let entry: E = bytemuck::pod_read_unaligned(self.bytes(position, size_of::<E>())?);
+        let entry: E = self.entry_without_name(offset)?;
         let size = size_of::<E>().saturating_add(entry.name_size() as usize);
         let bytes = self.bytes(position, size)?;
         Ok((entry, &bytes[size_of::<E>()..]))
