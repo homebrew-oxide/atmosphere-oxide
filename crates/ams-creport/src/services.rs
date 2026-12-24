@@ -4,13 +4,15 @@
 use alloc::format;
 use alloc::vec::Vec;
 
+use ams_capsrv::{LayerStack, ScreenShotControl};
 use ams_fatal::{Policy, ServiceClient};
 use ams_os::{system_tick, target_firmware};
 use ams_pgl::Shell;
 use ams_results::Result;
-use ams_sf::{OutNonSecureBuffer, SendProcessId, Session, TargetFirmware, interface};
+use ams_sf::{SendProcessId, Session, TargetFirmware, interface};
 use ams_sm::{ServiceManager, ServiceName};
 use ams_time::{Clocks, ServiceType, SystemClock};
+use ams_util::TimeSpan;
 
 use crate::file::ReportFile;
 use crate::{Arguments, Crash, CrashReport};
@@ -22,20 +24,6 @@ interface! {
     /// `ns:dev`, only with the command that ends a process.
     pub trait IDevelopInterface(0) => DevelopInterfaceClient {
         [1] fn terminate_process(&self, process_id: u64) -> Result;
-    }
-}
-
-interface! {
-    /// `caps:sc`, only with the command for pictures of crashes.
-    pub trait IScreenShotControlService(0) => ScreenShotControlServiceClient {
-        /// Returns the size of the picture. The timeout is in nanoseconds.
-        #[doc(alias = "CaptureJpegScreenshot")]
-        [1204, V9_0_0..] fn capture_jpeg_screen_shot(
-            &self,
-            buffer: OutNonSecureBuffer<'_>,
-            layer_stack: u32,
-            timeout: i64,
-        ) -> Result<u64>;
     }
 }
 
@@ -72,19 +60,18 @@ fn current_time(services: &ServiceManager) -> Option<u64> {
 }
 
 fn save_screenshot(services: &ServiceManager, crash: &Crash, timestamp: u64) -> Result {
-    const APPLICATION_FOR_DEBUG: u32 = 6;
-    const TIMEOUT: i64 = 10_000_000_000;
-
     let mut picture = Vec::new();
     if picture.try_reserve_exact(SCREENSHOT_SIZE_MAX).is_err() {
         return Ok(());
     }
     picture.resize(SCREENSHOT_SIZE_MAX, 0);
 
-    let session = Session::new(services.get_service(ServiceName::new("caps:sc"))?)?;
-    let client = ScreenShotControlServiceClient::from(session);
-    let size = client.capture_jpeg_screen_shot(&mut picture, APPLICATION_FOR_DEBUG, TIMEOUT)?;
-    picture.truncate(size as usize);
+    let size = ScreenShotControl::open(services)?.capture_jpeg(
+        &mut picture,
+        LayerStack::APPLICATION_FOR_DEBUG,
+        TimeSpan::from_secs(10),
+    )?;
+    picture.truncate(size);
 
     let program_id = crash.program_id().0;
     let path = format!("sdmc:/atmosphere/crash_reports/{timestamp:011}_{program_id:016x}.jpg");

@@ -23,7 +23,7 @@ mod writer;
 
 pub use arguments::Arguments;
 pub use report::{Crash, CrashReport};
-pub use services::{IDevelopInterface, IScreenShotControlService, run};
+pub use services::{IDevelopInterface, run};
 
 /// Returns the text before the first zero.
 fn until_zero(bytes: &[u8]) -> &[u8] {

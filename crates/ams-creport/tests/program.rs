@@ -7,7 +7,8 @@ mod common;
 
 use std::sync::{Mutex, PoisonError};
 
-use ams_creport::{Arguments, IDevelopInterface, IScreenShotControlService, run};
+use ams_capsrv::{IScreenShotControlService, LayerStack, RawScreenShot};
+use ams_creport::{Arguments, IDevelopInterface, run};
 use ams_fatal::{CpuContext, HashedTraceContext, IService, Policy};
 use ams_fs::{DirectoryEntry, DirectoryEntryType, FileSystem, OpenDirectoryMode, PathBuf};
 use ams_fs_mock::MockFileSystem;
@@ -181,15 +182,27 @@ impl IDevelopInterface for Console {
 }
 
 impl IScreenShotControlService for Console {
+    fn open_raw_screen_shot_read_stream(&self, _: LayerStack, _: i64) -> Result<RawScreenShot> {
+        unimplemented!()
+    }
+
+    fn close_raw_screen_shot_read_stream(&self) -> Result {
+        unimplemented!()
+    }
+
+    fn read_raw_screen_shot_read_stream(&self, _: OutBuffer<'_>, _: u64) -> Result<u64> {
+        unimplemented!()
+    }
+
     fn capture_jpeg_screen_shot(
         &self,
         mut buffer: OutNonSecureBuffer<'_>,
-        layer_stack: u32,
+        layer_stack: LayerStack,
         timeout: i64,
     ) -> Result<u64> {
         assert_eq!(buffer.len(), 0x8_0000);
         buffer.copy_from(PICTURE);
-        self.call(format!("picture of {layer_stack} in {timeout}"))?;
+        self.call(format!("picture of {} in {timeout}", layer_stack.0))?;
         Ok(PICTURE.len() as u64)
     }
 }
