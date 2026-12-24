@@ -81,6 +81,7 @@ ams-htcs = { path = "crates/ams-htcs" }
 ams-htcs-server = { path = "crates/ams-htcs-server" }
 ams-i2c = { path = "crates/ams-i2c" }
 ams-ini = { path = "crates/ams-ini" }
+ams-jpeg = { path = "crates/ams-jpeg" }
 ams-kern = { path = "crates/ams-kern" }
 ams-kern-arch = { path = "crates/ams-kern-arch" }
 ams-kern-base = { path = "crates/ams-kern-base" }

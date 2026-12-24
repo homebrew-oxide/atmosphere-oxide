@@ -920,6 +920,10 @@ name = "ams-ini"
 version = "0.1.0"
 
 [[package]]
+name = "ams-jpeg"
+version = "0.1.0"
+
+[[package]]
 name = "ams-kern"
 version = "0.1.0"
 dependencies = [
