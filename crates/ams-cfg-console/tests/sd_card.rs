@@ -6,6 +6,7 @@
 
 #[path = "../../ams-fssrv-adapters/tests/common/mod.rs"]
 mod common;
+mod services;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -15,13 +16,13 @@ use ams_cfg_console::RemoteSdCard;
 use ams_fs::{CreateOption, FileSystem, PathBuf};
 use ams_fssrv_adapters::{FileSystemInterfaceAdapter, FileSystemObjectPools};
 use ams_fssrv_sf::{FILE_SYSTEM_PROXY_SERVICE_NAME, IFileSystem};
-use ams_os::thread::{JoinHandle, ThreadOptions, ThreadStorage};
 use ams_results::{Result, fs};
 use ams_sf::{ClientProcessId, Object, ObjectPool, interface};
-use ams_sm::{Manager, ServiceManager, ServiceName};
+use ams_sm::{ServiceManager, ServiceName};
 use ams_svc_user::OwnedHandle;
-use ams_svc_user::simulation::{self, PROCESS_ID};
+use ams_svc_user::simulation;
 use common::{RunningServer, Tree, shared};
+use services::{spawn, start_service_manager};
 
 interface! {
     /// The commands of `fsp-srv` that the test needs.
@@ -49,25 +50,6 @@ impl IProxy for Proxy {
             .insert(adapter)
             .ok_or(fs::ALLOCATION_MEMORY_FAILED.into())
     }
-}
-
-fn spawn(main: impl FnOnce() + Send + 'static) -> JoinHandle {
-    let storage = shared(ThreadStorage::<0x4000>::new());
-    let options = ThreadOptions::new("test", 16);
-    storage.spawn(&options, main).unwrap()
-}
-
-fn start_service_manager() -> &'static ServiceManager {
-    ams_sm_server::initialize(PROCESS_ID..=PROCESS_ID);
-    for worker in 0..ams_sm_server::WORKERS {
-        // The service manager never ends, and nor do its threads.
-        drop(spawn(move || ams_sm_server::run(worker)));
-    }
-    let services = shared(ServiceManager::open().unwrap());
-    // Until then nobody gets a session of `fsp-srv`.
-    let manager = Manager::open(services).unwrap();
-    manager.end_initial_defers().unwrap();
-    services
 }
 
 #[test]
