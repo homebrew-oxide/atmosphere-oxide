@@ -18,6 +18,16 @@ pub struct Control<'a> {
     pub version: &'a str,
 }
 
+/// What comes behind the program. Empty parts are not there.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Assets<'a> {
+    /// A JPEG image with 256 x 256 pixels.
+    pub icon: &'a [u8],
+    pub control: Option<Control<'a>>,
+    /// A RomFS image.
+    pub romfs: &'a [u8],
+}
+
 /// The `control.nacp` of `nacptool --create`.
 fn nacp(control: &Control<'_>) -> Vec<u8> {
     let mut out = vec![0; NACP_SIZE];
@@ -56,13 +66,8 @@ fn nacp(control: &Control<'_>) -> Vec<u8> {
     out
 }
 
-/// Packs a program like `elf2nro`, with the control data and a RomFS image
-/// behind it.
-pub fn from_elf(
-    elf: &[u8],
-    control: Option<&Control<'_>>,
-    romfs: Option<&[u8]>,
-) -> Result<Vec<u8>> {
+/// Packs a program like `elf2nro`.
+pub fn from_elf(elf: &[u8], assets: &Assets<'_>) -> Result<Vec<u8>> {
     let elf = Elf::parse(elf)?;
     let program = elf.program()?;
     let mut out = Vec::new();
@@ -96,13 +101,17 @@ pub fn from_elf(
         out[0x40..0x40 + size].copy_from_slice(&id[..size]);
     }
 
-    if control.is_some() || romfs.is_some() {
-        let nacp = control.map(nacp).unwrap_or_default();
+    let nacp = assets.control.as_ref().map(nacp).unwrap_or_default();
+    let parts = [
+        (0x08, assets.icon),
+        (0x18, nacp.as_slice()),
+        (0x28, assets.romfs),
+    ];
+    if parts.iter().any(|(_, part)| !part.is_empty()) {
         let mut header = [0; ASSET_HEADER];
         header[..4].copy_from_slice(b"ASET");
         let mut offset = ASSET_HEADER as u64;
-        // The icon, which would come first, is not there.
-        for (at, part) in [(0x18, nacp.as_slice()), (0x28, romfs.unwrap_or_default())] {
+        for (at, part) in parts {
             if !part.is_empty() {
                 put_u64(&mut header, at, offset);
                 put_u64(&mut header, at + 8, part.len() as u64);
@@ -110,8 +119,9 @@ pub fn from_elf(
             }
         }
         out.extend_from_slice(&header);
-        out.extend_from_slice(&nacp);
-        out.extend_from_slice(romfs.unwrap_or_default());
+        for (_, part) in parts {
+            out.extend_from_slice(part);
+        }
     }
     Ok(out)
 }

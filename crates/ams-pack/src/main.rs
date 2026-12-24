@@ -19,7 +19,7 @@ usage: ams-pack <command>
   kip <elf> <json> <out> [--unpacked]      KIP1, with --unpacked for package3
   kip-flat <kip> <out> <caps-out>          memory image of a KIP, like kip1converter
   nso <elf> <out> [--name <module>]        NSO0
-  nro <elf> <out> [--title <t> --author <a> --version <v>] [--romfs <folder>]
+  nro <elf> <out> [--title <t> --author <a> --version <v>] [--icon <file>] [--romfs <folder>]
   npdm <json> <out>                        NPDM
   pfs0 <folder> <out>                      PFS0 (NSP)
   romfs <folder> <out>                     RomFS image
@@ -114,7 +114,7 @@ fn run(mut arguments: Vec<String>) -> Result<()> {
     } else {
         None
     };
-    let (mut control, mut assets) = (None, None);
+    let (mut control, mut icon, mut assets) = (None, None, None);
     if command == "nro" {
         let title = option(&mut arguments, "--title")?;
         let author = option(&mut arguments, "--author")?;
@@ -124,6 +124,7 @@ fn run(mut arguments: Vec<String>) -> Result<()> {
             (Some(title), Some(author), Some(version)) => Some((title, author, version)),
             _ => return Err(Error::new("--title, --author and --version go together")),
         };
+        icon = option(&mut arguments, "--icon")?;
         assets = option(&mut arguments, "--romfs")?;
     }
     let mut original = None;
@@ -179,8 +180,13 @@ fn run(mut arguments: Vec<String>) -> Result<()> {
             let assets = assets
                 .map(|folder| romfs::Tree::from_directory(Path::new(&folder))?.build())
                 .transpose()?;
-            let nro = nro::from_elf(&file(elf)?, control.as_ref(), assets.as_deref())?;
-            save(out, &nro)
+            let icon = icon.as_deref().map(file).transpose()?;
+            let assets = nro::Assets {
+                icon: icon.as_deref().unwrap_or_default(),
+                control,
+                romfs: assets.as_deref().unwrap_or_default(),
+            };
+            save(out, &nro::from_elf(&file(elf)?, &assets)?)
         }
         ("npdm", [json, out]) => save(out, &npdm::from_descriptor(&descriptor(json)?)?),
         ("pfs0", [folder, out]) => save(out, &pfs0::from_directory(Path::new(folder))?),

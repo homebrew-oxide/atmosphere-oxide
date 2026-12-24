@@ -264,10 +264,24 @@ fn nro_matches_elf2nro_and_nacptool() {
         author: "Atmosphere-NX",
         version: "1.0.0",
     };
-    let nro = nro::from_elf(&inputs::nro_program(), Some(&control), None).unwrap();
+    let mut assets = nro::Assets {
+        control: Some(control),
+        ..nro::Assets::default()
+    };
+    let nro = nro::from_elf(&inputs::nro_program(), &assets).unwrap();
     assert_eq!(
         hash(&nro),
         "ea63f276e292e48286a15a06a813f1bab3da53b6fa33559528a2b7a118e7e290"
+    );
+
+    // With `--icon` and `--romfs`. The tool copies the files without a look at them.
+    let (icon, romfs) = (noise(0x123, 27, 256), noise(0x456, 28, 256));
+    assets.icon = &icon;
+    assets.romfs = &romfs;
+    let nro = nro::from_elf(&inputs::nro_program(), &assets).unwrap();
+    assert_eq!(
+        hash(&nro),
+        "a126c0bee04e6523aeebdee48e463fa9cce45798ec4388a76c60ea99d953c50a"
     );
 }
 
@@ -445,7 +459,7 @@ fn dist_lays_out_the_release() {
     let root = std::env::temp_dir().join(format!("ams-pack-dist-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let mut inputs = dist::Inputs {
-        source: repository().to_owned(),
+        source: root.join("source"),
         target: root.join("target"),
         profile: "release".to_owned(),
         tsec_keygen: None,
@@ -457,6 +471,8 @@ fn dist_lays_out_the_release() {
         .to_string();
     assert!(error.contains("release/daybreak"), "{error}");
     assert!(error.contains("--tsec-keygen"), "{error}");
+    assert!(error.contains("daybreak/icon.jpg"), "{error}");
+    assert!(error.contains("shaders/fill_vsh.dksh"), "{error}");
     assert!(!root.join("out").exists());
 
     let kernel = inputs::kernel(0x1000, 0x1000);
@@ -479,6 +495,25 @@ fn dist_lays_out_the_release() {
             _ => small.clone(),
         };
         std::fs::write(folder.join(file), content).unwrap();
+
+        for folder in ["emummc/program", &format!("stratosphere/{name}")] {
+            let description = Path::new(folder).join(format!("{name}.json"));
+            if repository().join(&description).is_file() {
+                std::fs::create_dir_all(inputs.source.join(folder)).unwrap();
+                let copy = inputs.source.join(&description);
+                std::fs::copy(repository().join(&description), copy).unwrap();
+            }
+        }
+    }
+    let daybreak = inputs.source.join("troposphere/daybreak");
+    std::fs::create_dir_all(daybreak.join("romfs/shaders")).unwrap();
+    for (file, content) in [
+        ("icon.jpg", "icon"),
+        ("romfs/shaders/fill_vsh.dksh", "vertex"),
+        ("romfs/shaders/fill_aa_fsh.dksh", "fragment"),
+        ("romfs/unknown", "is not packed"),
+    ] {
+        std::fs::write(daybreak.join(file), content).unwrap();
     }
     let key = root.join("tsec_keygen.bin");
     std::fs::write(&key, [0; 0x100]).unwrap();
@@ -504,6 +539,18 @@ fn dist_lays_out_the_release() {
             .open("/atmosphere/contents/0100000000000008/exefs.nsp")
             .is_ok()
     );
+
+    let nro = std::fs::read(release.join("switch/daybreak.nro")).unwrap();
+    let assets = &nro[word(&nro, 0x18) as usize..];
+    assert_eq!(&assets[..4], b"ASET");
+    let part = |at| &assets[word(assets, at) as usize..][..word(assets, at + 8) as usize];
+    assert_eq!(part(0x08), b"icon");
+    assert_eq!(&part(0x18)[..9], b"Daybreak\0");
+    let romfs = nx_format::romfs::RomFs::new(Image(part(0x28)), 0).unwrap();
+    assert!(romfs.open("/shaders/fill_vsh.dksh").is_ok());
+    assert!(romfs.open("/shaders/fill_aa_fsh.dksh").is_ok());
+    assert!(romfs.open("/unknown").is_err());
+
     assert!(dist::dist(&inputs, &root.join("out")).is_err());
     std::fs::remove_dir_all(&root).unwrap();
 }
