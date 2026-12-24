@@ -16,7 +16,9 @@ doc = false
 ams-mitm.workspace = true
 ams-bpc-mitm.workspace = true
 ams-dns-mitm.workspace = true
+ams-fs-mitm.workspace = true
 ams-mitm-core.workspace = true
+ams-ncm-types.workspace = true
 ams-ns-mitm.workspace = true
 ams-os.workspace = true
 ams-runtime.workspace = true
@@ -24,11 +26,16 @@ ams-set-mitm.workspace = true
 ams-sf.workspace = true
 ams-sm.workspace = true
 ams-svc-user.workspace = true
+ams-sysupdater.workspace = true
 
 [target.'cfg(target_os = "horizon")'.dependencies]
 ams-common.workspace = true
 ams-fs-client.workspace = true
+ams-fssrv.workspace = true
+ams-fssystem.workspace = true
 ams-mem.workspace = true
+ams-results.workspace = true
+ams-spl.workspace = true
 
 [dev-dependencies]
 ams-sm-mock.workspace = true

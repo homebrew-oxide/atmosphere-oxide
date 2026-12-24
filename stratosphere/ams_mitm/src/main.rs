@@ -8,8 +8,14 @@
 #![cfg_attr(target_os = "horizon", no_std, no_main)]
 #![deny(unsafe_code)]
 
+#[cfg(target_os = "horizon")]
+mod archives;
 mod pm;
 
+#[cfg_attr(
+    not(target_os = "horizon"),
+    allow(dead_code, reason = "only the console needs all keys")
+)]
 mod keys {
     include!(concat!(env!("OUT_DIR"), "/keys.rs"));
 }
@@ -24,12 +30,14 @@ use ams_svc_user::{connect_to_named_port, manage_named_port};
 static HEAP: ams_mem::StaticHeap<{ 12 << 20 }> = ams_mem::StaticHeap::new();
 
 #[doc(alias = "g_module_definitions")]
-static MODULES: [&Module; 6] = [
+static MODULES: [&Module; 8] = [
+    &ams_fs_mitm::MODULE,
     &ams_set_mitm::MODULE,
     &ams_bpc_mitm::MODULE,
     &ams_bpc_mitm::AMS_MODULE,
     &ams_ns_mitm::MODULE,
     &ams_dns_mitm::MODULE,
+    &ams_sysupdater::MODULE,
     &pm::MODULE,
 ];
 
@@ -60,6 +68,8 @@ impl SystemModule for AmsMitm {
 
     fn main() {
         announce();
+        #[cfg(target_os = "horizon")]
+        expect_success(archives::set_up());
         run_modules(&MODULES);
     }
 

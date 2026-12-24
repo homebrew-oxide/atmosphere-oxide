@@ -5,6 +5,7 @@
 
 use ams_mitm::pm::{IPmInterface, SERVICE_NAME};
 use ams_mitm_core::Module;
+use ams_ncm_types::ProgramId;
 use ams_os::expect_success;
 use ams_os::thread::ThreadStorage;
 use ams_os::thread::system::{self, SystemThread};
@@ -17,13 +18,23 @@ const MAX_SESSIONS: usize = 1;
 struct Service;
 
 impl IPmInterface for Service {
-    fn prepare_launch_program(&self, _: u64, _: OverrideStatus, _: bool) -> Result<u64> {
-        // No module replaces files of programs, which is what needs more memory.
-        Ok(0)
+    fn prepare_launch_program(
+        &self,
+        program_id: u64,
+        status: OverrideStatus,
+        is_application: bool,
+    ) -> Result<u64> {
+        let program_id = ProgramId(program_id);
+        Ok(ams_fs_mitm::prepare_launch(
+            program_id,
+            status,
+            is_application,
+        ))
     }
 }
 
-static THREAD: ThreadStorage<0x4000> = ThreadStorage::new();
+/// The thread looks for files on the SD card, which takes more than 16 KiB.
+static THREAD: ThreadStorage<0x8000> = ThreadStorage::new();
 
 pub static MODULE: Module = Module::new(
     &THREAD,
