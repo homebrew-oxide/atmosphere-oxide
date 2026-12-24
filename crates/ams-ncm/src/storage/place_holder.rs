@@ -115,7 +115,7 @@ impl PlaceHolderFiles {
         self.ensure_directory(id)?;
         let path = self.root.resolve(self.closed_path(id)?.as_path())?;
         self.root
-            .file_system()
+            .file_system()?
             .create_file(path.as_path(), size, CreateOption::BIG_FILE)
             .map_err(|error| match error {
                 fs::PATH_ALREADY_EXISTS => ncm::PLACE_HOLDER_ALREADY_EXISTS,
@@ -127,7 +127,7 @@ impl PlaceHolderFiles {
     pub fn delete(&self, id: PlaceHolderId) -> Result {
         let path = self.root.resolve(self.closed_path(id)?.as_path())?;
         self.root
-            .file_system()
+            .file_system()?
             .delete_file(path.as_path())
             .map_err(not_found)
     }

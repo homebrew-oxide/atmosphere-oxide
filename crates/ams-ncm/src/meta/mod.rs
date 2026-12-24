@@ -10,6 +10,7 @@
 
 mod content;
 mod extended_data;
+mod file;
 mod reader;
 mod variation;
 
@@ -27,6 +28,8 @@ pub use extended_data::{
     PatchDeltaHeader, PatchDeltaHistory, PatchHistoryHeader, PatchMetaExtendedDataHeader,
     PatchMetaExtendedDataReader, UpdateType,
 };
+pub(crate) use file::find_meta_file;
+pub use file::{MetaPart, read_content_meta, read_variation_content_metas, try_read_content_meta};
 pub use reader::{
     ContentMetaReader, InstallContentMetaReader, InstallContentMetaWriter, MetaContentInfo,
     MetaHeader, MetaReader, PackagedContentMetaReader,

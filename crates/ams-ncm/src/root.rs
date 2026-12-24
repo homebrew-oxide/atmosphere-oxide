@@ -5,16 +5,17 @@ use alloc::sync::Arc;
 use core::fmt;
 
 use ams_fs::{File, FileSystem, OpenMode, PathBuf};
+use ams_os::Mutex;
 use ams_results::{Result, fs};
 
 use crate::{Path, files};
 
 /// A directory with contents, and the name that it has for the file system service.
 ///
-/// The functions take paths that start at the directory.
+/// The functions take paths that start at the directory. Clones share the file system.
 #[derive(Clone)]
 pub struct ContentRoot {
-    file_system: Arc<dyn FileSystem>,
+    file_system: Arc<Mutex<Option<Arc<dyn FileSystem>>>>,
     directory: Arc<PathBuf>,
     common_path: Path,
 }
@@ -28,14 +29,20 @@ impl ContentRoot {
         common_path: Path,
     ) -> Result<Self> {
         Ok(Self {
-            file_system,
+            file_system: Arc::new(Mutex::new(Some(file_system))),
             directory: Arc::new(directory.to_buf()?),
             common_path,
         })
     }
 
-    pub fn file_system(&self) -> &dyn FileSystem {
-        &self.file_system
+    pub fn file_system(&self) -> Result<Arc<dyn FileSystem>> {
+        self.file_system.lock().clone().ok_or(fs::NOT_MOUNTED)
+    }
+
+    /// Closes the file system. All later requests of this and of all clones fail.
+    #[doc(alias = "Unmount")]
+    pub fn close(&self) {
+        *self.file_system.lock() = None;
     }
 
     /// Returns the path in the file system.
@@ -61,28 +68,28 @@ impl ContentRoot {
         path: ams_fs::Path<'_>,
         mode: OpenMode,
     ) -> Result<alloc::boxed::Box<dyn File>> {
-        self.file_system
+        self.file_system()?
             .open_file(self.resolve(path)?.as_path(), mode)
     }
 
     pub(crate) fn has_file(&self, path: ams_fs::Path<'_>) -> Result<bool> {
-        files::has_file(&self.file_system, self.resolve(path)?.as_path())
+        files::has_file(&self.file_system()?, self.resolve(path)?.as_path())
     }
 
     pub(crate) fn has_directory(&self, path: ams_fs::Path<'_>) -> Result<bool> {
-        files::has_directory(&self.file_system, self.resolve(path)?.as_path())
+        files::has_directory(&self.file_system()?, self.resolve(path)?.as_path())
     }
 
     pub(crate) fn ensure_directory(&self, path: ams_fs::Path<'_>) -> Result {
-        files::ensure_directory(&self.file_system, self.resolve(path)?.as_path())
+        files::ensure_directory(&self.file_system()?, self.resolve(path)?.as_path())
     }
 
     pub(crate) fn ensure_parent_directory(&self, path: ams_fs::Path<'_>) -> Result {
-        files::ensure_parent_directory(&self.file_system, self.resolve(path)?.as_path())
+        files::ensure_parent_directory(&self.file_system()?, self.resolve(path)?.as_path())
     }
 
     pub(crate) fn clean_directory(&self, path: ams_fs::Path<'_>) -> Result {
-        files::clean_directory(&self.file_system, self.resolve(path)?.as_path())
+        files::clean_directory(&self.file_system()?, self.resolve(path)?.as_path())
     }
 
     pub(crate) fn rename_file(
@@ -90,7 +97,7 @@ impl ContentRoot {
         old_path: ams_fs::Path<'_>,
         new_path: ams_fs::Path<'_>,
     ) -> Result {
-        self.file_system.rename_file(
+        self.file_system()?.rename_file(
             self.resolve(old_path)?.as_path(),
             self.resolve(new_path)?.as_path(),
         )

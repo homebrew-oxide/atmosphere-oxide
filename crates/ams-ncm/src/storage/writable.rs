@@ -161,7 +161,7 @@ impl WritableContentStorage {
             {
                 return Ok(Visit::Continue);
             }
-            let result = self.root.file_system().query_entry(
+            let result = self.root.file_system()?.query_entry(
                 &mut [],
                 &[],
                 QueryId::SET_CONCATENATION_FILE_ATTRIBUTE,
@@ -230,7 +230,7 @@ impl ContentStorage for WritableContentStorage {
         self.close_files();
         let path = self.root.resolve(self.file_path(content_id)?.as_path())?;
         self.root
-            .file_system()
+            .file_system()?
             .delete_file(path.as_path())
             .map_err(content_not_found)
     }
@@ -434,12 +434,12 @@ impl ContentStorage for WritableContentStorage {
 
     fn free_space_size(&self) -> Result<i64> {
         let path = self.root.resolve(ams_fs::Path::ROOT)?;
-        self.root.file_system().free_space_size(path.as_path())
+        self.root.file_system()?.free_space_size(path.as_path())
     }
 
     fn total_space_size(&self) -> Result<i64> {
         let path = self.root.resolve(ams_fs::Path::ROOT)?;
-        self.root.file_system().total_space_size(path.as_path())
+        self.root.file_system()?.total_space_size(path.as_path())
     }
 
     fn flush_place_holder(&self) -> Result {

@@ -30,8 +30,13 @@ pub type ContentMetaStore = MemoryKeyValueStore<ContentMetaKey, &'static Content
 #[doc(alias("ContentMetaDatabaseImpl", "OnMemoryContentMetaDatabaseImpl"))]
 pub struct LocalContentMetaDatabase {
     /// There is none after the database was disabled.
-    store: Mutex<Option<ContentMetaStore>>,
-    /// The save data that has the file of the store. A database without one is only in memory.
+    state: Mutex<Option<State>>,
+    is_in_memory: bool,
+}
+
+struct State {
+    store: ContentMetaStore,
+    /// The save data that has the file of the store.
     save_data: Option<Arc<dyn FileSystem>>,
 }
 
@@ -100,25 +105,35 @@ impl LocalContentMetaDatabase {
     /// Makes a database for a store with a file in `save_data`.
     pub const fn new(store: ContentMetaStore, save_data: Arc<dyn FileSystem>) -> Self {
         Self {
-            store: Mutex::new(Some(store)),
-            save_data: Some(save_data),
+            state: Mutex::new(Some(State {
+                store,
+                save_data: Some(save_data),
+            })),
+            is_in_memory: false,
         }
     }
 
     /// Makes a database that [`commit`](ContentMetaDatabase::commit) does not write anywhere.
     pub const fn in_memory(store: ContentMetaStore) -> Self {
         Self {
-            store: Mutex::new(Some(store)),
-            save_data: None,
+            state: Mutex::new(Some(State {
+                store,
+                save_data: None,
+            })),
+            is_in_memory: true,
         }
     }
 
     #[doc(alias = "EnsureEnabled")]
-    fn with_store<R>(&self, f: impl FnOnce(&mut ContentMetaStore) -> Result<R>) -> Result<R> {
-        match &mut *self.store.lock() {
-            Some(store) => f(store),
+    fn with_state<R>(&self, f: impl FnOnce(&mut State) -> Result<R>) -> Result<R> {
+        match &mut *self.state.lock() {
+            Some(state) => f(state),
             None => Err(ncm::INVALID_CONTENT_META_DATABASE),
         }
+    }
+
+    fn with_store<R>(&self, f: impl FnOnce(&mut ContentMetaStore) -> Result<R>) -> Result<R> {
+        self.with_state(|state| f(&mut state.store))
     }
 
     /// Reads the content meta of a key.
@@ -207,10 +222,10 @@ impl ContentMetaDatabase for LocalContentMetaDatabase {
             let mut writer = ListWriter::new(keys);
             for (key, meta) in read_all(store) {
                 // Databases in memory leave out both ends.
-                let is_in_range = if self.save_data.is_some() {
-                    min <= key.id && key.id <= max
-                } else {
+                let is_in_range = if self.is_in_memory {
                     min < key.id && key.id < max
+                } else {
+                    min <= key.id && key.id <= max
                 };
                 if !is_in_range
                     || (content_type != ContentMetaType::UNKNOWN
@@ -241,9 +256,7 @@ impl ContentMetaDatabase for LocalContentMetaDatabase {
                 .iter()
                 .map(|entry| *entry.key())
                 .take_while(|key| key.id == id)
-                .filter(|key| {
-                    self.save_data.is_none() || key.install_type == ContentInstallType::FULL
-                })
+                .filter(|key| self.is_in_memory || key.install_type == ContentInstallType::FULL)
                 .last()
                 .ok_or(ncm::CONTENT_META_NOT_FOUND)
         })
@@ -323,12 +336,12 @@ impl ContentMetaDatabase for LocalContentMetaDatabase {
 
     fn disable_forcibly(&self) -> Result {
         // The memory is needed when the database is opened again.
-        *self.store.lock() = None;
+        *self.state.lock() = None;
         Ok(())
     }
 
     fn lookup_orphan_content(&self, orphaned: &mut [bool], content_ids: &[ContentId]) -> Result {
-        if self.save_data.is_none() {
+        if self.is_in_memory {
             return Err(ncm::INVALID_CONTENT_META_DATABASE);
         }
         self.with_store(|store| {
@@ -349,9 +362,9 @@ impl ContentMetaDatabase for LocalContentMetaDatabase {
     }
 
     fn commit(&self) -> Result {
-        self.with_store(|store| match &self.save_data {
+        self.with_state(|state| match &state.save_data {
             Some(save_data) => {
-                store.save()?;
+                state.store.save()?;
                 save_data.commit()
             }
             None => Ok(()),
@@ -481,7 +494,7 @@ impl ContentMetaDatabase for LocalContentMetaDatabase {
 impl fmt::Debug for LocalContentMetaDatabase {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("LocalContentMetaDatabase")
-            .field("is_in_memory", &self.save_data.is_none())
+            .field("is_in_memory", &self.is_in_memory)
             .finish_non_exhaustive()
     }
 }

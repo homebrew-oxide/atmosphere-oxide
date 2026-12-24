@@ -34,7 +34,7 @@ pub fn traverse(
 
     'read: loop {
         let directory = root
-            .file_system()
+            .file_system()?
             .open_directory(root.resolve(path)?.as_path(), files::all_entries())?;
         let mut entry = DirectoryEntry::zeroed();
         while directory.read(core::slice::from_mut(&mut entry))? != 0 {
@@ -81,7 +81,7 @@ impl FileIterator {
     }
 
     fn open(&mut self, path: PathBuf) -> Result {
-        let directory = self.root.file_system().open_directory(
+        let directory = self.root.file_system()?.open_directory(
             self.root.resolve(path.as_path())?.as_path(),
             files::all_entries(),
         )?;

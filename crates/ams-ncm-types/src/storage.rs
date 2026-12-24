@@ -35,6 +35,30 @@ impl StorageId {
             Self::BUILT_IN_SYSTEM | Self::BUILT_IN_USER | Self::SD_CARD | Self::ANY
         )
     }
+
+    /// Returns a name for logs. The SD card has none.
+    #[doc(alias = "GetStorageIdString")]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::NONE => "None",
+            Self::HOST => "Host",
+            Self::GAME_CARD => "GameCard",
+            Self::BUILT_IN_SYSTEM => "BuiltInSystem",
+            Self::BUILT_IN_USER => "BuiltInUser",
+            _ => "(unknown)",
+        }
+    }
+
+    /// Returns the name in reports about the use of the console.
+    #[doc(alias = "GetStorageIdStringForPlayReport")]
+    pub const fn play_report_name(self) -> &'static str {
+        match self {
+            Self::GAME_CARD => "Card",
+            Self::BUILT_IN_SYSTEM => "BuildInSystem",
+            Self::BUILT_IN_USER => "BuildInUser",
+            _ => self.name(),
+        }
+    }
 }
 
 /// A program and the storage that has it.
