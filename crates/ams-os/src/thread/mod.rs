@@ -19,7 +19,8 @@
 //! # Ok(()) }).unwrap();
 //! ```
 //!
-//! The closure is stored on the stack of the new thread.
+//! The closure is stored on the stack of the new thread. A program with several threads needs less
+//! memory with [`ThreadStorages`].
 
 mod local;
 mod record;
@@ -30,7 +31,7 @@ pub use local::ThreadLocalSlot;
 #[cfg(target_os = "horizon")]
 pub use record::register_main_thread;
 pub use record::{Thread, ThreadName};
-pub use storage::{JoinHandle, ThreadOptions, ThreadStorage};
+pub use storage::{JoinHandle, ThreadOptions, ThreadSlot, ThreadStorage, ThreadStorages};
 
 use ams_common::TargetFirmware;
 use ams_svc::{Handle, InfoType, YieldType};

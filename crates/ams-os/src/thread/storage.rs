@@ -44,27 +44,114 @@ impl<'a> ThreadOptions<'a> {
 #[repr(C, align(0x1000))]
 struct StackMemory<const SIZE: usize>(UnsafeCell<[MaybeUninit<u8>; SIZE]>);
 
-/// The memory for a thread with a stack of `STACK_SIZE` bytes, a multiple of 0x1000.
-pub struct ThreadStorage<const STACK_SIZE: usize> {
-    stack: StackMemory<STACK_SIZE>,
-    thread: Thread,
+// SAFETY: Only the thread of a `ThreadSlot` touches the stack, and the state of the record next to it
+// makes sure that there is one at a time.
+unsafe impl<const SIZE: usize> Sync for StackMemory<SIZE> {}
+
+impl<const SIZE: usize> StackMemory<SIZE> {
+    const fn new() -> Self {
+        const {
+            assert!(SIZE > 0 && SIZE.is_multiple_of(STACK_ALIGNMENT));
+        }
+        Self(UnsafeCell::new([MaybeUninit::uninit(); SIZE]))
+    }
 }
 
-// SAFETY: Only the thread that uses the storage touches the stack, and the state of the record makes
-// sure that there is one at a time.
-unsafe impl<const STACK_SIZE: usize> Sync for ThreadStorage<STACK_SIZE> {}
+/// The memory for one thread with a stack of `STACK_SIZE` bytes, a multiple of 0x1000.
+pub type ThreadStorage<const STACK_SIZE: usize> = ThreadStorages<1, STACK_SIZE>;
 
-impl<const STACK_SIZE: usize> ThreadStorage<STACK_SIZE> {
+/// The memory for `COUNT` threads with stacks of `STACK_SIZE` bytes, a multiple of 0x1000.
+///
+/// The records of the threads share a page after the stacks, so this needs less memory than one
+/// [`ThreadStorage`] for each thread.
+pub struct ThreadStorages<const COUNT: usize, const STACK_SIZE: usize> {
+    stacks: [StackMemory<STACK_SIZE>; COUNT],
+    threads: [Thread; COUNT],
+}
+
+impl<const COUNT: usize, const STACK_SIZE: usize> ThreadStorages<COUNT, STACK_SIZE> {
     pub const fn new() -> Self {
-        const {
-            assert!(STACK_SIZE > 0 && STACK_SIZE.is_multiple_of(STACK_ALIGNMENT));
-        }
         Self {
-            stack: StackMemory(UnsafeCell::new([MaybeUninit::uninit(); STACK_SIZE])),
-            thread: Thread::new(),
+            stacks: [const { StackMemory::new() }; COUNT],
+            threads: [const { Thread::new() }; COUNT],
         }
     }
 
+    /// Returns the memory for one thread.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is not less than `COUNT`.
+    pub const fn slot(&'static self, index: usize) -> ThreadSlot<STACK_SIZE> {
+        ThreadSlot {
+            stack: &self.stacks[index],
+            thread: &self.threads[index],
+        }
+    }
+
+    /// Returns the memory of all threads.
+    pub fn slots(&'static self) -> impl Iterator<Item = ThreadSlot<STACK_SIZE>> {
+        (0..COUNT).map(|index| self.slot(index))
+    }
+}
+
+impl<const STACK_SIZE: usize> ThreadStorage<STACK_SIZE> {
+    /// Creates a thread, see [`ThreadSlot::create`].
+    ///
+    /// # Errors
+    ///
+    /// See [`ThreadSlot::create`].
+    ///
+    /// # Panics
+    ///
+    /// See [`ThreadSlot::create`].
+    pub fn create<F>(&'static self, options: &ThreadOptions<'_>, main: F) -> Result<JoinHandle>
+    where
+        F: FnOnce() + Send + 'static,
+    {
+        self.slot(0).create(options, main)
+    }
+
+    /// Creates a thread and starts it.
+    ///
+    /// # Errors
+    ///
+    /// See [`ThreadSlot::create`].
+    ///
+    /// # Panics
+    ///
+    /// See [`ThreadSlot::create`].
+    pub fn spawn<F>(&'static self, options: &ThreadOptions<'_>, main: F) -> Result<JoinHandle>
+    where
+        F: FnOnce() + Send + 'static,
+    {
+        self.slot(0).spawn(options, main)
+    }
+}
+
+impl<const COUNT: usize, const STACK_SIZE: usize> Default for ThreadStorages<COUNT, STACK_SIZE> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<const COUNT: usize, const STACK_SIZE: usize> fmt::Debug for ThreadStorages<COUNT, STACK_SIZE> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ThreadStorages")
+            .field("threads", &self.threads)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The memory for one thread in a [`ThreadStorages`].
+#[derive(Clone, Copy)]
+pub struct ThreadSlot<const STACK_SIZE: usize> {
+    /// Only the thread of the record uses it.
+    stack: &'static StackMemory<STACK_SIZE>,
+    thread: &'static Thread,
+}
+
+impl<const STACK_SIZE: usize> ThreadSlot<STACK_SIZE> {
     /// Creates a thread that will run `main`, which moves to the start of its stack. The thread
     /// waits for [`JoinHandle::start`].
     ///
@@ -79,7 +166,7 @@ impl<const STACK_SIZE: usize> ThreadStorage<STACK_SIZE> {
     ///
     /// Panics if the storage is in use, or if the process may not use the priority or the core.
     #[doc(alias = "CreateThread")]
-    pub fn create<F>(&'static self, options: &ThreadOptions<'_>, main: F) -> Result<JoinHandle>
+    pub fn create<F>(self, options: &ThreadOptions<'_>, main: F) -> Result<JoinHandle>
     where
         F: FnOnce() + Send + 'static,
     {
@@ -87,7 +174,7 @@ impl<const STACK_SIZE: usize> ThreadStorage<STACK_SIZE> {
             assert!(align_of::<F>() <= STACK_ALIGNMENT);
             assert!(size_of::<F>() < STACK_SIZE / 2, "no room for the closure");
         }
-        let thread = &self.thread;
+        let thread = self.thread;
         if thread.is_detached()
             && thread.change_state(State::Terminated, State::DestroyedBeforeStarted)
         {
@@ -148,7 +235,7 @@ impl<const STACK_SIZE: usize> ThreadStorage<STACK_SIZE> {
     /// # Panics
     ///
     /// See [`Self::create`].
-    pub fn spawn<F>(&'static self, options: &ThreadOptions<'_>, main: F) -> Result<JoinHandle>
+    pub fn spawn<F>(self, options: &ThreadOptions<'_>, main: F) -> Result<JoinHandle>
     where
         F: FnOnce() + Send + 'static,
     {
@@ -156,16 +243,10 @@ impl<const STACK_SIZE: usize> ThreadStorage<STACK_SIZE> {
     }
 }
 
-impl<const STACK_SIZE: usize> Default for ThreadStorage<STACK_SIZE> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl<const STACK_SIZE: usize> fmt::Debug for ThreadStorage<STACK_SIZE> {
+impl<const STACK_SIZE: usize> fmt::Debug for ThreadSlot<STACK_SIZE> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ThreadStorage")
-            .field("thread", &self.thread)
+        f.debug_struct("ThreadSlot")
+            .field("thread", self.thread)
             .finish_non_exhaustive()
     }
 }

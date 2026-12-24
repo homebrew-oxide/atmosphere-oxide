@@ -7,7 +7,9 @@ mod common;
 
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::SeqCst};
 
-use ams_os::thread::{self, IdealCore, ThreadLocalSlot, ThreadOptions, ThreadStorage};
+use ams_os::thread::{
+    self, IdealCore, ThreadLocalSlot, ThreadOptions, ThreadStorage, ThreadStorages,
+};
 use ams_svc_user::simulation::{is_waiting, now, open_handles, run, run_shuffled};
 
 use common::{Log, join_all, ms, shared, spawn};
@@ -62,6 +64,27 @@ fn storage_belongs_to_one_thread() {
         let options = ThreadOptions::new("sleeper", 10);
         let _thread = storage.spawn(&options, || thread::sleep(ms(10)));
         let _ = storage.spawn(&options, || {});
+    });
+}
+
+#[test]
+fn threads_of_a_group_run_together() {
+    run(|| {
+        assert_eq!(size_of::<ThreadStorages<3, 0x2000>>(), 0x7000);
+        let storages = shared(ThreadStorages::<3, 0x2000>::new());
+        let options = ThreadOptions::new("member", 20);
+        let sum = shared(AtomicU32::new(0));
+        for _ in 0..2 {
+            let threads = storages.slots().zip(1..).map(|(slot, number)| {
+                let thread = slot.spawn(&options, move || {
+                    thread::sleep(ms(1));
+                    sum.fetch_add(number, SeqCst);
+                });
+                thread.unwrap()
+            });
+            join_all(threads.collect::<Vec<_>>());
+        }
+        assert_eq!(sum.load(SeqCst), 12);
     });
 }
 
