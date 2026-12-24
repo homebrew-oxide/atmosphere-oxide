@@ -249,20 +249,22 @@ impl<K: Pod + Ord, A: Allocator + Clone> MemoryKeyValueStore<K, A> {
         }
     }
 
-    /// Sets the value of a key. Changes nothing if there is no memory for it.
+    /// Sets the value of a key. If there is no memory for the value, the key is gone afterwards.
     pub fn set(&mut self, key: &K, value: &[u8]) -> Result {
-        if let Ok(index) = self.find(key) {
-            self.entries[index].value = self.copy(value)?;
-            return Ok(());
-        }
-        if self.entries.len() == self.capacity {
-            return Err(kvdb::OUT_OF_KEY_RESOURCE);
+        let index = self.lower_bound(key);
+        match self.entries.get(index) {
+            // A full heap has no room for both values, so the old one goes first.
+            Some(entry) if entry.key == *key => {
+                self.entries.remove(index);
+            }
+            _ if self.entries.len() == self.capacity => return Err(kvdb::OUT_OF_KEY_RESOURCE),
+            _ => {}
         }
         let entry = Entry {
             key: *key,
             value: self.copy(value)?,
         };
-        self.entries.insert(self.lower_bound(key), entry);
+        self.entries.insert(index, entry);
         Ok(())
     }
 

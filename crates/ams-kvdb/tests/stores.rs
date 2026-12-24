@@ -174,12 +174,18 @@ fn full_heaps_do_not_damage_memory_stores() {
     let mut store = MemoryKeyValueStore::new_in(4, &heap).unwrap();
     let left = heap.0.get();
     store.set(&1_u32, &vec![1; left / 2]).unwrap();
-    for key in [1, 2] {
-        let result = store.set(&key, &vec![2; left / 2 + 1]);
-        assert_eq!(result, Err(kvdb::ALLOCATION_FAILED));
-    }
+    let result = store.set(&2, &vec![2; left / 2 + 1]);
+    assert_eq!(result, Err(kvdb::ALLOCATION_FAILED));
     assert_eq!(store.get(&1), Ok(&vec![1; left / 2][..]));
     assert_eq!(store.len(), 1);
+
+    // The new value of a key can take the place of the old one.
+    store.set(&1, &vec![3; left]).unwrap();
+    assert_eq!(store.get(&1), Ok(&vec![3; left][..]));
+    let result = store.set(&1, &vec![4; left + 1]);
+    assert_eq!(result, Err(kvdb::ALLOCATION_FAILED));
+    assert!(store.is_empty());
+    store.set(&1, b"5").unwrap();
     drop(store);
     assert_eq!(heap.0.get(), 0x200);
 }
