@@ -4,7 +4,7 @@
 use core::fmt;
 
 use ams_common::TargetFirmware;
-use ams_results::Result;
+use ams_results::{Result, sf};
 
 use crate::client::Connection;
 use crate::{cmif, tipc};
@@ -70,9 +70,11 @@ impl Versions {
         last: TargetFirmware::MAX,
     };
 
+    /// A range that goes up to the newest known version also contains the updates after it.
     #[doc(alias = "MatchesVersion")]
     pub const fn contains(self, version: TargetFirmware) -> bool {
-        self.first.raw() <= version.raw() && version.raw() <= self.last.raw()
+        let is_open = self.last.raw() == TargetFirmware::MAX.raw();
+        self.first.raw() <= version.raw() && (is_open || version.raw() <= self.last.raw())
     }
 
     const fn overlaps(self, other: Self) -> bool {
@@ -104,6 +106,18 @@ impl<I: ?Sized, P: Protocol> Command<I, P> {
         commands
             .iter()
             .find(|command| command.id == id && command.versions.contains(version))
+    }
+}
+
+/// Refuses to send a command that the system does not have, because a server closes the session if
+/// it gets one.
+#[doc(hidden)]
+#[inline]
+pub fn check_version(versions: Versions) -> Result {
+    if versions == Versions::ALL || versions.contains(ams_os::target_firmware()) {
+        Ok(())
+    } else {
+        Err(sf::cmif::UNKNOWN_COMMAND_ID)
     }
 }
 
@@ -152,7 +166,8 @@ pub const fn check_commands(commands: &[(u32, Versions)]) {
 ///   several threads can serve the same object.
 /// - [`Interface`] for `dyn IName`, which [`Object`](crate::Object) and the servers use.
 /// - the structure `ClientName<C>` with the same methods, which send requests on a
-///   [`Connection`].
+///   [`Connection`]. If the running version does not have the command, they return
+///   [`UNKNOWN_COMMAND_ID`](ams_results::sf::cmif::UNKNOWN_COMMAND_ID) and send nothing.
 ///
 /// An interface with all commands of another one names it like a supertrait, as in
 /// `trait IName(debug ID): IBase => ClientName`. The base must be in scope under that name. The
@@ -368,6 +383,7 @@ macro_rules! __interface {
                                 as $crate::MethodResult>::Outputs
                                 as $crate::Outputs>::KINDS,
                         );
+                    $crate::__private::check_version($crate::__versions!($($($version)+)?))?;
                     let mut _request = $crate::__private::Parameters::new();
                     let mut _index = 0..;
                     $(

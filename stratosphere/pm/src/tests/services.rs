@@ -15,7 +15,7 @@ use ams_pm::{
     IInformationInterface, IShellInterface, Information, LaunchFlags, ProcessEvent,
     ResourceLimitGroup, Shell, ShellInterfaceClient,
 };
-use ams_results::{pm, svc};
+use ams_results::{pm, sf};
 use ams_sf::{Object, ServerManager, Session, TargetFirmware};
 use ams_svc::{LimitableResource, ProcessState};
 use ams_svc_user::OwnedHandle;
@@ -163,7 +163,7 @@ fn serves_old_systems() {
         let shell = DeprecatedShellInterfaceClient::from(session(server.connect(object).unwrap()));
         assert_eq!(
             shell.boost_system_memory_resource_limit(0),
-            Err(svc::SESSION_CLOSED)
+            Err(sf::cmif::UNKNOWN_COMMAND_ID)
         );
     });
 }

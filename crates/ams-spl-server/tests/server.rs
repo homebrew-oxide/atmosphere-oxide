@@ -7,7 +7,7 @@ mod common;
 
 use ams_crypto::{Aes128, Cmac as CmacContext, Sha256, oaep, sha256};
 use ams_os::thread::{ThreadOptions, ThreadStorage};
-use ams_results::{spl, svc};
+use ams_results::{sf, spl, svc};
 use ams_sf::{Session, TargetFirmware};
 use ams_smc::{ConfigItem, EsDeviceUniqueKeyType, Function, HardwareState, HardwareType};
 use ams_spl::*;
@@ -555,9 +555,9 @@ fn serves_versions_before_4_0_0() {
         spl.generate_specific_aes_key(&SOURCE, 1, 2).unwrap();
 
         drop(slot);
-        // This version does not have the command yet, which ends the session.
+        // This version does not have the command yet.
         let result = spl.set_boot_reason(BootReasonValue::default());
-        assert_eq!(result, Err(svc::SESSION_CLOSED));
+        assert_eq!(result, Err(sf::cmif::UNKNOWN_COMMAND_ID));
         drop(spl);
 
         let session = fixture.session::<dyn IDeprecatedGeneralInterface>();

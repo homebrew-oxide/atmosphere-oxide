@@ -27,7 +27,7 @@ use ams_ncm_types::{
 };
 use ams_os::set_target_firmware;
 use ams_os::thread::{ThreadOptions, ThreadStorage};
-use ams_results::{Result, fs, lr, ncm, svc};
+use ams_results::{Result, fs, lr, ncm, sf};
 use ams_sf::{Object, ServerManager, Session, TargetFirmware};
 use ams_svc_user::simulation;
 use bytemuck::{Zeroable, bytes_of};
@@ -609,15 +609,13 @@ fn resolvers_find_redirections_and_contents() {
 /// 1.0.0 has fewer commands.
 fn test_first_version(service: &Service) {
     let manager: LocationResolverManagerClient<Session> = service.connect();
-    // Unknown commands end a session.
-    let other: LocationResolverManagerClient<Session> = service.connect();
-    let result = other.open_add_on_content_location_resolver();
-    assert_eq!(result.err(), Some(svc::SESSION_CLOSED));
+    let result = manager.open_add_on_content_location_resolver();
+    assert_eq!(result.err(), Some(sf::cmif::UNKNOWN_COMMAND_ID));
     let resolver: LocationResolverClient<_> =
         manager.open_location_resolver(SD_CARD).unwrap().unwrap();
     let mut found = Path::EMPTY;
     resolver.resolve_program_path(&mut found, PROGRAM).unwrap();
     assert_eq!(found, path(PROGRAM_PATH));
     let result = resolver.erase_program_redirection(PROGRAM);
-    assert_eq!(result, Err(svc::SESSION_CLOSED));
+    assert_eq!(result, Err(sf::cmif::UNKNOWN_COMMAND_ID));
 }

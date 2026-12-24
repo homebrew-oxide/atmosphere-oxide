@@ -17,7 +17,7 @@ use ams_ncm_types::{
 };
 use ams_os::set_target_firmware;
 use ams_os::thread::{ThreadOptions, ThreadStorage};
-use ams_results::{fs, ncm, svc};
+use ams_results::{fs, ncm, sf};
 use ams_sf::{Object, ServerManager, Session, TargetFirmware};
 use ams_svc_user::simulation;
 use bytemuck::Zeroable;
@@ -484,9 +484,8 @@ fn test_clients(services: &Services) {
             .close_content_meta_database_forcibly(SD_CARD)
             .unwrap();
     } else {
-        let other: ContentManagerClient<Session> = services.connect();
-        let result = other.close_content_storage_forcibly(SD_CARD);
-        assert_eq!(result, Err(svc::SESSION_CLOSED));
+        let result = manager.close_content_storage_forcibly(SD_CARD);
+        assert_eq!(result, Err(sf::cmif::UNKNOWN_COMMAND_ID));
         manager.inactivate_content_storage(SD_CARD).unwrap();
         manager.inactivate_content_meta_database(SD_CARD).unwrap();
     }

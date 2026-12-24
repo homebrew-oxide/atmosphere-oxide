@@ -12,7 +12,7 @@ use ams_os::thread::{ThreadOptions, ThreadStorage};
 use ams_pwm::client::Client;
 use ams_pwm::server::{Manager, ServedChannel};
 use ams_pwm::{Channel, ChannelName, IManager, ManagerClient, device_code};
-use ams_results::{Result, ddsf, pwm, sf, svc};
+use ams_results::{Result, ddsf, pwm, sf};
 use ams_sf::{Object, ObjectPool, ServerManager, Session};
 use ams_svc_user::simulation;
 use ams_util::TimeSpan;
@@ -130,11 +130,10 @@ fn client_controls_channels() {
             let by_number = raw.open_session_for_dev(1);
             assert_eq!(by_number.unwrap_err(), sf::NOT_SUPPORTED);
 
-            // The server closes the session after a command that it does not have.
             if firmware < TargetFirmware::V6_0_0 {
-                assert_eq!(fan.scale(), Err(svc::SESSION_CLOSED));
+                assert_eq!(fan.scale(), Err(sf::cmif::UNKNOWN_COMMAND_ID));
             } else if firmware > TargetFirmware::V13_2_1 {
-                assert_eq!(fan.duty(), Err(svc::SESSION_CLOSED));
+                assert_eq!(fan.duty(), Err(sf::cmif::UNKNOWN_COMMAND_ID));
             }
             drop((fan, client, raw));
             server.request_stop();

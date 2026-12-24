@@ -184,7 +184,7 @@ pub use value::Value;
 #[doc(hidden)]
 pub mod __private {
     pub use crate::argument::{Parameters, Response};
-    pub use crate::interface::{Command, check_commands};
+    pub use crate::interface::{Command, check_commands, check_version};
     pub use crate::layout::Layout;
     pub use crate::object::{Implementer, Slot};
 }

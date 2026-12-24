@@ -11,7 +11,7 @@ use ams_fs::*;
 use ams_fs_client::RemoteFileSystem;
 use ams_fssrv_adapters::*;
 use ams_fssrv_sf::*;
-use ams_results::svc;
+use ams_results::sf;
 use ams_sf::{Object, Session, TargetFirmware};
 use ams_svc_user::simulation;
 use common::{RunningServer, Tree, shared};
@@ -32,6 +32,6 @@ fn old_systems_do_not_have_operations_on_ranges() {
             .create_file(path, 0, CreateOption::empty())
             .unwrap();
         let file = file_system.open_file(path, OpenMode::READ).unwrap();
-        assert_eq!(file.invalidate(0, 1), Err(svc::SESSION_CLOSED));
+        assert_eq!(file.invalidate(0, 1), Err(sf::cmif::UNKNOWN_COMMAND_ID));
     });
 }
