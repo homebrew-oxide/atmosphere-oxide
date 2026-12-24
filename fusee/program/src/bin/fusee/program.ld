@@ -23,7 +23,7 @@ SECTIONS
         KEEP(*(.start))
         . = ORIGIN(start) + LENGTH(start) - 1;
         BYTE(0)
-    } >start
+    } >start =0
 
     .text :
     {
