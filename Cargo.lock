@@ -2054,7 +2054,7 @@ dependencies = [
 [[package]]
 name = "deko3d"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/deko3d-oxide#f09fe2662d0227c19de51addbe8c6776f24cfa0a"
+source = "git+https://github.com/homebrew-oxide/deko3d-oxide#bde24b363e81de4af469a9cdcc01c1ae9fe5a8c5"
 dependencies = [
  "bitflags",
  "bytemuck",
@@ -2070,7 +2070,7 @@ dependencies = [
 [[package]]
 name = "deko3d-maxwell"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/deko3d-oxide#f09fe2662d0227c19de51addbe8c6776f24cfa0a"
+source = "git+https://github.com/homebrew-oxide/deko3d-oxide#bde24b363e81de4af469a9cdcc01c1ae9fe5a8c5"
 dependencies = [
  "bytemuck",
 ]
@@ -2078,7 +2078,7 @@ dependencies = [
 [[package]]
 name = "dk-framework"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/nanovg-deko3d-oxide#7b895ec4aa0b1bfc45f1b72c936e45eb38d3f642"
+source = "git+https://github.com/homebrew-oxide/nanovg-deko3d-oxide#361fcee167058e49550f465fee3229917e3b2cb3"
 dependencies = [
  "deko3d",
  "nx",
@@ -2287,7 +2287,7 @@ dependencies = [
 [[package]]
 name = "fontstash"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/nanovg-deko3d-oxide#7b895ec4aa0b1bfc45f1b72c936e45eb38d3f642"
+source = "git+https://github.com/homebrew-oxide/nanovg-deko3d-oxide#361fcee167058e49550f465fee3229917e3b2cb3"
 dependencies = [
  "libm",
  "nx",
@@ -2465,7 +2465,7 @@ dependencies = [
 [[package]]
 name = "nanovg"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/nanovg-deko3d-oxide#7b895ec4aa0b1bfc45f1b72c936e45eb38d3f642"
+source = "git+https://github.com/homebrew-oxide/nanovg-deko3d-oxide#361fcee167058e49550f465fee3229917e3b2cb3"
 dependencies = [
  "bitflags",
  "bytemuck",
@@ -2479,7 +2479,7 @@ dependencies = [
 [[package]]
 name = "nanovg-dk"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/nanovg-deko3d-oxide#7b895ec4aa0b1bfc45f1b72c936e45eb38d3f642"
+source = "git+https://github.com/homebrew-oxide/nanovg-deko3d-oxide#361fcee167058e49550f465fee3229917e3b2cb3"
 dependencies = [
  "bytemuck",
  "deko3d",
@@ -2775,7 +2775,7 @@ dependencies = [
 [[package]]
 name = "stb-image"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/nanovg-deko3d-oxide#7b895ec4aa0b1bfc45f1b72c936e45eb38d3f642"
+source = "git+https://github.com/homebrew-oxide/nanovg-deko3d-oxide#361fcee167058e49550f465fee3229917e3b2cb3"
 dependencies = [
  "libm",
 ]
@@ -2783,7 +2783,7 @@ dependencies = [
 [[package]]
 name = "stb-truetype"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/nanovg-deko3d-oxide#7b895ec4aa0b1bfc45f1b72c936e45eb38d3f642"
+source = "git+https://github.com/homebrew-oxide/nanovg-deko3d-oxide#361fcee167058e49550f465fee3229917e3b2cb3"
 dependencies = [
  "libm",
  "ttf-parser",
@@ -2912,7 +2912,7 @@ checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 [[package]]
 name = "uam"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#3f141cbfbd3d49adeaeb979438f929b4a91c24d4"
 dependencies = [
  "uam-codegen",
  "uam-emit",
@@ -2930,7 +2930,7 @@ dependencies = [
 [[package]]
 name = "uam-ast"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#3f141cbfbd3d49adeaeb979438f929b4a91c24d4"
 dependencies = [
  "uam-types",
 ]
@@ -2938,7 +2938,7 @@ dependencies = [
 [[package]]
 name = "uam-codegen"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#3f141cbfbd3d49adeaeb979438f929b4a91c24d4"
 dependencies = [
  "uam-nv50",
  "uam-tgsi",
@@ -2948,7 +2948,7 @@ dependencies = [
 [[package]]
 name = "uam-emit"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#3f141cbfbd3d49adeaeb979438f929b4a91c24d4"
 dependencies = [
  "uam-nv50",
 ]
@@ -2956,7 +2956,7 @@ dependencies = [
 [[package]]
 name = "uam-hir"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#3f141cbfbd3d49adeaeb979438f929b4a91c24d4"
 dependencies = [
  "uam-ast",
  "uam-ir",
@@ -2966,7 +2966,7 @@ dependencies = [
 [[package]]
 name = "uam-ir"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#3f141cbfbd3d49adeaeb979438f929b4a91c24d4"
 dependencies = [
  "uam-types",
 ]
@@ -2974,7 +2974,7 @@ dependencies = [
 [[package]]
 name = "uam-link"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#3f141cbfbd3d49adeaeb979438f929b4a91c24d4"
 dependencies = [
  "uam-ir",
  "uam-opt",
@@ -2984,7 +2984,7 @@ dependencies = [
 [[package]]
 name = "uam-nv50"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#3f141cbfbd3d49adeaeb979438f929b4a91c24d4"
 dependencies = [
  "uam-tgsi",
  "uam-types",
@@ -2993,7 +2993,7 @@ dependencies = [
 [[package]]
 name = "uam-opt"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#3f141cbfbd3d49adeaeb979438f929b4a91c24d4"
 dependencies = [
  "uam-ir",
  "uam-types",
@@ -3002,7 +3002,7 @@ dependencies = [
 [[package]]
 name = "uam-parse"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#3f141cbfbd3d49adeaeb979438f929b4a91c24d4"
 dependencies = [
  "uam-ast",
  "uam-types",
@@ -3011,7 +3011,7 @@ dependencies = [
 [[package]]
 name = "uam-tgsi"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#3f141cbfbd3d49adeaeb979438f929b4a91c24d4"
 dependencies = [
  "uam-types",
 ]
@@ -3019,7 +3019,7 @@ dependencies = [
 [[package]]
 name = "uam-to-tgsi"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#3f141cbfbd3d49adeaeb979438f929b4a91c24d4"
 dependencies = [
  "uam-ir",
  "uam-link",
@@ -3031,7 +3031,7 @@ dependencies = [
 [[package]]
 name = "uam-types"
 version = "0.1.0"
-source = "git+https://github.com/homebrew-oxide/uam-oxide#78a430aae1aac8736733392176fca29a5ed33371"
+source = "git+https://github.com/homebrew-oxide/uam-oxide#3f141cbfbd3d49adeaeb979438f929b4a91c24d4"
 
 [[package]]
 name = "unicode-ident"
