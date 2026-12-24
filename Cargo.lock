@@ -49,6 +49,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-capsrv"
+version = "0.1.0"
+dependencies = [
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+ "ams-util",
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-cfg"
 version = "0.1.0"
 dependencies = [
