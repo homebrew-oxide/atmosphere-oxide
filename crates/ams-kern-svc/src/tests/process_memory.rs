@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
+use std::iter;
+
 use ams_common::TargetFirmware;
 use ams_kern_arch::user;
 use ams_kern_core::address::ProcessAddress;
@@ -527,6 +529,13 @@ fn parameters_of_new_processes_are_checked() {
         let result = create(heap, &parameter(), &[0]);
         assert_eq!(result, Err(svc::INVALID_ARGUMENT));
         slab::destroy_closed();
+
+        let objects: Vec<_> = iter::from_fn(|| Process::slab().allocate()).collect();
+        for parameter in [no_limit, parameter()] {
+            let result = create(heap, &parameter, &words);
+            assert_eq!(result, Err(svc::OUT_OF_RESOURCE));
+        }
+        drop(objects);
     });
 }
 

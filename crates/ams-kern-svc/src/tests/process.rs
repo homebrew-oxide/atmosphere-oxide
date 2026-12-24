@@ -25,11 +25,11 @@ fn processes_and_their_threads_have_the_same_process_id() {
                 (&[0, BAD_HANDLE], svc::INVALID_HANDLE),
                 (&[0, 0], svc::INVALID_HANDLE),
                 (&[0, event], svc::INVALID_HANDLE),
+                (&[0, THIS_THREAD], svc::INVALID_HANDLE),
             ],
         );
         let get = |handle| call(id, &[0, handle]).unwrap()[0];
-        let own = current::process().id();
-        assert_eq!([THIS_PROCESS, THIS_THREAD].map(get), [own; 2]);
+        assert_eq!(get(THIS_PROCESS), current::process().id());
         assert_eq!(
             [other.handle, other.thread].map(get),
             [other.process.id(); 2]

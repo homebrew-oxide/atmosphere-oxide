@@ -54,7 +54,7 @@ impl FromObject for Owner {
     }
 
     fn from_pseudo_handle(handle: Handle) -> Option<Self> {
-        handle.is_pseudo().then(|| Self(current::process()))
+        (handle == Handle::CURRENT_PROCESS).then(|| Self(current::process()))
     }
 }
 
@@ -293,7 +293,11 @@ pub fn create_process(
         Err(_) if parameter.resource_limit == Handle::INVALID => {
             kernel::system_resource_limit().clone()
         }
-        Err(error) => return Err(error),
+        Err(error) => {
+            // Without an object for the process, the limit does not matter.
+            ensure(Process::slab().free() > 0, svc::OUT_OF_RESOURCE)?;
+            return Err(error);
+        }
     };
     let process = Process::new(&parameter, words(), &limit, pool)?;
     *out_handle = current.add_handle(KernelObject::Process(process))?;
