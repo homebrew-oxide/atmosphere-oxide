@@ -151,7 +151,8 @@ impl LogManager {
         let mut buffer = [0; PacketHeader::SIZE + MAX_DATA_SIZE];
         let mut is_pushed = false;
         let mut packet = PacketWriter::new(&mut buffer, Severity::Info, 0, |packet| {
-            is_pushed = self.buffer.try_push([packet, &[]]);
+            let mut write = |target: &mut [u8]| target.copy_from_slice(packet);
+            is_pushed = self.buffer.try_push(packet.len(), &mut write);
             is_pushed
         })
         .with_process_id(process_id);
@@ -184,23 +185,36 @@ impl LogManager {
     }
 
     #[doc(alias = "PutLogToTargetManager")]
-    fn put_to_buffer(&self, packet: &Packet<'_>) {
-        let parts = [bytemuck::bytes_of(&packet.header), packet.payload];
+    fn put_to_buffer(&self, header: &PacketHeader, payload: InBuffer<'_, AutoSelect>) {
+        let size = PacketHeader::SIZE + payload.len();
+        let mut write = |target: &mut [u8]| {
+            let (first, second) = target.split_at_mut(PacketHeader::SIZE);
+            first.copy_from_slice(bytemuck::bytes_of(header));
+            payload.copy_to(second);
+        };
         let is_pushed = if self.is_flush_available() {
-            self.buffer.push(parts)
+            self.buffer.push(size, &mut write)
         } else {
-            self.buffer.try_push(parts)
+            self.buffer.try_push(size, &mut write)
         };
         if !is_pushed {
             self.drop_packet();
         }
     }
 
-    /// Prints the text to the debug output of the kernel. Only builds with logs do this.
-    fn put_to_uart(&self, packet: &Packet<'_>) {
-        if !ams_diag::ENABLED {
+    /// Prints the text to the debug output of the kernel. Only builds with logs do this, and only if
+    /// there is enough memory for a copy of the packet.
+    fn put_to_uart(&self, header: PacketHeader, payload: InBuffer<'_, AutoSelect>) {
+        let mut copy = Vec::new();
+        if !ams_diag::ENABLED || copy.try_reserve_exact(payload.len()).is_err() {
             return;
         }
+        copy.resize(payload.len(), 0);
+        payload.copy_to(&mut copy);
+        let packet = Packet {
+            header,
+            payload: &copy,
+        };
         let severity = match packet.header.severity {
             0 => Severity::Trace,
             1 => Severity::Info,
@@ -209,7 +223,7 @@ impl LogManager {
             _ => Severity::Fatal,
         };
         let module = packet.module_name().unwrap_or_default();
-        self.uart.lock().parse(packet, |text| {
+        self.uart.lock().parse(&packet, |text| {
             for chunk in text.utf8_chunks() {
                 for message in chunk.valid().lines() {
                     print_record(&Record {
@@ -228,9 +242,14 @@ impl LogManager {
 
     /// Adds the text to the buffer for `lm:get`.
     #[doc(alias = "PutLogToCustomSink")]
-    fn put_to_getter(&self, packet: &Packet<'_>) {
+    fn put_to_getter(&self, header: &PacketHeader, payload: InBuffer<'_, AutoSelect>) {
         let (parser, buffer) = &mut *self.getter.lock();
-        parser.parse(packet, |text| buffer.push(text));
+        let read = |offset, target: &mut [u8]| payload.skip(offset).copy_to(target);
+        parser.find_text(header, payload.len(), read, |text| {
+            buffer.push(text.len(), |target| {
+                payload.skip(text.start).copy_to(target);
+            });
+        });
     }
 
     /// Sends logs to the SD card and to a computer until [`Self::stop`].
@@ -463,31 +482,25 @@ impl Drop for Logger {
 impl ILogger for Logger {
     fn log(&self, message: InBuffer<'_, AutoSelect>) -> Result {
         let logs = self.logs;
-        let mut data = Vec::new();
-        if message.len() > BUFFER_SIZE || data.try_reserve_exact(message.len()).is_err() {
-            logs.drop_packet();
-            return Ok(());
-        }
-        data.resize(message.len(), 0);
-        message.copy_to(&mut data);
-
+        let payload = message.skip(PacketHeader::SIZE);
         // Nintendo's server also ignores packets with a wrong size.
-        let Some(mut packet) = Packet::from_bytes(&data) else {
+        let header = message.read::<PacketHeader>(0);
+        let Some(mut header) = header.filter(|it| it.payload_size as usize == payload.len()) else {
             return Ok(());
         };
-        packet.header.process_id = self.process_id;
+        header.process_id = self.process_id;
 
         let destination = logs.destination();
         if destination.contains(LogDestination::TARGET_MANAGER) {
-            logs.put_to_buffer(&packet);
+            logs.put_to_buffer(&header, payload);
         }
         if destination.contains(LogDestination::UART)
             || (destination.contains(LogDestination::UART_IF_SLEEP) && logs.is_flush_available())
         {
-            logs.put_to_uart(&packet);
+            logs.put_to_uart(header, payload);
         }
         if logs.is_getter_enabled.load(Ordering::Relaxed) {
-            logs.put_to_getter(&packet);
+            logs.put_to_getter(&header, payload);
         }
         Ok(())
     }

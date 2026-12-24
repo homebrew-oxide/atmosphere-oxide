@@ -42,21 +42,20 @@ impl<const SIZE: usize> LogBuffer<SIZE> {
         }
     }
 
-    /// Waits for room and adds the parts one after the other.
+    /// Waits for room and adds `size` bytes that `write` fills in.
     ///
     /// Returns `false` if another thread called [`Self::cancel_pushes`], and for data that never
     /// has enough room.
-    pub fn push(&self, parts: [&[u8]; 2]) -> bool {
-        self.push_impl(parts, true)
+    pub fn push(&self, size: usize, write: &mut dyn FnMut(&mut [u8])) -> bool {
+        self.push_impl(size, write, true)
     }
 
-    /// Adds the parts one after the other if there is room.
-    pub fn try_push(&self, parts: [&[u8]; 2]) -> bool {
-        self.push_impl(parts, false)
+    /// Adds `size` bytes that `write` fills in if there is room.
+    pub fn try_push(&self, size: usize, write: &mut dyn FnMut(&mut [u8])) -> bool {
+        self.push_impl(size, write, false)
     }
 
-    fn push_impl(&self, parts: [&[u8]; 2], is_blocking: bool) -> bool {
-        let size = parts[0].len() + parts[1].len();
+    fn push_impl(&self, size: usize, write: &mut dyn FnMut(&mut [u8]), is_blocking: bool) -> bool {
         if size == 0 {
             return true;
         }
@@ -81,11 +80,7 @@ impl<const SIZE: usize> LogBuffer<SIZE> {
         let index = state.push_index;
         let start = state.sizes[index];
         // The flushing thread only has the other buffer.
-        let mut buffer = self.buffers[index].lock();
-        let target = &mut buffer[start..start + size];
-        let (first, second) = target.split_at_mut(parts[0].len());
-        first.copy_from_slice(parts[0]);
-        second.copy_from_slice(parts[1]);
+        write(&mut self.buffers[index].lock()[start..start + size]);
         state.sizes[index] += size;
         self.flush_ready.notify_one();
         true
@@ -159,13 +154,14 @@ impl<const SIZE: usize> TextBuffer<SIZE> {
         }
     }
 
-    /// Adds text, or counts it as dropped if there is no room for all of it.
+    /// Adds `size` bytes of text that `write` fills in, or counts them as dropped if there is no room
+    /// for all of them.
     #[doc(alias = "TryPush")]
-    pub fn push(&mut self, text: &[u8]) {
-        match self.buffer[self.size..].get_mut(..text.len()) {
+    pub fn push(&mut self, size: usize, write: impl FnOnce(&mut [u8])) {
+        match self.buffer[self.size..].get_mut(..size) {
             Some(target) => {
-                target.copy_from_slice(text);
-                self.size += text.len();
+                write(target);
+                self.size += size;
             }
             None => self.dropped += 1,
         }
@@ -195,8 +191,13 @@ mod tests {
     #[test]
     fn keeps_data_that_was_not_sent() {
         let buffer = LogBuffer::<8>::new();
-        assert!(buffer.try_push([b"ab", b"cd"]));
-        assert!(buffer.try_push([b"", b""]));
+        let try_push = |data: &[u8]| {
+            buffer.try_push(data.len(), &mut |target: &mut [u8]| {
+                target.copy_from_slice(data);
+            })
+        };
+        assert!(try_push(b"abcd"));
+        assert!(try_push(b""));
         assert!(!buffer.flush(|data| {
             assert_eq!(data, b"abcd");
             data[0] = b'A';
@@ -204,13 +205,13 @@ mod tests {
         }));
 
         // The other buffer takes new data now.
-        assert!(buffer.try_push([b"01234567", b""]));
-        assert!(!buffer.try_push([b"8", b""]));
-        assert!(!buffer.push([b"01234567", b"8"]));
+        assert!(try_push(b"01234567"));
+        assert!(!try_push(b"8"));
+        assert!(!buffer.push(9, &mut |_| unreachable!()));
         assert!(buffer.flush(|data| data == b"Abcd"));
-        assert!(!buffer.try_push([b"8", b""]));
+        assert!(!try_push(b"8"));
         assert!(buffer.flush(|data| data == b"01234567"));
-        assert!(buffer.try_push([b"8", b""]));
+        assert!(try_push(b"8"));
         buffer.close();
         assert!(buffer.flush(|data| data == b"8"));
         assert!(!buffer.flush(|_| unreachable!()));
@@ -219,13 +220,16 @@ mod tests {
     #[test]
     fn counts_dropped_text() {
         let mut text = TextBuffer::<8>::new();
-        text.push(b"123456");
-        text.push(b"789");
-        text.push(b"78");
+        let push = |text: &mut TextBuffer<8>, data: &[u8]| {
+            text.push(data.len(), |target| target.copy_from_slice(data));
+        };
+        push(&mut text, b"123456");
+        push(&mut text, b"789");
+        push(&mut text, b"78");
         assert_eq!(text.take(8), (&b"12345678"[..], 1));
         assert_eq!(text.take(8), (&b""[..], 0));
 
-        text.push(b"123456");
+        push(&mut text, b"123456");
         assert_eq!(text.take(4), (&b"1234"[..], 1));
         assert_eq!(text.take(8), (&b""[..], 0));
     }

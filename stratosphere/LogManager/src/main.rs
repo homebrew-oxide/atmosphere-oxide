@@ -20,30 +20,43 @@ mod horizon {
     use ams_os::thread::system::{
         LM_FLUSH, LM_HTCS_CONNECTION, LM_IPC_SERVER, LOG_MANAGER_MAIN_THREAD,
     };
-    use ams_os::thread::{self, ThreadStorage};
+    use ams_os::thread::{self, ThreadStorages};
     use ams_runtime::exosphere::check_api_version;
     use ams_runtime::{SystemModule, system_module};
     use ams_settings::SystemSettings;
     use ams_sm::ServiceManager;
     use ams_util::KIB;
 
-    /// The server copies each message, and the largest ones have 128 KiB.
+    /// Has the settings, open files and their paths, and the sockets.
     #[global_allocator]
-    static HEAP: StaticHeap<{ 160 * KIB }> = StaticHeap::new();
+    static HEAP: StaticHeap<{ 32 * KIB }> = StaticHeap::new();
 
     static LOGS: LogManager = LogManager::new();
     static SERVER: Server = Server::new();
     static CONSOLE: Console = Console::new();
     static SOCKETS: ams_htcs::Sockets = ams_htcs::Sockets::new();
 
-    /// The stack of the main thread, which `LogManager.json` sets, is too small for the work.
-    static MAIN_THREAD: ThreadStorage<0x8000> = ThreadStorage::new();
-    const STACK_SIZE: usize = 0x4000;
-    static SERVER_THREAD: ThreadStorage<STACK_SIZE> = ThreadStorage::new();
-    static FLUSH_THREAD: ThreadStorage<STACK_SIZE> = ThreadStorage::new();
-    static HOST_THREAD: ThreadStorage<STACK_SIZE> = ThreadStorage::new();
+    static THREADS: ThreadStorages<3, 0x4000> = ThreadStorages::new();
 
-    fn run() {
+    struct Logs;
+
+    impl SystemModule for Logs {
+        fn initialize() {
+            check_api_version();
+        }
+
+        fn main() {
+            thread::current().set_name(LOG_MANAGER_MAIN_THREAD.name);
+            let services = start();
+            expect_success(LOGS.follow_power_state(&services));
+        }
+    }
+
+    /// Starts the threads and registers the services.
+    ///
+    /// This is not inline, because its variables would stay on the stack of the main thread.
+    #[inline(never)]
+    fn start() -> ServiceManager {
         let services = expect_success(ServiceManager::open());
         initialize_for_system();
         set_enabled_auto_abort(false);
@@ -58,28 +71,15 @@ mod horizon {
             };
             expect_success(SOCKETS.open(&services, &config));
             let run = || LOGS.serve_host(&&SOCKETS);
-            expect_success(HOST_THREAD.spawn(&LM_HTCS_CONNECTION.options(), run));
+            expect_success(THREADS.slot(0).spawn(&LM_HTCS_CONNECTION.options(), run));
         }
         let run = || LOGS.flush_logs(config, &CONSOLE);
-        expect_success(FLUSH_THREAD.spawn(&LM_FLUSH.options(), run));
+        expect_success(THREADS.slot(1).spawn(&LM_FLUSH.options(), run));
 
         expect_success(LOGS.register(&SERVER, &services));
-        expect_success(SERVER_THREAD.spawn(&LM_IPC_SERVER.options(), || SERVER.run()));
-        expect_success(LOGS.follow_power_state(&services));
-    }
-
-    struct Logs;
-
-    impl SystemModule for Logs {
-        fn initialize() {
-            check_api_version();
-        }
-
-        fn main() {
-            thread::current().set_name(LOG_MANAGER_MAIN_THREAD.name);
-            let options = LOG_MANAGER_MAIN_THREAD.options();
-            expect_success(MAIN_THREAD.spawn(&options, run)).join();
-        }
+        let server = THREADS.slot(2);
+        expect_success(server.spawn(&LM_IPC_SERVER.options(), || SERVER.run()));
+        services
     }
 
     system_module!(Logs, name = "LogManager");

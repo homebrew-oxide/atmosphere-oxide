@@ -162,12 +162,14 @@ fn split_chunk(data: &[u8]) -> Option<(ChunkKey, usize, u64)> {
     Some((ChunkKey(key), key_size + size_size, size))
 }
 
+/// The size of the longest number.
+const MAX_LEB128_SIZE: usize = u64::BITS as usize / 7;
+
 /// Returns the number at the start of the data and how many bytes it has.
 #[doc(alias = "ParseUleb128")]
 fn read_leb128(data: &[u8]) -> Option<(u64, usize)> {
-    const MAX_SIZE: usize = u64::BITS as usize / 7;
     let mut value = 0;
-    for (index, &byte) in data.iter().take(MAX_SIZE).enumerate() {
+    for (index, &byte) in data.iter().take(MAX_LEB128_SIZE).enumerate() {
         value |= u64::from(byte & 0x7F) << (7 * index);
         if byte & 0x80 == 0 {
             return Some((value, index + 1));
@@ -236,40 +238,64 @@ impl TextParser {
     ///
     /// Drops packets in the middle of a line if the start was not the packet before.
     pub fn parse(&mut self, packet: &Packet<'_>, mut output: impl FnMut(&[u8])) {
-        let Packet {
-            header,
-            mut payload,
-        } = *packet;
+        let payload = packet.payload;
+        let read = |offset: usize, target: &mut [u8]| {
+            let data = &payload[offset..];
+            let size = data.len().min(target.len());
+            target[..size].copy_from_slice(&data[..size]);
+            size
+        };
+        self.find_text(&packet.header, payload.len(), read, |range| {
+            output(&payload[range]);
+        });
+    }
+
+    /// Calls `output` with the place of each piece of the text in a packet with `size` bytes of
+    /// chunks, see [`Self::parse`].
+    ///
+    /// `read` copies chunks from an offset and returns how many bytes there were. The bytes can be
+    /// different each time.
+    pub(crate) fn find_text(
+        &mut self,
+        header: &PacketHeader,
+        size: usize,
+        read: impl Fn(usize, &mut [u8]) -> usize,
+        mut output: impl FnMut(Range<usize>),
+    ) {
+        let mut offset = 0;
         if !header.flags.contains(PacketFlags::HEAD) {
             if (header.process_id, header.thread_id) != (self.process_id, self.thread_id) {
                 return;
             }
             if self.missing > 0 {
-                let (rest, chunks) = split_at_most(payload, self.missing);
+                offset = end_of_chunk(0, self.missing, size);
                 if self.ends_with_text {
-                    output(rest);
+                    output(0..offset);
                 }
-                self.missing -= rest.len() as u64;
-                payload = chunks;
+                self.missing -= offset as u64;
             }
         }
-        if payload.is_empty() {
+        if offset == size {
             return;
         }
 
         let mut missing = 0;
         let mut ends_with_text = false;
-        while let Some((key, start, size)) = split_chunk(payload) {
-            let (data, rest) = split_at_most(&payload[start..], size);
+        let mut numbers = [0; 2 * MAX_LEB128_SIZE];
+        while let Some((key, start, chunk_size)) = {
+            let read_size = read(offset, &mut numbers);
+            split_chunk(&numbers[..read_size])
+        } {
+            let start = offset + start;
+            offset = end_of_chunk(start, chunk_size, size);
             let is_text = key == ChunkKey::TEXT_LOG;
-            if rest.is_empty() {
-                missing = size - data.len() as u64;
+            if offset == size {
+                missing = chunk_size - (offset - start) as u64;
                 ends_with_text = is_text;
             }
             if is_text {
-                output(data);
+                output(start..offset);
             }
-            payload = rest;
         }
 
         if !header.flags.contains(PacketFlags::TAIL) {
@@ -283,8 +309,10 @@ impl TextParser {
     }
 }
 
-fn split_at_most(data: &[u8], size: u64) -> (&[u8], &[u8]) {
-    data.split_at(usize::try_from(size).map_or(data.len(), |size| size.min(data.len())))
+/// Returns the end of a chunk, or the end of the packet if that comes first.
+fn end_of_chunk(start: usize, size: u64, packet_size: usize) -> usize {
+    let rest = packet_size - start;
+    start + usize::try_from(size).map_or(rest, |size| size.min(rest))
 }
 
 #[cfg(test)]
