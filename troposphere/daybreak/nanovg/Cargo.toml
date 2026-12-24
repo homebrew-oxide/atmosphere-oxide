@@ -13,9 +13,9 @@ software = []
 [dependencies]
 ams-truetype.workspace = true
 bytemuck.workspace = true
-deko3d = { path = "../../../../deko3d-oxide/crates/deko3d" }
+deko3d.workspace = true
 libm.workspace = true
-nx-sf = { path = "../../../../libnx-oxide/crates/nx-sf" }
+nx-sf.workspace = true
 
 [dev-dependencies]
 ams-nanovg = { path = ".", features = ["software"] }

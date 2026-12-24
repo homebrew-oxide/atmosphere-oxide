@@ -140,6 +140,7 @@ ams-util = { path = "crates/ams-util" }
 ams-wec = { path = "crates/ams-wec" }
 bitflags = "2"
 bytemuck = { version = "1", default-features = false, features = ["derive", "min_const_generics"] }
+deko3d = { path = "../deko3d-oxide/crates/deko3d" }
 libm = "0.2"
 nx-display = { path = "../libnx-oxide/crates/nx-display" }
 nx-mock = { path = "../libnx-oxide/crates/nx-mock" }

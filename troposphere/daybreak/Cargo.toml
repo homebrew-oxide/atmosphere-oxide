@@ -19,9 +19,9 @@ screenshot = []
 [target.'cfg(target_os = "horizon")'.dependencies]
 ams-daybreak = { path = "core" }
 ams-nanovg = { path = "nanovg" }
-deko3d = { path = "../../../deko3d-oxide/crates/deko3d" }
+deko3d.workspace = true
 nx = { path = "../../../libnx-oxide/crates/nx" }
-nx-display = { path = "../../../libnx-oxide/crates/nx-display" }
+nx-display.workspace = true
 
 [lints]
 workspace = true
