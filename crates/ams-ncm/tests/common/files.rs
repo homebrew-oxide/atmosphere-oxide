@@ -148,6 +148,12 @@ impl MemoryFileSystem {
     }
 }
 
+impl Default for MemoryFileSystem {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 struct MemoryFile {
     file_system: MemoryFileSystem,
     path: String,

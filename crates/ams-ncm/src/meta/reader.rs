@@ -494,22 +494,39 @@ impl<'a> InstallContentMetaWriter<'a> {
         }
     }
 
-    pub fn set_storage_id(&mut self, storage_id: StorageId) {
-        self.header.storage_id = storage_id;
+    fn write_header(&mut self) {
         self.data[..size_of::<InstallContentMetaHeader>()]
             .copy_from_slice(bytemuck::bytes_of(&self.header));
     }
 
-    /// Replaces a content.
-    ///
-    /// # Panics
-    ///
-    /// Panics if there is no content with this index.
+    pub fn set_storage_id(&mut self, storage_id: StorageId) {
+        self.header.storage_id = storage_id;
+        self.write_header();
+    }
+
+    /// Notes that the content meta is in the database.
+    pub fn set_committed(&mut self) {
+        self.header.committed = 1;
+        self.write_header();
+    }
+
+    /// Changes one content after the other until there is an error. All changes stay, even those of
+    /// the content with the error.
     #[doc(alias = "GetWritableContentInfo")]
-    pub fn set_content(&mut self, index: usize, content: &InstallContentInfo) {
-        assert!(index < self.header.content_count());
-        let offset = self.reader().contents_offset() + index * size_of::<InstallContentInfo>();
-        self.data[offset..][..size_of::<InstallContentInfo>()]
-            .copy_from_slice(bytemuck::bytes_of(content));
+    pub fn update_contents(
+        &mut self,
+        mut f: impl FnMut(&mut InstallContentInfo) -> Result,
+    ) -> Result {
+        let start = self.reader().contents_offset();
+        let size = self.header.content_count() * size_of::<InstallContentInfo>();
+        let contents =
+            self.data[start..][..size].as_chunks_mut::<{ size_of::<InstallContentInfo>() }>();
+        for bytes in contents.0 {
+            let mut content = bytemuck::pod_read_unaligned(bytes);
+            let result = f(&mut content);
+            bytes.copy_from_slice(bytemuck::bytes_of(&content));
+            result?;
+        }
+        Ok(())
     }
 }

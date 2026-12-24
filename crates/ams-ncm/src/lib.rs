@@ -17,6 +17,7 @@ pub mod database;
 mod files;
 mod hash;
 mod info;
+pub mod install;
 mod integrated_list;
 pub mod interface;
 mod manager;

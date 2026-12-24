@@ -119,6 +119,10 @@ impl InstallContentInfo {
         self.raw_verify_digest != 0
     }
 
+    pub const fn set_verify_digest(&mut self, verify_digest: bool) {
+        self.raw_verify_digest = verify_digest as u8;
+    }
+
     pub const fn is_temporary(&self) -> bool {
         self.raw_is_temporary != 0
     }

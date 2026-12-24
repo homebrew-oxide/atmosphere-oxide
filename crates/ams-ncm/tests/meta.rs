@@ -255,16 +255,24 @@ fn installations_keep_their_progress() {
     let content = b"a content that is longer than one block of the hash, so that some of it stays";
     let mut writer = InstallContentMetaWriter::new(&mut data).unwrap();
     writer.set_storage_id(StorageId::SD_CARD);
-    let mut info = writer.reader().contents().nth(1).unwrap();
-    let mut hash = info.sha256();
-    assert_eq!(hash.buffered(), 0);
-    hash = ams_crypto::Sha256::new();
-    hash.update(&content[..70]);
-    info.save_sha256(&hash);
-    info.install_state = InstallState::PREPARED;
-    info.written = 70;
-    info.set_temporary(true);
-    writer.set_content(1, &info);
+    let mut index = 0;
+    let result = writer.update_contents(|info| {
+        index += 1;
+        if index != 2 {
+            return Ok(());
+        }
+        assert_eq!(info.sha256().buffered(), 0);
+        let mut hash = ams_crypto::Sha256::new();
+        hash.update(&content[..70]);
+        info.save_sha256(&hash);
+        info.install_state = InstallState::PREPARED;
+        info.written = 70;
+        info.set_temporary(true);
+        Err(ncm::INSTALL_TASK_CANCELLED.error())
+    });
+    // The changes stay, and nothing after the error changes.
+    assert_eq!(result, Err(ncm::INSTALL_TASK_CANCELLED.error()));
+    assert_eq!(index, 2);
 
     let reader = InstallContentMetaReader::new(&data).unwrap();
     assert_eq!(reader.storage_id(), StorageId::SD_CARD);

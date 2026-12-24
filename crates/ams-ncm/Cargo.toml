@@ -16,6 +16,7 @@ ams-os.workspace = true
 ams-results.workspace = true
 ams-sf.workspace = true
 ams-sm.workspace = true
+ams-util.workspace = true
 bitflags = { workspace = true, features = ["bytemuck"] }
 bytemuck.workspace = true
 

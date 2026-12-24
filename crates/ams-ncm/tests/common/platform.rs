@@ -15,6 +15,9 @@ use ams_results::{Error, Result, fs};
 
 use super::files::MemoryFileSystem;
 
+/// Files that start with this are contents with a content meta.
+pub const META_MAGIC: &[u8] = b"META";
+
 /// The other services as far as contents need them.
 #[derive(Default)]
 pub struct TestPlatform {
@@ -41,6 +44,7 @@ pub struct Console {
     pub contents: BTreeMap<u32, MemoryFileSystem>,
     pub partitions: BTreeMap<u32, MemoryFileSystem>,
     pub game_card: Option<MemoryFileSystem>,
+    pub sd_card: MemoryFileSystem,
     pub save_data: BTreeMap<SaveDataId, SaveData>,
     pub is_signed: bool,
     /// How often save data was opened. All save data disappears before the opening with the second
@@ -51,12 +55,24 @@ pub struct Console {
 impl Console {
     pub fn contents(&mut self, id: ContentStorageId) -> MemoryFileSystem {
         let files = self.contents.entry(id.0);
-        files.or_insert_with(MemoryFileSystem::new).clone()
+        files.or_default().clone()
+    }
+
+    /// Reads a file that has a path of the file system service.
+    fn read(&mut self, path: &str) -> Option<Vec<u8>> {
+        let (mount_name, path) = path.split_once(":/")?;
+        let files = match mount_name {
+            "@SystemContent" => self.contents(ContentStorageId::SYSTEM),
+            "@SdCardContent" => self.contents(ContentStorageId::SD_CARD),
+            "@Sdcard" => self.sd_card.clone(),
+            _ => return None,
+        };
+        files.read(&format!("/{}", path.trim_start_matches('/')))
     }
 
     pub fn partition(&mut self, id: BisPartitionId) -> MemoryFileSystem {
         let files = self.partitions.entry(id.0);
-        files.or_insert_with(MemoryFileSystem::new).clone()
+        files.or_default().clone()
     }
 }
 
@@ -92,9 +108,18 @@ impl Platform for TestPlatform {
         if self.all_attributes_only && attributes != ContentAttributes::ALL {
             return Err(fs::NCA_HEADER_SIGNATURE1_VERIFICATION_FAILED);
         }
-        let metas = self.metas.lock().unwrap();
-        let file_system = metas.get(&text(path)).cloned();
-        file_system.ok_or(self.meta_error.unwrap_or(fs::TARGET_NOT_FOUND))
+        let path = text(path);
+        if let Some(file_system) = self.metas.lock().unwrap().get(&path) {
+            return Ok(file_system.clone());
+        }
+        let data = self.console.lock().unwrap().read(&path);
+        let data = data
+            .as_deref()
+            .and_then(|data| data.strip_prefix(META_MAGIC));
+        let data = data.ok_or(self.meta_error.unwrap_or(fs::TARGET_NOT_FOUND))?;
+        let files = MemoryFileSystem::new();
+        files.write("/content.cnmt", data);
+        Ok(Arc::new(files))
     }
 
     fn is_development(&self) -> bool {
