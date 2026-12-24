@@ -37,9 +37,10 @@ use crate::process::mapped::{self, EntrySlot};
 use crate::session::{self, MoreMappings, RequestSlot, Session};
 use crate::thread::Thread;
 
-/// The size of all gaps together.
+/// The size of all gaps together. Upstream has larger ones, but it uses them for the
+/// objects that have a number of their own here.
 #[doc(alias = "KernelSlabHeapGapSize")]
-const GAPS_SIZE: usize = (2 << 20) - (356 << 10);
+const GAPS_SIZE: usize = 256 << 10;
 
 /// How many objects of each type there can be. The limits for processes start with
 /// the same numbers.
@@ -69,9 +70,10 @@ pub struct Counts {
 /// Objects for the time when the limit of the system has grown, see
 /// [`Settings::DYNAMIC_RESOURCE_LIMITS`](crate::kernel::Settings).
 ///
-/// Upstream takes them from the gaps between the slabs.
-const SPARE_EVENTS: usize = 512;
-const SPARE_SESSIONS: usize = 256;
+/// Upstream has room for more of one type if there are none of the other. With these
+/// numbers there are still as many page tables as there.
+const SPARE_EVENTS: usize = 2048;
+const SPARE_SESSIONS: usize = 1024;
 const SPARE_LIGHT_SESSIONS: usize = 64;
 
 impl Counts {
