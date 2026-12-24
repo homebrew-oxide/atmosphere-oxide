@@ -133,53 +133,6 @@ pub fn copy_directory_recursively<D: FileSystem + ?Sized, S: FileSystem + ?Sized
     })
 }
 
-/// Returns whether there is a file at a path.
-pub fn has_file<F: FileSystem + ?Sized>(file_system: &F, path: Path<'_>) -> Result<bool> {
-    has_entry(file_system, path, DirectoryEntryType::FILE)
-}
-
-/// Returns whether there is a directory at a path.
-pub fn has_directory<F: FileSystem + ?Sized>(file_system: &F, path: Path<'_>) -> Result<bool> {
-    has_entry(file_system, path, DirectoryEntryType::DIRECTORY)
-}
-
-fn has_entry<F: FileSystem + ?Sized>(
-    file_system: &F,
-    path: Path<'_>,
-    entry_type: DirectoryEntryType,
-) -> Result<bool> {
-    match file_system.entry_type(path) {
-        Ok(found) => Ok(found == entry_type),
-        Err(error) if error.code() == fs::PATH_NOT_FOUND => Ok(false),
-        Err(error) => Err(error),
-    }
-}
-
-/// Creates a directory and the ones above it if nothing is at the path.
-///
-/// Like upstream, this also succeeds if there is a file at the path. A file above it is an error.
-pub fn ensure_directory<F: FileSystem + ?Sized>(file_system: &F, path: Path<'_>) -> Result {
-    match file_system.entry_type(path) {
-        Ok(_) => return Ok(()),
-        Err(error) if error.code() == fs::PATH_NOT_FOUND => {}
-        Err(error) => return Err(error),
-    }
-
-    for prefix in path.prefixes() {
-        let entry_type = match file_system.entry_type(prefix) {
-            Err(error) if error.code() == fs::PATH_NOT_FOUND => {
-                file_system.create_directory(prefix)?;
-                file_system.entry_type(prefix)?
-            }
-            result => result?,
-        };
-        if entry_type == DirectoryEntryType::FILE {
-            return Err(fs::PATH_ALREADY_EXISTS);
-        }
-    }
-    Ok(())
-}
-
 /// Tries again for up to a second while somebody else has the target of `operation` open.
 pub fn retry_finitely_for_target_locked<T>(operation: impl FnMut() -> Result<T>) -> Result<T> {
     retry(operation, TimeSpan::from_millis(100), 10)

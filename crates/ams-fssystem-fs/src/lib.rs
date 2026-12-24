@@ -25,6 +25,7 @@ mod resolved_path;
 mod rom_fs;
 mod utility;
 
+pub use ams_fs::{ensure_directory, has_directory, has_file};
 pub use directory_save_data::{DirectorySaveDataFileSystem, SaveDataOptions};
 pub use partition::{
     HashTarget, PartitionEntry, PartitionFileSystem, PartitionFileSystemMeta, PartitionFormat,
