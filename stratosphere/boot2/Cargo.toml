@@ -1,0 +1,29 @@
+[package]
+name = "boot2"
+description = "The program that starts the rest of the system from the SD card"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-boot2.workspace = true
+ams-cfg.workspace = true
+ams-cfg-console.workspace = true
+ams-dd.workspace = true
+ams-fs.workspace = true
+ams-fs-client.workspace = true
+ams-gpio.workspace = true
+ams-mem.workspace = true
+ams-ncm.workspace = true
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-pm.workspace = true
+ams-results.workspace = true
+ams-runtime.workspace = true
+ams-settings.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+
+[lints]
+workspace = true

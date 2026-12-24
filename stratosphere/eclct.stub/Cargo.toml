@@ -1,0 +1,14 @@
+[package]
+name = "eclct-stub"
+description = "A program that does nothing in place of the one that sends statistics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-mem.workspace = true
+ams-runtime.workspace = true
+
+[lints]
+workspace = true

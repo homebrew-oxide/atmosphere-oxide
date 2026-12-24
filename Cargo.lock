@@ -1900,6 +1900,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "boot2"
+version = "0.1.0"
+dependencies = [
+ "ams-boot2",
+ "ams-cfg",
+ "ams-cfg-console",
+ "ams-dd",
+ "ams-fs",
+ "ams-fs-client",
+ "ams-gpio",
+ "ams-mem",
+ "ams-ncm",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-pm",
+ "ams-results",
+ "ams-runtime",
+ "ams-settings",
+ "ams-sf",
+ "ams-sm",
+]
+
+[[package]]
 name = "bytemuck"
 version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2024,6 +2047,14 @@ dependencies = [
  "ams-sm",
  "ams-socket",
  "ams-util",
+]
+
+[[package]]
+name = "eclct-stub"
+version = "0.1.0"
+dependencies = [
+ "ams-mem",
+ "ams-runtime",
 ]
 
 [[package]]
