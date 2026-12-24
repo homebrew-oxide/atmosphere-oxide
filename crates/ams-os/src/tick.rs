@@ -68,10 +68,13 @@ pub const fn tick_to_time_span(tick: Tick) -> TimeSpan {
     TimeSpan::from_nanos(nanoseconds)
 }
 
-/// Converts a time to a number of ticks, and rounds up.
+/// Converts a time to a number of ticks, and rounds away from zero.
 #[doc(alias = "ConvertToTick")]
 pub fn time_span_to_tick(time: TimeSpan) -> Tick {
-    time.into()
+    // The conversion rounds up, which is towards zero for a negative time.
+    let nanoseconds = time.as_nanos();
+    let Tick(ticks) = TimeSpan::from_nanos(nanoseconds.saturating_abs()).into();
+    Tick(ticks * nanoseconds.signum())
 }
 
 /// Returns the time since the counter started.
@@ -106,5 +109,27 @@ impl Deadline {
             },
             None => TimeSpan::ZERO,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_round_away_from_zero() {
+        for (nanoseconds, ticks) in [
+            (0, 0),
+            (1, 1),
+            (52, 1),
+            (53, 2),
+            (NANOSECONDS_PER_SECOND, TICKS_PER_SECOND),
+            (NANOSECONDS_PER_SECOND + 1, TICKS_PER_SECOND + 1),
+        ] {
+            let convert = |nanoseconds| time_span_to_tick(TimeSpan::from_nanos(nanoseconds)).0;
+            assert_eq!(convert(nanoseconds), ticks);
+            assert_eq!(convert(-nanoseconds), -ticks);
+        }
+        time_span_to_tick(TimeSpan::from_nanos(i64::MIN));
     }
 }
