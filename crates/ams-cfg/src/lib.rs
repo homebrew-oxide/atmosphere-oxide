@@ -22,4 +22,4 @@ mod sd_card;
 
 pub use ams_sm::{OverrideFlags, OverrideStatus};
 pub use overrides::{Console, OverrideLocale, Overrides};
-pub use sd_card::{SdCard, SdCardAccess};
+pub use sd_card::{REQUIRED_SERVICES, SdCard, SdCardAccess};

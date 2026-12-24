@@ -3,6 +3,25 @@
 version = 4
 
 [[package]]
+name = "ams-boot2"
+version = "0.1.0"
+dependencies = [
+ "ams-cfg",
+ "ams-dd",
+ "ams-fs",
+ "ams-fs-mock",
+ "ams-gpio",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-pm",
+ "ams-results",
+ "ams-settings",
+ "ams-sf",
+ "ams-sm",
+ "ams-spl",
+]
+
+[[package]]
 name = "ams-cal"
 version = "0.1.0"
 dependencies = [

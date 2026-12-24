@@ -13,7 +13,7 @@ use ams_sm::{MitmProcessInfo, ServiceName};
 
 /// The driver of the SD card needs these services.
 #[doc(alias = "RequiredServicesForSdCardAccess")]
-const REQUIRED_SERVICES: [ServiceName; 4] = [
+pub const REQUIRED_SERVICES: [ServiceName; 4] = [
     ServiceName::new("pcv"),
     ServiceName::new("gpio"),
     ServiceName::new("pinmux"),
