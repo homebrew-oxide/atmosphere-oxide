@@ -222,22 +222,27 @@ impl BlockCache {
     }
 
     /// Writes a block with `write`, which gets its offset and its content, if the storage does not
-    /// have the content yet. The block stays in the cache, also if that fails.
+    /// have the content yet. Whether that works or not, the block then stays in the cache with
+    /// `attribute`, or is dropped if there is none.
     pub fn write_back(
         &mut self,
         manager: &dyn BufferManager,
         index: usize,
-        attribute: BufferAttribute,
+        attribute: Option<BufferAttribute>,
         write: impl FnOnce(i64, &[u8]) -> Result,
     ) -> Result {
-        let Some(slot) = &mut self.0[index] else {
-            return Ok(());
-        };
-        let Content::WriteBack(buffer) = &mut slot.content else {
-            return Ok(());
-        };
-        let result = write(slot.range.offset, &buffer[..slot.range.size]);
-        slot.content = Content::Cache(manager.register_cache(mem::take(buffer), attribute));
+        let mut result = Ok(());
+        if let Some(slot) = &mut self.0[index]
+            && let Content::WriteBack(buffer) = &mut slot.content
+        {
+            result = write(slot.range.offset, &buffer[..slot.range.size]);
+            if let Some(attribute) = attribute {
+                slot.content = Content::Cache(manager.register_cache(mem::take(buffer), attribute));
+            }
+        }
+        if attribute.is_none() {
+            self.remove(manager, index);
+        }
         result
     }
 

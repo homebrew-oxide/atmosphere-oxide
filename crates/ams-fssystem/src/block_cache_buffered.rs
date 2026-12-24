@@ -221,14 +221,12 @@ impl<S: Storage> BlockCacheBufferedStorage<S> {
 
     #[doc(alias = "FlushCacheEntry")]
     fn flush_block(&self, cache: &mut BlockCache, index: usize, invalidate: bool) -> Result {
-        let result = cache.write_back(&*self.manager, index, self.attribute, |offset, data| {
+        // A block that nobody needs must not push others out of the buffer manager.
+        let attribute = (!invalidate).then_some(self.attribute);
+        cache.write_back(&*self.manager, index, attribute, |offset, data| {
             self.last_result()?;
             self.data.write(offset, data)
-        });
-        if invalidate {
-            cache.remove(&*self.manager, index);
-        }
-        result
+        })
     }
 
     /// Writes back all blocks of a range, and returns the first error.
