@@ -272,6 +272,8 @@ fn damaged_lists_end() {
     // A name that no path can have.
     let mut parts = sample();
     set(&mut parts[1], 0x34 + 0x14, 0x301);
+    assert_eq!(open(&parts).directory_id(b"/a"), Err(fs::OUT_OF_RANGE));
+    parts[1].resize(0x34 + 0x18 + 0x301, 0);
     assert_eq!(open(&parts).directory_id(b"/a"), Err(damaged));
 
     // Positions and names after the end.

@@ -249,9 +249,12 @@ impl<S: Storage, V: Pod> KeyValueStorage<S, V> {
         name: &'n mut [u8; MAX_PATH_LENGTH],
     ) -> Result<(Element<V>, &'n [u8])> {
         let element = self.read_element(position)?;
+        let offset = i64::from(position) + Element::<V>::SIZE as i64;
+        if offset + i64::from(element.name_size) > self.elements.size()? {
+            return Err(fs::OUT_OF_RANGE);
+        }
         let name = name.get_mut(..element.name_size as usize).ok_or(DAMAGED)?;
         if !name.is_empty() {
-            let offset = i64::from(position) + Element::<V>::SIZE as i64;
             self.elements.read(offset, name)?;
         }
         Ok((element, name))
