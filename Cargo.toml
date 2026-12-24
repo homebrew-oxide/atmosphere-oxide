@@ -35,6 +35,7 @@ publish = false
 ams-boot2 = { path = "crates/ams-boot2" }
 ams-cal = { path = "crates/ams-cal" }
 ams-cfg = { path = "crates/ams-cfg" }
+ams-cfg-console = { path = "crates/ams-cfg-console" }
 ams-common = { path = "crates/ams-common" }
 ams-compression = { path = "crates/ams-compression" }
 ams-crypto = { path = "crates/ams-crypto" }

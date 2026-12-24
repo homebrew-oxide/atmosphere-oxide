@@ -44,6 +44,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-cfg-console"
+version = "0.1.0"
+dependencies = [
+ "ams-cfg",
+ "ams-fs",
+ "ams-fs-client",
+ "ams-fssrv-adapters",
+ "ams-fssrv-sf",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+ "bytemuck",
+ "sm",
+]
+
+[[package]]
 name = "ams-common"
 version = "0.1.0"
 dependencies = [

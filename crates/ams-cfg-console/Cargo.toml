@@ -1,0 +1,26 @@
+[package]
+name = "ams-cfg-console"
+description = "What the configuration on the SD card needs from the services of the system"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-cfg.workspace = true
+ams-fs.workspace = true
+ams-fs-client.workspace = true
+ams-results.workspace = true
+ams-sm.workspace = true
+
+[dev-dependencies]
+ams-fssrv-adapters.workspace = true
+ams-fssrv-sf.workspace = true
+ams-os.workspace = true
+ams-sf.workspace = true
+ams-svc-user.workspace = true
+bytemuck.workspace = true
+sm = { path = "../../stratosphere/sm" }
+
+[lints]
+workspace = true
