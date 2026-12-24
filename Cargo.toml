@@ -75,6 +75,7 @@ ams-ini = { path = "crates/ams-ini" }
 ams-kern = { path = "crates/ams-kern" }
 ams-kern-arch = { path = "crates/ams-kern-arch" }
 ams-kern-base = { path = "crates/ams-kern-base" }
+ams-kern-boot = { path = "crates/ams-kern-boot" }
 ams-kern-core = { path = "crates/ams-kern-core" }
 ams-kern-memory = { path = "crates/ams-kern-memory" }
 ams-kern-svc = { path = "crates/ams-kern-svc" }

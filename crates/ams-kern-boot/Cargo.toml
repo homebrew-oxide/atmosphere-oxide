@@ -1,0 +1,17 @@
+[package]
+name = "ams-kern-boot"
+description = "The start of the kernel, until it has its memory layout"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-kern-core.workspace = true
+bytemuck.workspace = true
+
+[target.'cfg(any(target_os = "none", target_os = "horizon"))'.dependencies]
+ams-kern-arch.workspace = true
+
+[lints]
+workspace = true

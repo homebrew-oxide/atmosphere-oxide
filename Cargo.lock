@@ -508,6 +508,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-kern-boot"
+version = "0.1.0"
+dependencies = [
+ "ams-kern-arch",
+ "ams-kern-core",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-kern-core"
 version = "0.1.0"
 dependencies = [
