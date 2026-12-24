@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
+use ams_common::TargetFirmware;
 use ams_results::{Error, Result, sf};
 use ams_svc::Handle;
 use ams_svc::ipc::{
@@ -132,7 +133,11 @@ fn write_request(
     layout: &Layout,
     request: Parameters<'_>,
 ) {
-    let context = ams_os::thread::current().ipc_inline_context();
+    // Older services refuse requests with a context.
+    let context = match ams_os::target_firmware() >= TargetFirmware::V5_0_0 {
+        true => ams_os::thread::current().ipc_inline_context(),
+        false => 0,
+    };
     let counts = &layout.request;
     let mut raw = RawData::ZERO;
     let headers = write_headers(&mut raw, route, command_id, layout, context);

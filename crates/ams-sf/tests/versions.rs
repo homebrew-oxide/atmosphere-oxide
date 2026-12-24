@@ -16,13 +16,16 @@ fn chooses_commands_by_version() {
     let middle = [TargetFirmware::V5_0_0, TargetFirmware::V8_1_1];
     let new = [TargetFirmware::V9_0_0, TargetFirmware::MAX];
     with_client(|fixture, client| {
+        ams_os::thread::current().set_ipc_inline_context(1);
         for version in old {
             ams_os::set_target_firmware(version);
             assert_eq!(client.old(), Ok(4));
+            assert_eq!(client.context(), Ok(0));
         }
         for version in middle {
             ams_os::set_target_firmware(version);
             assert_eq!(client.middle(7), Ok(7));
+            assert_eq!(client.context(), Ok(1));
         }
         for version in new {
             ams_os::set_target_firmware(version);
