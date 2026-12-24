@@ -17,7 +17,7 @@ use ams_psc::{PmModule, PmModuleId, PmState};
 use ams_results::{Error, Result, erpt, err};
 use ams_sf::{Object, ObjectPool, ServerManager, TargetFirmware};
 use ams_sm::{ServiceManager, ServiceName};
-use ams_util::TimeSpan;
+use ams_util::{KIB, TimeSpan};
 
 use crate::files::Files;
 use crate::forced_shutdown::{self, ForcedShutdownContexts};
@@ -91,6 +91,9 @@ pub(crate) struct State {
     pub notifiable: NotifiableErrorCodes,
     pub forced_shutdown: ForcedShutdownContexts,
 }
+
+/// The program makes the state on the stack of a thread, more than once if the compiler copies it.
+const _: () = assert!(size_of::<State>() <= 4 * KIB);
 
 impl State {
     #[doc(alias = "Initialize")]

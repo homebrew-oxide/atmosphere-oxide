@@ -3,6 +3,7 @@
 
 //! The latest fields of every category.
 
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::fmt;
 
@@ -165,12 +166,14 @@ impl fmt::Debug for ContextRecord {
 }
 
 /// The last record of every category.
+///
+/// They are on the heap, because all of them are too large for the stacks of the program.
 #[doc(alias = "Context")]
-pub(crate) struct Contexts([Option<ContextRecord>; CategoryId::COUNT]);
+pub(crate) struct Contexts(Box<[Option<ContextRecord>]>);
 
 impl Contexts {
-    pub const fn new() -> Self {
-        Self([const { None }; CategoryId::COUNT])
+    pub fn new() -> Self {
+        Self((0..CategoryId::COUNT).map(|_| None).collect())
     }
 
     /// Replaces the record of a category.
