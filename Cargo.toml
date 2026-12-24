@@ -130,6 +130,7 @@ ams-spl-server = { path = "crates/ams-spl-server" }
 ams-sprofile = { path = "crates/ams-sprofile" }
 ams-svc = { path = "crates/ams-svc" }
 ams-svc-user = { path = "crates/ams-svc-user" }
+ams-sysupdater = { path = "crates/ams-sysupdater" }
 ams-tegra = { path = "crates/ams-tegra" }
 ams-test-harness = { path = "tests/harness" }
 ams-time = { path = "crates/ams-time" }

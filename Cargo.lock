@@ -1695,6 +1695,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-sysupdater"
+version = "0.1.0"
+dependencies = [
+ "ams-crypto",
+ "ams-crypto-arm64",
+ "ams-err",
+ "ams-fs",
+ "ams-fs-client",
+ "ams-fs-mock",
+ "ams-fssystem",
+ "ams-fssystem-fs",
+ "ams-mem",
+ "ams-mitm-core",
+ "ams-mitm-mock",
+ "ams-ncm",
+ "ams-ncm-types",
+ "ams-nim",
+ "ams-os",
+ "ams-results",
+ "ams-settings",
+ "ams-sf",
+ "ams-sm",
+ "ams-sm-mock",
+ "ams-smc",
+ "ams-spl",
+ "ams-svc",
+ "ams-svc-user",
+ "ams-updater",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-tegra"
 version = "0.1.0"
 dependencies = [

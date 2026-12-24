@@ -1,0 +1,41 @@
+[package]
+name = "ams-sysupdater"
+description = "The service that installs system updates from the SD card"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-crypto.workspace = true
+ams-err.workspace = true
+ams-fs.workspace = true
+ams-fs-client.workspace = true
+ams-fssrv.workspace = true
+ams-fssystem.workspace = true
+ams-mitm-core.workspace = true
+ams-ncm.workspace = true
+ams-ncm-types.workspace = true
+ams-nim.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-settings.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-smc.workspace = true
+ams-spl.workspace = true
+ams-svc.workspace = true
+ams-updater.workspace = true
+bytemuck.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-crypto-arm64.workspace = true
+
+[dev-dependencies]
+ams-fs-mock.workspace = true
+ams-mitm-mock.workspace = true
+ams-sm-mock.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true
