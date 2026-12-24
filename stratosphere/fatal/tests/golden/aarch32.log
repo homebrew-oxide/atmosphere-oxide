@@ -1,0 +1,53 @@
+Atmosphère Fatal Report (v1.1):
+Result:                          0x202 (2002-0001)
+
+Program ID:                      0100000000001234
+Firmware:                        19.0.1 (Atmosphère {version})
+General Purpose Registers:
+         R0:                     01234567
+         R1:                     02468ace
+         R2:                     0369d035
+         R4:                     05b05b03
+         R5:                     06d3a06a
+         R6:                     07f6e5d1
+         R7:                     091a2b38
+         R9:                     0b60b606
+        R10:                     0c83fb6d
+         FP:                     0da740d4
+         IP:                     0eca863b
+         SP:                     11111109
+         PC:                     12345670
+Start Address:                   00200000
+Stack Trace:
+        ReturnAddress[00]:       00200000
+        ReturnAddress[01]:       00200123
+        ReturnAddress[02]:       00200246
+        ReturnAddress[03]:       00200369
+        ReturnAddress[04]:       0020048c
+        ReturnAddress[05]:       002005af
+        ReturnAddress[06]:       002006d2
+        ReturnAddress[07]:       002007f5
+        ReturnAddress[08]:       00200918
+        ReturnAddress[09]:       00200a3b
+        ReturnAddress[10]:       00200b5e
+        ReturnAddress[11]:       00200c81
+        ReturnAddress[12]:       00200da4
+        ReturnAddress[13]:       00200ec7
+        ReturnAddress[14]:       00200fea
+        ReturnAddress[15]:       0020110d
+        ReturnAddress[16]:       00201230
+        ReturnAddress[17]:       00201353
+        ReturnAddress[18]:       00201476
+        ReturnAddress[19]:       00201599
+        ReturnAddress[20]:       002016bc
+        ReturnAddress[21]:       002017df
+        ReturnAddress[22]:       00201902
+        ReturnAddress[23]:       00201a25
+        ReturnAddress[24]:       00201b48
+        ReturnAddress[25]:       00201c6b
+        ReturnAddress[26]:       00201d8e
+        ReturnAddress[27]:       00201eb1
+        ReturnAddress[28]:       00201fd4
+        ReturnAddress[29]:       002020f7
+        ReturnAddress[30]:       0020221a
+        ReturnAddress[31]:       0020233d
