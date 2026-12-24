@@ -12,6 +12,7 @@ ams-mem.workspace = true
 ams-os.workspace = true
 ams-results.workspace = true
 ams-runtime.workspace = true
+ams-sf.workspace = true
 ams-svc-user.workspace = true
 ams-util.workspace = true
 

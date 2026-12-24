@@ -7,13 +7,13 @@
 //! it prints where that was. The lines go to `OutputDebugString`.
 
 #![cfg_attr(target_os = "horizon", no_std, no_main)]
+#![deny(unsafe_code)]
 
 extern crate alloc;
 
 use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
-use core::alloc::Layout;
 use core::fmt::{self, Write};
 
 use ams_common::{FatalErrorContext, TargetFirmware};
@@ -22,18 +22,13 @@ use ams_os::memory::MEMORY_BLOCK_UNIT_SIZE;
 use ams_os::thread::{self, IdealCore, JoinHandle, ThreadLocalSlot, ThreadOptions, ThreadStorage};
 use ams_os::{
     ClearMode, ConditionVariable, Event, MemoryBlock, MessageQueue, MultiWaitHolder, Mutex,
-    SystemEvent, TimerEvent, TransferMemory, expect_success, flush_data_cache, reply_and_receive,
+    SystemEvent, TimerEvent, TransferMemory, expect_success, flush_data_cache,
     set_memory_heap_size, system_tick, tick_to_time_span, try_wait_any, wait_any,
 };
-use ams_results::{os, svc};
+use ams_results::os;
 use ams_runtime::{SystemModule, system_module};
-use ams_svc_user::ipc::{
-    MessageBuffer, MessageCounts, MessageHeader, MessageLayout, SpecialHeader,
-};
-use ams_svc_user::{
-    MemoryPermission, create_session, exit_process, output_debug_string, send_sync_request,
-    with_thread_local_region,
-};
+use ams_sf::{InArray, Object, Result, ServerManager, Session, interface};
+use ams_svc_user::{MemoryPermission, exit_process, output_debug_string};
 use ams_util::TimeSpan;
 
 #[cfg_attr(target_os = "horizon", global_allocator)]
@@ -190,66 +185,41 @@ fn check_events_and_queues() {
     assert_eq!(wait_any(&mut holders), 0);
 }
 
-/// Writes a message with one number, and nothing that refers to memory.
-fn write_message(number: u32) {
-    let counts = MessageCounts {
-        raw: 1,
-        ..MessageCounts::default()
-    };
-    with_thread_local_region(|region| {
-        let message = MessageBuffer::new(&region.message_buffer);
-        let offset = message.set_header(MessageHeader::new(4, false, counts));
-        message.set_u32(offset, number);
-    });
+interface! {
+    pub trait ICalculator(0x5A3C_19E7) => CalculatorClient {
+        [0] fn double(&self, number: u32) -> Result<u32>;
+        [1] fn sum(&self, numbers: InArray<'_, u32>) -> Result<u32>;
+    }
 }
 
-fn read_message() -> u32 {
-    with_thread_local_region(|region| {
-        let message = MessageBuffer::new(&region.message_buffer);
-        let layout = MessageLayout::new(message.header(), SpecialHeader::NONE);
-        message.get_u32(layout.raw_data())
-    })
+struct Calculator;
+
+impl ICalculator for Calculator {
+    fn double(&self, number: u32) -> Result<u32> {
+        number.checked_mul(2).ok_or(os::OUT_OF_RESOURCE)
+    }
+
+    fn sum(&self, numbers: InArray<'_, u32>) -> Result<u32> {
+        Ok(numbers.iter().sum())
+    }
 }
 
 fn check_sessions() {
-    let (server, client) = expect_success(create_session(false, 0));
+    static SERVER: ServerManager<0, 2> = ServerManager::new();
+
     let options = ThreadOptions::new("server", PRIORITY);
-    let server = WORKERS[0].spawn(&options, move || {
-        let mut holders = [MultiWaitHolder::for_handle(server.raw())];
-        let mut reply_target = None;
-        write_message(0);
-        loop {
-            // SAFETY: the message is valid and refers to no memory.
-            #[allow(unsafe_code)]
-            let result = unsafe { reply_and_receive(&mut holders, reply_target) };
-            match result {
-                Ok(_) => write_message(read_message() * 2),
-                Err(closed) => {
-                    assert_eq!(closed.error, os::SESSION_CLOSED_FOR_RECEIVE);
-                    assert_eq!(closed.index, Some(0));
-                    break;
-                }
-            }
-            reply_target = Some(server.raw());
-        }
-    });
-    let send = |number| {
-        write_message(number);
-        // SAFETY: the message is valid and refers to no memory.
-        #[allow(unsafe_code)]
-        let result = unsafe { send_sync_request(client.raw()) };
-        result.map(|()| read_message())
-    };
+    let server = expect_success(WORKERS[0].spawn(&options, || SERVER.run()));
+    let object = Object::<dyn ICalculator>::from_static(&Calculator);
+    let session = expect_success(SERVER.connect(object).and_then(Session::new));
+    let client = CalculatorClient::from(session);
     for number in 1..100 {
-        assert_eq!(send(number), Ok(number * 2));
+        assert_eq!(client.double(number), Ok(number * 2));
     }
-    let raw = client.raw();
-    expect_success(client.close());
-    expect_success(server).join();
-    // SAFETY: the kernel rejects the closed handle.
-    #[allow(unsafe_code)]
-    let result = unsafe { send_sync_request(raw) };
-    assert_eq!(result, Err(svc::INVALID_HANDLE));
+    assert_eq!(client.double(u32::MAX), Err(os::OUT_OF_RESOURCE));
+    assert_eq!(client.sum(&[1, 20, 300]), Ok(321));
+    drop(client);
+    SERVER.request_stop();
+    server.join();
 }
 
 fn check_memory_heap() {
@@ -275,41 +245,54 @@ fn check_transfer_memory() {
         lent.map(MemoryPermission::READ),
         Err(os::INVALID_TRANSFER_MEMORY_STATE)
     );
-    let mapped = expect_success(lent.map(MemoryPermission::NONE)).cast::<u8>();
-    // SAFETY: The memory is mapped, and nothing else uses it.
-    #[allow(unsafe_code)]
-    let value = unsafe { mapped.read_volatile() };
-    assert_eq!(value, 77);
+    expect_success(lent.map(MemoryPermission::NONE));
+    assert_eq!(lent.read::<u32>(0), 77);
+    lent.write(0x10, &[1_u64, 2]);
+    assert_eq!(lent.read::<[u32; 4]>(0x10), [1, 0, 2, 0]);
 }
 
 fn check_standard_allocator() {
     static BLOCKS: StandardAllocator = StandardAllocator::new();
-    static MEMORY: StaticMemory<0x1_0000> = StaticMemory::new();
-    BLOCKS.initialize(MEMORY.take());
-    let free = BLOCKS.total_free_size();
-    let mut count = 0;
-    for size in [0x18, 0x400, 0x2345] {
-        let layout = Layout::from_size_align(size, 8).expect("a valid layout");
-        for block in (0..50).map_while(|_| BLOCKS.allocate(layout)) {
-            assert!(BLOCKS.size_of(block.as_ptr()) >= Some(size));
-            count += 1;
+    static MEMORY: StaticMemory<0x2_0000> = StaticMemory::new();
+
+    /// Threads keep free blocks for themselves, so most of this happens without the lock.
+    fn allocate() {
+        for round in 0..100_usize {
+            let mut numbers = Vec::new_in(&BLOCKS);
+            for number in 0..100 {
+                numbers.push(Box::new_in(round + number, &BLOCKS));
+            }
+            let sum: usize = numbers.iter().map(|number| **number).sum();
+            assert_eq!(sum, 100 * round + 4950);
         }
     }
-    assert!(count > 60);
-    let mut blocks = Vec::new();
-    BLOCKS.for_each_block(|block, _| blocks.push(block));
-    assert_eq!(blocks.len(), count);
-    for block in blocks {
-        // SAFETY: Nothing uses the block.
-        #[allow(unsafe_code)]
-        unsafe {
-            BLOCKS.free(block)
-        };
-    }
+
+    BLOCKS.initialize_with_thread_cache(MEMORY.take());
+    let nothing = BLOCKS.summary();
+    let free = BLOCKS.total_free_size();
+    let options = ThreadOptions::new("allocator", PRIORITY);
+    let threads = WORKERS
+        .each_ref()
+        .map(|storage| expect_success(storage.spawn(&options, allocate)));
+    threads.into_iter().for_each(JoinHandle::join);
     assert_eq!(BLOCKS.total_free_size(), free);
+
+    allocate();
+    let large = Vec::<u8, _>::with_capacity_in(0x2345, &BLOCKS);
+    let summary = BLOCKS.summary();
+    assert_eq!((summary.count, summary.size), (1, 0x3000));
+    drop(large);
+    assert_eq!(BLOCKS.summary(), nothing);
 }
 
-const CHECKS: [(&str, fn()); 10] = [
+#[cfg(target_os = "horizon")]
+fn check_backtrace() {
+    let mut addresses = [0; 8];
+    // At least the runtime and the entry point have called this.
+    assert!(ams_runtime::backtrace(&mut addresses).len() >= 2);
+}
+
+const CHECKS: &[(&str, fn())] = &[
     ("heap", check_heap),
     ("threads", check_threads),
     ("new threads on the heap", check_new_threads_on_the_heap),
@@ -320,6 +303,8 @@ const CHECKS: [(&str, fn()); 10] = [
     ("memory heap", check_memory_heap),
     ("transfer memory", check_transfer_memory),
     ("standard allocator", check_standard_allocator),
+    #[cfg(target_os = "horizon")]
+    ("backtrace", check_backtrace),
 ];
 
 struct Example;
