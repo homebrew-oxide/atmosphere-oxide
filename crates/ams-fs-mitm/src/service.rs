@@ -13,8 +13,7 @@ use ams_fs_client::{
 };
 use ams_fssrv::ProgramIndexMap;
 use ams_fssrv_adapters::{
-    FileSystemInterfaceAdapter, FileSystemObjectPools, StorageInterfaceAdapter,
-    StorageInterfaceAdapterForBatchRead,
+    FileSystemInterfaceAdapter, StorageInterfaceAdapter, StorageInterfaceAdapterForBatchRead,
 };
 use ams_fssrv_sf::{
     FileSystemClient, IFileSystem, IStorage, IStorageForBatchRead, Path as EncodedPath,
@@ -25,16 +24,17 @@ use ams_ncm_types::{DataId, ProgramId, StorageId, SystemAppletId, SystemProgramI
 use ams_os::Mutex;
 use ams_pm::Information;
 use ams_results::sm::mitm::SHOULD_FORWARD_TO_SESSION;
-use ams_results::{Error, Result, fs, svc};
+use ams_results::{Result, svc};
 use ams_sf::{
-    Connection, ForwardObject, ForwardSession, InBuffer, InStruct, Object, ObjectId, ObjectPool,
-    ObjectWithId, mitm_interface,
+    Connection, ForwardObject, ForwardSession, InBuffer, InStruct, Object, ObjectId, ObjectWithId,
+    mitm_interface,
 };
 use ams_sm::{MitmProcessInfo, ServiceManager};
 
 use crate::configuration;
 use crate::file_systems::{LayeredFileSystem, open_save_data};
 use crate::layered::LayeredStorage;
+use crate::objects::{NO_MEMORY, Objects, OpenFiles};
 use crate::storage::{
     Boot0Storage, CalibrationBinaryStorage, CustomPublicKeyBoot0Storage, FakeCalibration,
     SECURE_BACKUP, has_custom_public_key,
@@ -124,26 +124,18 @@ impl FakeCalibration for Prodinfo {
     }
 }
 
-const MAX_FILE_SYSTEMS: usize = 0x100;
-const MAX_FILES: usize = 0x400;
-const MAX_DIRECTORIES: usize = 0x100;
-const MAX_STORAGES: usize = 0x400;
-
-const NO_MEMORY: Error = fs::ALLOCATION_MEMORY_FAILED_ALLOCATE_SHARED;
-
 /// Makes the object of a client for a file system. It has the ID of an object of the real service.
 #[doc(alias = "MakeSharedFileSystem")]
 fn serve_file_system(
     file_system: impl FileSystem + 'static,
     id: Option<ObjectId>,
 ) -> Result<ObjectWithId<dyn IFileSystem>> {
-    static FILE_SYSTEMS: ObjectPool<FileSystemInterfaceAdapter, MAX_FILE_SYSTEMS> =
-        ObjectPool::new();
-    static FILES: FileSystemObjectPools<MAX_FILES, MAX_DIRECTORIES> = FileSystemObjectPools::new();
+    static FILE_SYSTEMS: Objects<FileSystemInterfaceAdapter> = Objects::new();
+    static FILES: OpenFiles = OpenFiles::new();
 
     let adapter = FileSystemInterfaceAdapter::new(try_arc(file_system, NO_MEMORY)?, &FILES);
-    let object = FILE_SYSTEMS.insert(adapter).ok_or(NO_MEMORY)?;
-    Ok(ObjectWithId(object, id))
+    let object = FILE_SYSTEMS.insert_with(|block| block.insert(adapter));
+    Ok(ObjectWithId(object.ok_or(NO_MEMORY)?, id))
 }
 
 #[doc(alias = "MakeSharedStorage")]
@@ -151,11 +143,11 @@ fn serve_storage(
     storage: impl Storage + 'static,
     id: Option<ObjectId>,
 ) -> Result<ObjectWithId<dyn IStorage>> {
-    static STORAGES: ObjectPool<StorageInterfaceAdapter, MAX_STORAGES> = ObjectPool::new();
+    static STORAGES: Objects<StorageInterfaceAdapter> = Objects::new();
 
     let adapter = StorageInterfaceAdapter::new(try_arc(storage, NO_MEMORY)?);
-    let object = STORAGES.insert(adapter).ok_or(NO_MEMORY)?;
-    Ok(ObjectWithId(object, id))
+    let object = STORAGES.insert_with(|block| block.insert(adapter));
+    Ok(ObjectWithId(object.ok_or(NO_MEMORY)?, id))
 }
 
 #[doc(alias = "MakeSharedStorageForBatchRead")]
@@ -163,12 +155,11 @@ fn serve_storage_for_batch_read(
     storage: LayeredStorage,
     id: Option<ObjectId>,
 ) -> Result<ObjectWithId<dyn IStorageForBatchRead>> {
-    static STORAGES: ObjectPool<StorageInterfaceAdapterForBatchRead, MAX_STORAGES> =
-        ObjectPool::new();
+    static STORAGES: Objects<StorageInterfaceAdapterForBatchRead> = Objects::new();
 
     let adapter = StorageInterfaceAdapterForBatchRead::new(try_arc(storage, NO_MEMORY)?);
-    let object = STORAGES.insert(adapter).ok_or(NO_MEMORY)?;
-    Ok(ObjectWithId(object, id))
+    let object = STORAGES.insert_with(|block| block.insert(adapter));
+    Ok(ObjectWithId(object.ok_or(NO_MEMORY)?, id))
 }
 
 /// Opens the SD card with the session of this program. The ID of the object is in no other domain of

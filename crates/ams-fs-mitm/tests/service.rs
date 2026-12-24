@@ -21,7 +21,7 @@ use ams_mitm_mock::MockConsole;
 use ams_ncm_types::{DataId, ProgramId, StorageId, SystemAppletId, SystemProgramId, WebAppletId};
 use ams_os::thread;
 use ams_results::{Result, fs};
-use ams_sf::{Connection, Session};
+use ams_sf::{Connection, DomainObject, Session};
 use ams_sm::OverrideFlags;
 use ams_sm_mock::spawn;
 use ams_svc_user::simulation;
@@ -199,6 +199,7 @@ fn clients_get_what_is_on_the_sd_card() {
         test.partitions_are_protected();
         test.save_data_go_to_the_sd_card();
         test.browsers_show_pages_of_the_sd_card();
+        test.only_the_memory_limits_the_files();
         test.large_games_give_memory(&layered[3]);
     });
 }
@@ -650,6 +651,32 @@ impl Test {
             }
         }
         drop((client_of_browser, without_override));
+        assert_eq!(self.real.open_objects(), 0);
+        self.real.take_calls();
+    }
+
+    /// Opens the web pages of a program in a domain, where a client can have many objects.
+    fn open_pages_in_domain() -> (
+        RealClient<DomainObject<'static>>,
+        RemoteFileSystem<DomainObject<'static>>,
+    ) {
+        let browser = client_of(ProgramId(WebAppletId::OFFLINE_WEB.0));
+        let domain = MANAGER.connect_as(NAME, browser).into_domain().unwrap();
+        let client = RealClient::from(Box::leak(Box::new(domain)).root());
+        let pages = client.open_file_system_with_patch(PROGRAM, FileSystemProxyType::MANUAL);
+        let pages = remote_file_system(pages);
+        (client, pages)
+    }
+
+    fn only_the_memory_limits_the_files(&self) {
+        let (client, pages) = Self::open_pages_in_domain();
+        let file = || pages.open_file(path("/page"), OpenMode::READ).unwrap();
+        let files: Vec<_> = (0..1100).map(|_| file()).collect();
+        let directory = || pages.open_directory(Path::ROOT, OpenDirectoryMode::ALL);
+        let directories: Vec<_> = (0..300).map(|_| directory().unwrap()).collect();
+        assert!(files.iter().all(|file| file.size() == Ok(16)));
+        assert!(directories.iter().all(|entry| entry.entry_count() == Ok(1)));
+        drop((files, directories, pages, client));
         assert_eq!(self.real.open_objects(), 0);
         self.real.take_calls();
     }

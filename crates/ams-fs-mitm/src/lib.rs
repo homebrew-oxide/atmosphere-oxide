@@ -27,6 +27,7 @@ mod file_systems;
 pub mod heap;
 mod layered;
 mod module;
+mod objects;
 pub mod romfs;
 mod service;
 pub mod storage;

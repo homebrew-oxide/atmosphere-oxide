@@ -110,7 +110,7 @@ pub struct Real {
     storages: ObjectPool<StorageInterfaceAdapter, 0x20>,
     batch_storages: ObjectPool<Batch, 0x20>,
     file_systems: ObjectPool<FileSystemInterfaceAdapter, 0x20>,
-    pools: FileSystemObjectPools<0x20, 0x20>,
+    pools: FileSystemObjectPools<0x500, 0x200>,
 }
 
 #[derive(Default)]
@@ -468,7 +468,7 @@ pub fn start(
 ) {
     const SESSIONS: usize = 0x30;
     // The program has a session with the service that it turns into a domain.
-    static SERVER: ServerManager<1, SESSIONS, 0x800, 8, 0x100> = ServerManager::new();
+    static SERVER: ServerManager<1, SESSIONS, 0x800, 8, 0x800> = ServerManager::new();
     static INFORMATION_SERVER: ServerManager<1, 4> = ServerManager::new();
     static MEMLET_SERVER: ServerManager<1, 4> = ServerManager::new();
 
