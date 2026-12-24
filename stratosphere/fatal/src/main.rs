@@ -158,7 +158,7 @@ mod horizon {
             draw(bytemuck::cast_slice_mut(image), &self.font, incident);
             lend_image(bytemuck::cast_slice_mut(image));
             // The picture is gone when this is.
-            mem::forget(show(&self.clients));
+            mem::forget(expect(show(&self.clients)));
         }
     }
 
