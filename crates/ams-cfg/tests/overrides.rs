@@ -166,6 +166,26 @@ fn the_file_selects_programs_and_buttons() {
 }
 
 #[test]
+fn homebrew_gets_the_address_space_of_the_original() {
+    let no_reserved = OverrideFlags::ADDRESS_SPACE_32_BIT_NO_RESERVED;
+    let sizes = [
+        ("39_BIT", BITS_39),
+        ("39", BITS_39),
+        ("36", OverrideFlags::ADDRESS_SPACE_64_BIT_36),
+        ("32", OverrideFlags::empty()),
+        ("42", OverrideFlags::from_bits_retain(4 << 3)),
+        ("32_bit_no_alias", no_reserved),
+        ("32_no_alias", BITS_39),
+        ("39bit", no_reserved),
+    ];
+    for (text, flags) in sizes {
+        let config = format!("[hbl_config]\noverride_any_app_address_space={text}");
+        let test = Test::with_config(&config);
+        assert_eq!(test.flags(GAME, R), HBL | flags | SPECIFIC, "{text}");
+    }
+}
+
+#[test]
 fn the_file_is_read_again_for_every_program() {
     let test = Test::with_config("[hbl_config]\noverride_any_app=false\npath=a");
     assert_eq!(test.flags(GAME, R), SPECIFIC | CHEATS);

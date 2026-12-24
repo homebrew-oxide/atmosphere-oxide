@@ -276,6 +276,10 @@ fn parse_hex(text: &[u8]) -> u64 {
         .unwrap_or(u64::MAX)
 }
 
+/// Parses the size of the address space of homebrew.
+///
+/// Every unknown text means 32 bits without reserved regions, also `32_no_map` and the like. Upstream
+/// forgot a comparison for `32_no_alias`, so that one is not the same. Files can depend on both.
 #[doc(alias = "ParseOverrideAddressSpace")]
 fn parse_address_space(value: &[u8]) -> OverrideFlags {
     let is_any = |names: &[&str]| {
@@ -283,25 +287,16 @@ fn parse_address_space(value: &[u8]) -> OverrideFlags {
             .iter()
             .any(|name| value.eq_ignore_ascii_case(name.as_bytes()))
     };
-    if is_any(&["42_bit", "42"]) {
+    if is_any(&["39_bit", "39", "32_no_alias"]) {
+        OverrideFlags::ADDRESS_SPACE_64_BIT_39
+    } else if is_any(&["42_bit", "42"]) {
         ADDRESS_SPACE_64_BIT_42
     } else if is_any(&["36_bit", "36"]) {
         OverrideFlags::ADDRESS_SPACE_64_BIT_36
     } else if is_any(&["32_bit", "32"]) {
         OverrideFlags::empty()
-    } else if is_any(&[
-        "32_bit_without_alias",
-        "32_bit_no_alias",
-        "32_without_alias",
-        "32_no_alias",
-        "32_bit_without_map",
-        "32_bit_no_map",
-        "32_without_map",
-        "32_no_map",
-    ]) {
-        OverrideFlags::ADDRESS_SPACE_32_BIT_NO_RESERVED
     } else {
-        OverrideFlags::ADDRESS_SPACE_64_BIT_39
+        OverrideFlags::ADDRESS_SPACE_32_BIT_NO_RESERVED
     }
 }
 
