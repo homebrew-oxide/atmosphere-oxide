@@ -25,7 +25,7 @@ use crate::types::{
     StringDescriptor,
 };
 
-/// An object of the service. Dropping this does not close the object.
+/// An object of the service. Dropping this does not close the object, [`Service::close`] does.
 struct Remote<'a> {
     domain: &'a Domain,
     id: ObjectId,
@@ -141,6 +141,11 @@ impl Service {
             domain: &self.domain,
             id,
         }
+    }
+
+    /// Closes an object. If this fails, the service does so at the end of the session.
+    fn close(&self, id: ObjectId) {
+        let _ = self.domain.close_object(id);
     }
 
     fn client(&self) -> DsServiceClient<Remote<'_>> {
@@ -534,6 +539,7 @@ impl Drop for Interface {
     #[doc(alias = "DeleteInterface")]
     fn drop(&mut self) {
         self.service.interfaces.lock()[usize::from(self.number)] = None;
+        self.service.close(self.id);
     }
 }
 
@@ -652,5 +658,6 @@ impl Drop for Endpoint {
             }
             self.completion.clear();
         }
+        self.service.close(self.id);
     }
 }

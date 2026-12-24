@@ -695,6 +695,17 @@ fn waits_for_transfers_of_a_dropped_endpoint() {
 }
 
 #[test]
+fn closes_the_objects_of_the_service() {
+    with_device(|_, device, _| {
+        // The server has room for 16 objects.
+        for _ in 0..20 {
+            let interface = device.register_interface(1).unwrap();
+            interface.register_endpoint(1).unwrap();
+        }
+    });
+}
+
+#[test]
 fn answers_control_transfers() {
     with_device(|_, device, model| {
         let interface = device.register_interface(1).unwrap();
