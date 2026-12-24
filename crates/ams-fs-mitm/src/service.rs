@@ -124,10 +124,10 @@ impl FakeCalibration for Prodinfo {
     }
 }
 
-const MAX_FILE_SYSTEMS: usize = 0x40;
+const MAX_FILE_SYSTEMS: usize = 0x100;
 const MAX_FILES: usize = 0x400;
 const MAX_DIRECTORIES: usize = 0x100;
-const MAX_STORAGES: usize = 0x100;
+const MAX_STORAGES: usize = 0x400;
 
 const NO_MEMORY: Error = fs::ALLOCATION_MEMORY_FAILED_ALLOCATE_SHARED;
 
