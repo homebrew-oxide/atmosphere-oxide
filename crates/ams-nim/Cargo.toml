@@ -13,5 +13,9 @@ ams-sm.workspace = true
 ams-util.workspace = true
 bytemuck.workspace = true
 
+[dev-dependencies]
+ams-os.workspace = true
+ams-svc-user.workspace = true
+
 [lints]
 workspace = true

@@ -14,5 +14,11 @@ ams-results.workspace = true
 ams-sf.workspace = true
 ams-sm.workspace = true
 
+[dev-dependencies]
+ams-fs.workspace = true
+ams-fs-mock.workspace = true
+ams-svc-user.workspace = true
+bytemuck.workspace = true
+
 [lints]
 workspace = true
