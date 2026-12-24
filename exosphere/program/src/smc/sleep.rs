@@ -255,9 +255,9 @@ impl<P: Platform> Monitor<P> {
         let (input, output) = memory.secure_memory();
         let data = Output::To { output, input };
         engine.encrypt_aes_cbc(key_slots::TZRAM_SAVE_KEY, KeySize::Bits256, data, &[0; 16]);
-        // With the key of the encryption, as upstream does it, the MAC would only
-        // depend on the last encrypted block.
-        let mac = engine.aes_cmac(key_slots::TZRAM_SAVE_KEK, KeySize::Bits256, input);
+        // The warm boot firmware can come from the original, so the MAC is the same.
+        // As it has the key of the encryption, it only protects the last block.
+        let mac = engine.aes_cmac(key_slots::TZRAM_SAVE_KEY, KeySize::Bits256, input);
         memory.store_work_memory();
         self.hide_block(
             &CMAC,
@@ -476,7 +476,7 @@ mod tests {
         };
         let key = |slot: AesKeySlot| Aes256::new(&setup.engine.aes_slot(slot.index()).key);
         assert_ne!(block(&KEY_SOURCE), [0; 16]);
-        let mac = Cmac::mac(key(key_slots::TZRAM_SAVE_KEK), &memory.secure);
+        let mac = Cmac::mac(key(key_slots::TZRAM_SAVE_KEY), &memory.secure);
         assert_eq!(block(&CMAC), mac);
         let mut data = memory.stored;
         let mut cbc = CbcDecryptor::new(key(key_slots::TZRAM_SAVE_KEY), &[0; 16]);

@@ -63,9 +63,8 @@ impl<P: Platform> Devices<'_, P> {
             input: self.encrypted_memory,
         };
         engine.decrypt_aes_cbc(key_slots::TZRAM_SAVE_KEY, KeySize::Bits256, data, &[0; 16]);
-        // Another key than for the encryption makes the MAC depend on all blocks.
         let mac = engine.aes_cmac(
-            key_slots::TZRAM_SAVE_KEK,
+            key_slots::TZRAM_SAVE_KEY,
             KeySize::Bits256,
             self.secure_memory,
         );
@@ -162,7 +161,8 @@ mod tests {
     fn refuses_memory_that_has_changed() {
         let console = Console::new(ICOSA);
         let mut memory = console.sleep();
-        memory.encrypted[0] ^= 1;
+        // The MAC has the key of the encryption, so it only finds changes here.
+        *memory.encrypted.last_mut().unwrap() ^= 1;
         console.devices(&mut memory).restore_secure_memory();
     }
 

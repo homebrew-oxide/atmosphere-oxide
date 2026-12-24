@@ -99,7 +99,7 @@ impl Console {
         Aes256::new(&KEY_ENCRYPTION_KEY).decrypt_block(block);
 
         let mut encrypted = Self::secure_memory();
-        let mac = Cmac::mac(Aes256::new(&KEY_ENCRYPTION_KEY), &encrypted);
+        let mac = Cmac::mac(Aes256::new(&key), &encrypted);
         CbcEncryptor::new(Aes256::new(&key), &[0; 16]).encrypt_blocks(encrypted.as_chunks_mut().0);
         self.store_block(pmc::SECURE_SCRATCH24, &KEY_SOURCE);
         self.store_block(pmc::SECURE_SCRATCH112, &mac);
