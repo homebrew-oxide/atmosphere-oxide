@@ -25,6 +25,9 @@ pub mod simulation;
 use core::sync::atomic::Ordering::Relaxed;
 
 pub use ams_results::{Error, Result};
+pub use ams_svc::lp64::{
+    DebugEventInfo, LastThreadContext, PhysicalMemoryInfo, SecureMonitorArguments,
+};
 pub use ams_svc::*;
 pub use handle::OwnedHandle;
 #[cfg(target_os = "horizon")]
