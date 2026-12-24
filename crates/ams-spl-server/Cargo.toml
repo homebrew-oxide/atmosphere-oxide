@@ -22,6 +22,10 @@ ams-dd-user.workspace = true
 ams-runtime.workspace = true
 
 [dev-dependencies]
+ams-common.workspace = true
+ams-fs.workspace = true
+ams-fssrv.workspace = true
+ams-fssystem.workspace = true
 ams-svc-user.workspace = true
 
 [lints]

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-//! Prepares a program on a console for developers.
+//! Prepares a file system server on a console for developers.
 
-#[allow(dead_code, reason = "another crate has more tests")]
-#[path = "../../ams-spl-server/tests/common/mod.rs"]
+#[allow(dead_code, reason = "the other test uses the rest")]
 mod common;
 
 use std::sync::Arc;

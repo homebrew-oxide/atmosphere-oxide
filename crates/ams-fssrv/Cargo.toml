@@ -28,7 +28,6 @@ bytemuck.workspace = true
 [dev-dependencies]
 ams-common.workspace = true
 ams-smc.workspace = true
-ams-spl-server.workspace = true
 ams-svc.workspace = true
 
 [lints]

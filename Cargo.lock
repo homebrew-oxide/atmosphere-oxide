@@ -578,7 +578,6 @@ dependencies = [
  "ams-sm",
  "ams-smc",
  "ams-spl",
- "ams-spl-server",
  "ams-svc",
  "ams-svc-user",
  "bitflags",
@@ -1635,8 +1634,12 @@ dependencies = [
 name = "ams-spl-server"
 version = "0.1.0"
 dependencies = [
+ "ams-common",
  "ams-crypto",
  "ams-dd-user",
+ "ams-fs",
+ "ams-fssrv",
+ "ams-fssystem",
  "ams-os",
  "ams-results",
  "ams-runtime",
