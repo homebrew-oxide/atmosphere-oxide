@@ -113,9 +113,10 @@ fn damaged_archives_are_errors() {
     };
     assert_eq!(load(EXAMPLE, 2), Ok(2));
     assert_eq!(load(EXAMPLE, 1), Err(kvdb::OUT_OF_KEY_RESOURCE));
+    let is_expected = |error| [kvdb::INVALID_KEY_VALUE, kvdb::ALLOCATION_FAILED].contains(&error);
     for length in 0..EXAMPLE.len() {
         let result = load(&EXAMPLE[..length], 2);
-        assert_eq!(result, Err(kvdb::INVALID_KEY_VALUE), "{length}");
+        assert!(result.is_err_and(is_expected), "{length}");
     }
     for index in 0..EXAMPLE.len() {
         for bit in 0..8 {
@@ -124,7 +125,7 @@ fn damaged_archives_are_errors() {
             // Changed keys, values and padding still are an archive.
             match load(&bytes, 2) {
                 Ok(count) => assert!(count <= 2),
-                Err(error) => assert_eq!(error, kvdb::INVALID_KEY_VALUE),
+                Err(error) => assert!(is_expected(error)),
             }
         }
     }

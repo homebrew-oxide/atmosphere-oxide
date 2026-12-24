@@ -69,7 +69,10 @@ impl<'a> ArchiveReader<'a> {
             return Err(kvdb::INVALID_KEY_VALUE);
         }
         let key = self.read(header.key_size as usize)?;
-        let value = self.read(header.value_size as usize)?;
+        // The original has no memory for a value that is larger than the archive.
+        let value = self
+            .read(header.value_size as usize)
+            .map_err(|_| kvdb::ALLOCATION_FAILED)?;
         Ok((key, value))
     }
 

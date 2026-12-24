@@ -534,11 +534,9 @@ fn damaged_files_do_not_panic() {
     }
     for size in 0..file.len() {
         files.write(FILE, &file[..size]);
-        assert_eq!(
-            open_in(&files, heap).map(|_| ()),
-            Err(kvdb::INVALID_KEY_VALUE),
-            "{size:#x}"
-        );
+        let error = open_in(&files, heap).unwrap_err();
+        let expected = [kvdb::INVALID_KEY_VALUE, kvdb::ALLOCATION_FAILED];
+        assert!(expected.contains(&error), "{size:#x}");
     }
     assert_eq!(heap.state().total_free_size, free, "nothing leaks");
 }
