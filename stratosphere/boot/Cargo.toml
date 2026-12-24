@@ -1,0 +1,56 @@
+[package]
+name = "boot"
+description = "The program that prepares the hardware and checks the battery before the system starts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ams_boot"
+
+[dependencies]
+ams-cal.workspace = true
+ams-common.workspace = true
+ams-dd.workspace = true
+ams-display.workspace = true
+ams-exo-soc.workspace = true
+ams-fs.workspace = true
+ams-gpio.workspace = true
+ams-i2c.workspace = true
+ams-os.workspace = true
+ams-pcv.workspace = true
+ams-pinmux.workspace = true
+ams-powctl.workspace = true
+ams-pwm.workspace = true
+ams-reg.workspace = true
+ams-results.workspace = true
+ams-smc.workspace = true
+ams-spl.workspace = true
+ams-tegra.workspace = true
+ams-util.workspace = true
+ams-wec.workspace = true
+bytemuck.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-dd-user.workspace = true
+ams-ddsf.workspace = true
+ams-fs-client.workspace = true
+ams-mem.workspace = true
+ams-ncm.workspace = true
+ams-ncm-types.workspace = true
+ams-pm.workspace = true
+ams-runtime.workspace = true
+ams-sm.workspace = true
+ams-svc.workspace = true
+ams-updater.workspace = true
+
+[build-dependencies]
+ams-key-input.workspace = true
+
+[dev-dependencies]
+ams-exo-mock.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true

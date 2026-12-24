@@ -1587,6 +1587,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "boot"
+version = "0.1.0"
+dependencies = [
+ "ams-cal",
+ "ams-common",
+ "ams-dd",
+ "ams-dd-user",
+ "ams-ddsf",
+ "ams-display",
+ "ams-exo-mock",
+ "ams-exo-soc",
+ "ams-fs",
+ "ams-fs-client",
+ "ams-gpio",
+ "ams-i2c",
+ "ams-key-input",
+ "ams-mem",
+ "ams-ncm",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-pcv",
+ "ams-pinmux",
+ "ams-pm",
+ "ams-powctl",
+ "ams-pwm",
+ "ams-reg",
+ "ams-results",
+ "ams-runtime",
+ "ams-sm",
+ "ams-smc",
+ "ams-spl",
+ "ams-svc",
+ "ams-svc-user",
+ "ams-tegra",
+ "ams-updater",
+ "ams-util",
+ "ams-wec",
+ "bytemuck",
+]
+
+[[package]]
 name = "bytemuck"
 version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
