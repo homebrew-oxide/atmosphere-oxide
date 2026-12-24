@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-//! The compression of the segments of initial processes.
+//! BLZ, the compression of the segments of initial processes.
+
+use crate::Error;
 
 const FOOTER_SIZE: usize = 12;
 
 /// Unpacks a segment in place, from its end to its start.
 ///
 /// The packed data is at the start of the segment, whose length is the size
-/// after unpacking. Returns nothing if the data is damaged, and leaves the
-/// segment in any state then.
+/// after unpacking.
 #[doc(alias = "BlzUncompress")]
-#[must_use]
-pub fn uncompress(segment: &mut [u8], packed_size: usize) -> Option<()> {
+pub fn decompress_in_place(segment: &mut [u8], packed_size: usize) -> Result<(), Error> {
+    unpack(segment, packed_size).ok_or(Error::Corrupted)
+}
+
+fn unpack(segment: &mut [u8], packed_size: usize) -> Option<()> {
     let footer = segment.get(..packed_size)?.last_chunk::<FOOTER_SIZE>()?;
     let word = |index: usize| {
         let word = [0, 1, 2, 3].map(|byte| footer[index * 4 + byte]);
@@ -67,11 +71,11 @@ mod tests {
         numbers.collect()
     }
 
-    fn unpack(packed: &[u8], size: usize) -> Option<Vec<u8>> {
+    fn decompress(packed: &[u8], size: usize) -> Result<Vec<u8>, Error> {
         let mut segment = packed.to_vec();
         segment.resize(size.max(packed.len()), 0xEE);
-        uncompress(&mut segment, packed.len())?;
-        Some(segment)
+        decompress_in_place(&mut segment, packed.len())?;
+        Ok(segment)
     }
 
     #[test]
@@ -79,20 +83,20 @@ mod tests {
         let text = text();
         let packed = ams_pack::blz::compress(&text);
         assert!(packed.len() < text.len());
-        assert_eq!(unpack(&packed, text.len()), Some(text));
+        assert_eq!(decompress(&packed, text.len()), Ok(text));
     }
 
     #[test]
     fn refuses_damaged_data() {
         let text = text();
         let packed = ams_pack::blz::compress(&text);
-        assert_eq!(unpack(&packed, text.len() + 1), None);
-        assert_eq!(unpack(&packed[..8], text.len()), None);
+        assert_eq!(decompress(&packed, text.len() + 1), Err(Error::Corrupted));
+        assert_eq!(decompress(&packed[..8], text.len()), Err(Error::Corrupted));
         for position in 0..packed.len() * 8 {
             let mut damaged = packed.clone();
             damaged[position / 8] ^= 1 << (position % 8);
             // The result does not matter, as long as there is one.
-            let _ = unpack(&damaged, text.len());
+            let _ = decompress(&damaged, text.len());
         }
     }
 }

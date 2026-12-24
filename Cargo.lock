@@ -129,6 +129,7 @@ dependencies = [
 name = "ams-compression"
 version = "0.1.0"
 dependencies = [
+ "ams-pack",
  "ams-util",
  "lz4_flex",
  "ruzstd",
@@ -560,6 +561,7 @@ name = "ams-fusee-core"
 version = "0.1.0"
 dependencies = [
  "ams-common",
+ "ams-compression",
  "ams-crypto",
  "ams-dd",
  "ams-emummc",
@@ -568,7 +570,6 @@ dependencies = [
  "ams-exo-se",
  "ams-exo-se-model",
  "ams-exo-soc",
- "ams-pack",
  "ams-reg",
  "ams-tegra",
  "ams-util",

@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 ams-common.workspace = true
+ams-compression.workspace = true
 ams-crypto.workspace = true
 ams-dd.workspace = true
 ams-emummc.workspace = true
@@ -26,7 +27,6 @@ ams-exo-se-model = { workspace = true, optional = true }
 [target.'cfg(not(any(target_os = "horizon", target_os = "none")))'.dev-dependencies]
 ams-exo-mock.workspace = true
 ams-exo-se-model.workspace = true
-ams-pack = { path = "../../crates/ams-pack" }
 
 [features]
 # A console with made up keys, for the tests of other crates.

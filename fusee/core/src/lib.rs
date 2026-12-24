@@ -14,7 +14,6 @@
 #[cfg(any(test, feature = "testing"))]
 extern crate std;
 
-mod blz;
 pub mod emummc;
 mod error;
 pub mod fs_version;

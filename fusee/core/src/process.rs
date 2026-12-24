@@ -6,12 +6,13 @@
 use core::ops::Range;
 
 use ams_common::TargetFirmware;
+use ams_compression::blz;
 use ams_emummc::FsVersion;
 use ams_exo_boot::{BOOTLOADER_VERSION, Package2Header, Package2Meta, key_generation};
 use ams_exo_se::Sha256Hash;
 use bytemuck::{Pod, Zeroable};
 
-use crate::{Error, Result, blz, fs_version};
+use crate::{Error, Result, fs_version};
 
 #[doc(alias = "FsProgramId")]
 pub const FS_PROGRAM_ID: u64 = 0x0100_0000_0000_0000;
@@ -475,7 +476,8 @@ fn append_file_system(
                 .checked_sub(data.len())
                 .ok_or(Error::DamagedFs)?;
             range.end = output.reserve(missing)?.end;
-            blz::uncompress(&mut output.data[range.clone()], data.len()).ok_or(Error::DamagedFs)?;
+            blz::decompress_in_place(&mut output.data[range.clone()], data.len())
+                .map_err(|_| Error::DamagedFs)?;
             segment.packed_size = segment.size;
         }
         segments[index] = range;

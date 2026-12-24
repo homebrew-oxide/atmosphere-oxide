@@ -3,18 +3,24 @@
 
 //! Compression without allocation.
 //!
+//! - [`blz`] has the segments of initial processes. The compressed data is at the start of the
+//!   buffer, and the output ends at its end.
 //! - [`lz4`] has blocks, and the frames that `ro` uses.
 //! - [`zstd`] has Zstandard, also with the entropy tables of the executables for newer systems.
 //!
-//! Both can decompress in place. The compressed data is at the end of the buffer then, and the
-//! output begins at its start. If the output would overwrite data that is still needed, the result
-//! is an error.
+//! The last two can also decompress in place. The compressed data is at the end of the buffer
+//! then, and the output begins at its start. If the output would overwrite data that is still
+//! needed, the result is an error.
 //!
 //! After an error the contents of the output are arbitrary.
 
 #![no_std]
 #![forbid(unsafe_code)]
 
+#[cfg(test)]
+extern crate std;
+
+pub mod blz;
 pub mod lz4;
 mod writer;
 mod xxhash;
