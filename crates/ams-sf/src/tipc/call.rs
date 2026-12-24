@@ -135,7 +135,7 @@ impl<'a> Call<'a> {
             _ => SpecialHeader::new(false, counts.copy_handles, counts.move_handles),
         };
         let raw_counts = MessageCounts {
-            raw: 1 + layout.output_size / 4,
+            raw: 1 + layout.output_size.div_ceil(4),
             ..MessageCounts::default()
         };
         let buffer = self.message.buffer;

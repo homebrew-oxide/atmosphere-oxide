@@ -239,9 +239,9 @@ fn check_handles_and_objects(service: &Service<Wire>) {
     compare(service, |it| it.move_handle());
     assert!(reply.data == 7 && reply.move_handle().unwrap().raw().is_valid());
 
-    // The value has two bytes, but the ID of an object always comes after a whole word.
+    // The value has two bytes, and the ID of an object comes right after it.
     let request = service.request(13).input(&40_u32);
-    let mut reply = request.transact::<u32>().unwrap();
+    let mut reply = request.transact::<u16>().unwrap();
     compare(service, |it| it.counter(40));
     assert_eq!(reply.data, 3);
     let counter = reply.object().unwrap();

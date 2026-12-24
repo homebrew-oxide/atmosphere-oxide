@@ -101,7 +101,7 @@ pub struct Layout {
     pub(crate) exact_input_size: usize,
     /// The size of the values in the request in bytes.
     pub(crate) input_size: usize,
-    /// The size of the values in the reply in bytes, which is a multiple of a word.
+    /// The size of the values in the reply in bytes. The IDs of objects follow without padding.
     pub(crate) output_size: usize,
     pub(crate) request: RequestCounts,
     pub(crate) reply: ReplyCounts,
@@ -287,8 +287,7 @@ impl Layout {
             }
             index += 1;
         }
-        let output_size = place_values(&values, is_cmif, &mut layout.outputs);
-        layout.output_size = usize::next_multiple_of(output_size, 4);
+        layout.output_size = place_values(&values, is_cmif, &mut layout.outputs);
 
         assert!(
             layout.request.copy_handles <= MAX_HANDLES,
