@@ -252,6 +252,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-fs-mitm"
+version = "0.1.0"
+dependencies = [
+ "ams-crypto",
+ "ams-fs",
+ "ams-fs-mock",
+ "ams-mem",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-svc",
+ "ams-svc-user",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-fs-mock"
 version = "0.1.0"
 dependencies = [
