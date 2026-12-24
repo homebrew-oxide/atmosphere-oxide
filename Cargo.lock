@@ -1667,6 +1667,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "pm"
+version = "0.1.0"
+dependencies = [
+ "ams-boot2",
+ "ams-fs",
+ "ams-fs-client",
+ "ams-fssrv-sf",
+ "ams-ldr",
+ "ams-mem",
+ "ams-mitm",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-pm",
+ "ams-results",
+ "ams-runtime",
+ "ams-sf",
+ "ams-sm",
+ "ams-spl",
+ "ams-svc",
+ "ams-svc-user",
+ "ams-util",
+ "bitflags",
+ "bytemuck",
+]
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"

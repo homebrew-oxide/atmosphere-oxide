@@ -1,0 +1,37 @@
+[package]
+name = "pm"
+description = "The process manager, which starts programs and watches them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ams_pm_server"
+
+[dependencies]
+ams-boot2.workspace = true
+ams-fs.workspace = true
+ams-ldr.workspace = true
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-pm.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-spl.workspace = true
+ams-svc.workspace = true
+ams-svc-user.workspace = true
+ams-util.workspace = true
+bitflags.workspace = true
+bytemuck.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-fs-client.workspace = true
+ams-fssrv-sf.workspace = true
+ams-mem.workspace = true
+ams-mitm.workspace = true
+ams-runtime.workspace = true
+
+[lints]
+workspace = true
