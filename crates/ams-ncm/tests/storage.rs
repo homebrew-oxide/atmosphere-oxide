@@ -297,6 +297,11 @@ fn strange_files_between_placeholders_are_an_error() {
             Err(ncm::INVALID_PLACE_HOLDER_FILE),
             "{name}"
         );
+        assert_eq!(
+            storage.list_place_holder(&mut []),
+            Err(ncm::INVALID_PLACE_HOLDER_FILE),
+            "{name}"
+        );
         storage.cleanup_all_place_holder().unwrap();
     }
 }

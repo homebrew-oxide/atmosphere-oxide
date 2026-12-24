@@ -269,8 +269,8 @@ impl ContentStorage for WritableContentStorage {
             depth,
             &mut |_, entry| {
                 if entry.entry_type() == DirectoryEntryType::FILE {
-                    let id = ids.get_mut(count).ok_or(ncm::BUFFER_INSUFFICIENT)?;
-                    *id = place_holder_id_of(entry)?;
+                    let id = place_holder_id_of(entry)?;
+                    *ids.get_mut(count).ok_or(ncm::BUFFER_INSUFFICIENT)? = id;
                     count += 1;
                 }
                 Ok(Visit::Continue)
