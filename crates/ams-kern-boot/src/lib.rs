@@ -14,6 +14,7 @@
 #![deny(unsafe_code)]
 
 pub mod arrangement;
+pub mod board;
 pub mod image;
 pub mod loader;
 pub mod machine;
