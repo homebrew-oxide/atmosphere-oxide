@@ -12,8 +12,9 @@ For users and authors of software who know Atmosphere. It lists what you can not
 | Crash reports | `esr` and part of the stack dump hold random data | Both are filled, and modules have names |
 | Fatal error screen on Mariko | Asks to contact the authors and names their Discord servers | Own font, and these hints are not there |
 | Moving a folder into itself on the SD card | Loses the folder | Refused |
-| Damaged SD cards | | A few unusual volumes mount in one firmware and not in the other |
 | Card read error while the parts of a file based emuMMC are counted | Goes on with a storage that is too small | Stops the console |
+
+A few unusual or damaged SD card volumes mount in one firmware and not in the other.
 
 ## Authors of mods
 

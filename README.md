@@ -36,7 +36,8 @@ You need [rustup](https://rustup.rs/), which reads `rust-toolchain.toml`, and gi
 git clone https://github.com/homebrew-oxide/atmosphere-oxide
 git clone https://github.com/homebrew-oxide/emummc-oxide
 git clone https://github.com/Atmosphere-NX/Atmosphere
-# Check out the version of Atmosphere that atmosphere-oxide/NOTICE names, then go on.
+# The version of Atmosphere that atmosphere-oxide/NOTICE names.
+git -C Atmosphere checkout 5a18bc2f00f87a53d229c65d8060e29eeff40b17
 cd atmosphere-oxide
 # Read the keys from the source of Atmosphere. Keep the file out of every repository.
 cargo ams-pack keys --from ../Atmosphere ../ams-keys.txt

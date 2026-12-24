@@ -4,7 +4,7 @@ For users and authors of homebrew, system modules, overlays, mods, cheats and pa
 
 ## Ran unchanged
 
-These programs were built from their sources with devkitA64 and the original libraries. They ran in a virtual machine on this firmware and on Atmosphere, with stand-ins for the services of the system. Both gave the same results. Requests and messages differed in a few places without effect.
+These programs were built from their sources with devkitA64 and the original libraries. They ran in a virtual machine on this firmware and on Atmosphere, where stand-ins took the place of the services of the system. Both gave the same results. Requests and messages differed in a few places without effect.
 
 | Software | Version | Kind |
 | --- | --- | --- |
@@ -23,6 +23,8 @@ These programs were built from their sources with devkitA64 and the original lib
 Parts of two more programs ran: the cheat client of EdiZon-Overlay (source of 2026-07-11) and the reboot code of aio-switch-updater 2.23.3.
 
 Own test programs also gave the same results on both: cheats through `dmnt:cht`, patches of a program and of a loaded module, and a crash report. A small system module built with the original libraries ran on one version of each range from 1.0.0 to 23.6.1.
+
+Modules that are built with [atmosphere-libs-oxide](https://github.com/homebrew-oxide/atmosphere-libs-oxide) also ran on the original Atmosphere in the same virtual machine.
 
 No program that draws on the screen ran, and nothing used real Bluetooth, USB or network.
 
