@@ -764,6 +764,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-htcfs"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-htc",
+ "ams-htclow",
+ "ams-htclow-mock",
+ "ams-mem",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+ "ams-tma",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-htclow"
 version = "0.1.0"
 dependencies = [

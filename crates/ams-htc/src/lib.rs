@@ -5,6 +5,7 @@
 //!
 //! - [`rpc`] sends requests over a channel of [`ams_htclow`]. The services for sockets use it too.
 //! - [`Misc`] reads variables of the computer and runs commands there.
+//! - [`keep_connected`] waits for computers for a service with its own channel.
 //! - [`Observer`] tells other programs whether there is a computer.
 
 #![no_std]
@@ -15,5 +16,6 @@ mod misc;
 mod observer;
 pub mod rpc;
 
+pub use channel::keep_connected;
 pub use misc::{Misc, MiscMemory};
 pub use observer::{Observer, Part};

@@ -353,4 +353,34 @@ impl<'a> Channel<'a> {
         }
         result
     }
+    /// Waits for data on two channels of the same [`Manager`]. Returns `true` if this one has at
+    /// least `size` bytes, or else `false` if `other` has some, or its connection has ended.
+    ///
+    /// # Errors
+    ///
+    /// [`INVALID_CHANNEL_STATE_DISCONNECTED`] if the connection of this channel ends before that.
+    ///
+    /// [`INVALID_CHANNEL_STATE_DISCONNECTED`]: ams_results::htclow::INVALID_CHANNEL_STATE_DISCONNECTED
+    pub fn wait_receive_or(&self, size: usize, other: &Channel<'_>) -> Result<bool> {
+        let tasks = self.manager.update(|State { mux, .. }, signals| {
+            let own = mux.begin_receive(signals, self.key, size)?;
+            match mux.begin_receive(signals, other.key, 1) {
+                Ok(other) => Ok([own, other]),
+                Err(error) => {
+                    let _ = mux.end_task(own);
+                    Err(error)
+                }
+            }
+        })?;
+        let [own, other] = tasks
+            .each_ref()
+            .map(|task| &self.manager.signals.tasks[task.index()]);
+        let is_own = wait_any(&mut [own.into(), other.into()]) == 0;
+        let mut state = self.manager.lock();
+        let [own, _] = tasks.map(|task| state.mux.end_task(task));
+        match is_own {
+            true => own.map(|()| true),
+            false => Ok(false),
+        }
+    }
 }

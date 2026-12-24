@@ -1,0 +1,26 @@
+[package]
+name = "ams-htcfs"
+description = "Files of a development computer, their service and a file system"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-fs.workspace = true
+ams-htc.workspace = true
+ams-htclow.workspace = true
+ams-mem.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-tma.workspace = true
+bytemuck.workspace = true
+
+[dev-dependencies]
+ams-htclow-mock.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true

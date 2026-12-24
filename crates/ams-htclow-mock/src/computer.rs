@@ -195,10 +195,16 @@ impl Computer {
 
     /// Sends data over a channel without flow control.
     pub fn write_bulk(&mut self, key: ChannelKey, data: &[u8]) {
-        for (index, chunk) in data.chunks(MAX_PACKET_SIZE).enumerate() {
-            let offset = index * MAX_PACKET_SIZE;
-            self.host.data(key, offset as u32, 0, chunk);
+        let stream = self.streams.entry(key).or_default();
+        for chunk in data.chunks(MAX_PACKET_SIZE) {
+            self.host.data(key, stream.sent as u32, 0, chunk);
+            stream.sent += chunk.len() as u64;
         }
+    }
+
+    /// Refuses a channel.
+    pub fn refuse(&mut self, key: ChannelKey) {
+        self.host.packet(ERROR, 5, key, 0, 0, &[]);
     }
 
     /// Waits for a call of the console.

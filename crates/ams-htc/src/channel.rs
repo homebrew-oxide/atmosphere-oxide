@@ -31,7 +31,7 @@ fn wait_for_state(channel: Channel<'_>, state: ChannelState, cancel: &Event) -> 
 /// Connects a channel again and again, and calls `start` and `stop` for each connection.
 ///
 /// Returns when `cancel` is signaled. The channel is closed before `stop`.
-pub(crate) fn keep_connected(
+pub fn keep_connected(
     manager: &'static Manager,
     key: ChannelKey,
     mut buffers: Buffers,
