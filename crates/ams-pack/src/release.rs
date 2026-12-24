@@ -104,6 +104,13 @@ impl Cargo<'_> {
         command
     }
 
+    fn no_cargo(&self, error: &std::io::Error) -> Error {
+        Error::new(format!(
+            "cannot run cargo in {}: {error}",
+            self.repository.display()
+        ))
+    }
+
     /// The names of the programs that the workspace has.
     fn programs(&self) -> Result<BTreeSet<String>> {
         let output = self
@@ -111,7 +118,7 @@ impl Cargo<'_> {
             .args(["metadata", "--no-deps", "--format-version", "1"])
             .stderr(Stdio::inherit())
             .output()
-            .map_err(|error| Error::new(format!("cannot run cargo: {error}")))?;
+            .map_err(|error| self.no_cargo(&error))?;
         if !output.status.success() {
             return Err(Error::new("cargo metadata failed"));
         }
@@ -137,7 +144,7 @@ impl Cargo<'_> {
             .args([alias, "--release", "--target-dir"])
             .arg(&self.target)
             .status()
-            .map_err(|error| Error::new(format!("cannot run cargo: {error}")))?;
+            .map_err(|error| self.no_cargo(&error))?;
         if !status.success() {
             return Err(Error::new(format!("cargo {alias} failed")));
         }
@@ -283,7 +290,13 @@ pub fn build(options: &Options, out: &Path) -> Result<Release> {
         target,
         variables: vec![("AMS_KEYS", keys.into()), (GIT_REVISION, git_revision)],
     };
-    let programs = cargo.programs()?;
+    let emummc = Cargo {
+        repository: &options.repository.join(dist::EMUMMC),
+        target: cargo.target.clone(),
+        variables: cargo.variables.clone(),
+    };
+    let mut programs = cargo.programs()?;
+    programs.append(&mut emummc.programs()?);
     let missing = inputs.missing_programs(|name| !programs.contains(name));
     if !missing.is_empty() {
         let list = missing.join(", ");
@@ -307,5 +320,6 @@ pub fn build(options: &Options, out: &Path) -> Result<Release> {
         cargo.build("build-kernel")?;
     }
     cargo.build("build-switch")?;
+    emummc.build("build-switch")?;
     dist::dist(&inputs, out)
 }

@@ -58,6 +58,10 @@ pub const PROGRAMS: [(&str, &str, &str); 36] = [
     ("jpegdec", HORIZON, "jpegdec"),
 ];
 
+/// The repository with the program that redirects the internal storage, next to
+/// this one.
+pub(crate) const EMUMMC: &str = "../emummc-oxide";
+
 /// The initial processes, in the order of [`package3::KIP_NAMES`].
 const KIPS: [&str; 7] = ["loader", "ncm", "pm", "sm", "boot", "spl", "ams_mitm"];
 
@@ -181,7 +185,7 @@ impl Inputs {
 
     fn description(&self, name: &str) -> PathBuf {
         let folder = if name == "emummc" {
-            self.source.join("emummc/program")
+            self.source.join(EMUMMC).join("program")
         } else {
             self.source.join("stratosphere").join(name)
         };

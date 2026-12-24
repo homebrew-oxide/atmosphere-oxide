@@ -381,7 +381,11 @@ impl Release<'_> {
         if self.built(HORIZON, "emummc") {
             let emummc = contents[7].2;
             assert_eq!(emummc[0x1F] & 7, 0);
-            self.check_kip(emummc, "emummc", "emummc/program/emummc.json");
+            self.check_kip(
+                emummc,
+                "emummc",
+                "crates/ams-pack/tests/formats/emummc.json",
+            );
             order.push(emummc);
         }
         for (position, (folder, name)) in kips.iter().enumerate() {

@@ -140,7 +140,7 @@ const KIPS: [(&str, &str); 9] = [
 fn repository_description(name: &str) -> Descriptor {
     let path = match name {
         "" => return description(),
-        "emummc" => "emummc/program/emummc.json".to_owned(),
+        "emummc" => "crates/ams-pack/tests/formats/emummc.json".to_owned(),
         _ => format!("stratosphere/{name}/{name}.json"),
     };
     Descriptor::parse(&ams_pack::read(&repository().join(path)).unwrap()).unwrap()
@@ -505,15 +505,17 @@ fn dist_lays_out_the_release() {
         };
         std::fs::write(folder.join(file), content).unwrap();
 
-        for folder in ["emummc/program", &format!("stratosphere/{name}")] {
-            let description = Path::new(folder).join(format!("{name}.json"));
-            if repository().join(&description).is_file() {
-                std::fs::create_dir_all(inputs.source.join(folder)).unwrap();
-                let copy = inputs.source.join(&description);
-                std::fs::copy(repository().join(&description), copy).unwrap();
-            }
+        let folder = Path::new("stratosphere").join(name);
+        let description = folder.join(format!("{name}.json"));
+        if repository().join(&description).is_file() {
+            std::fs::create_dir_all(inputs.source.join(folder)).unwrap();
+            let copy = inputs.source.join(&description);
+            std::fs::copy(repository().join(&description), copy).unwrap();
         }
     }
+    let emummc = root.join("emummc-oxide/program");
+    std::fs::create_dir_all(&emummc).unwrap();
+    std::fs::write(emummc.join("emummc.json"), include_bytes!("emummc.json")).unwrap();
     let daybreak = inputs.source.join("troposphere/daybreak");
     std::fs::create_dir_all(daybreak.join("romfs/shaders")).unwrap();
     for (file, content) in [

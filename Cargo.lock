@@ -337,16 +337,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ams-emummc"
-version = "0.1.0"
-dependencies = [
- "ams-common",
- "ams-fat",
- "ams-util",
- "bytemuck",
-]
-
-[[package]]
 name = "ams-emummc-api"
 version = "0.1.0"
 dependencies = [
@@ -1980,22 +1970,6 @@ dependencies = [
  "ams-settings",
  "ams-sm",
  "ams-socket",
- "ams-util",
-]
-
-[[package]]
-name = "emummc"
-version = "0.1.0"
-dependencies = [
- "ams-common",
- "ams-dd",
- "ams-emummc",
- "ams-fat",
- "ams-reg",
- "ams-results",
- "ams-sdmmc",
- "ams-svc-user",
- "ams-tegra",
  "ams-util",
 ]
 

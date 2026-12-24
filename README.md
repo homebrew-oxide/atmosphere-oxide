@@ -17,8 +17,9 @@ atmosphere-oxide is custom firmware for the Nintendo Switch, a Rust rewrite of [
 | `stratosphere` | System programs |
 | `troposphere` | Homebrew programs, such as daybreak |
 | `thermosphere` | Start of a hypervisor |
-| `emummc` | Redirects the internal storage to the SD card |
 | `crates` | Libraries that the parts share |
+
+[emummc-oxide](https://github.com/homebrew-oxide/emummc-oxide), which redirects the internal storage to the SD card, is a repository of its own. A release contains it, so put it in the same folder as this repository before you build one.
 
 ## Development
 
@@ -40,4 +41,4 @@ Issues are welcome, and so are changes with a test. Run `cargo test` first. Comm
 
 ## Acknowledgments
 
-The design and behavior come from [Atmosphere](https://github.com/Atmosphere-NX/Atmosphere) by SciresM, TuxSH, hexkyz, fincs and its contributors. emuMMC comes from [m4xw](https://github.com/m4xw/emuMMC) and CTCaer.
+The design and behavior come from [Atmosphere](https://github.com/Atmosphere-NX/Atmosphere) by SciresM, TuxSH, hexkyz, fincs and its contributors.
