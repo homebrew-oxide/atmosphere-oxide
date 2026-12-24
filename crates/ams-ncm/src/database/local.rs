@@ -391,20 +391,15 @@ impl ContentMetaDatabase for LocalContentMetaDatabase {
         self.with_meta(key, |meta| Ok(meta.header().attributes))
     }
 
-    /// Only applications and add-on contents have this version. Other keys fail with
+    /// Only add-on contents and, since 9.0.0, applications have this version. Other keys fail with
     /// [`INVALID_CONTENT_META_KEY`](ncm::INVALID_CONTENT_META_KEY).
-    ///
-    /// # Panics
-    ///
-    /// Panics for applications before 9.0.0.
     fn required_application_version(&self, key: ContentMetaKey) -> Result<u32> {
         self.with_meta(key, |meta| match key.content_type {
             ContentMetaType::ADD_ON_CONTENT => {
                 let header: AddOnContentMetaExtendedHeader = meta.extended_header();
                 Ok(header.required_application_version)
             }
-            ContentMetaType::APPLICATION => {
-                assert!(target_firmware() >= TargetFirmware::V9_0_0);
+            ContentMetaType::APPLICATION if target_firmware() >= TargetFirmware::V9_0_0 => {
                 let header: ApplicationMetaExtendedHeader = meta.extended_header();
                 Ok(header.required_application_version)
             }

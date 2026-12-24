@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 ams-crypto.workspace = true
 ams-fs.workspace = true
+ams-fs-client.workspace = true
+ams-fssrv-sf.workspace = true
 ams-kvdb.workspace = true
 ams-mem.workspace = true
 ams-ncm-types.workspace = true
@@ -22,6 +24,10 @@ bytemuck.workspace = true
 
 [target.'cfg(target_os = "horizon")'.dependencies]
 ams-crypto-arm64.workspace = true
+
+[dev-dependencies]
+ams-fssrv-adapters.workspace = true
+ams-svc-user.workspace = true
 
 [lints]
 workspace = true

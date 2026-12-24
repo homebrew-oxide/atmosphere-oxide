@@ -202,11 +202,11 @@ impl StoragePlatform for TestPlatform {
         save_data.ok_or(fs::TARGET_NOT_FOUND)?.flags = info.flags;
         Ok(())
     }
+}
 
-    fn heap_state(&self) -> MemoryResourceState {
-        MemoryResourceState {
-            total_free_size: 0x1234,
-            ..Default::default()
-        }
+pub fn heap_state() -> MemoryResourceState {
+    MemoryResourceState {
+        total_free_size: 0x1234,
+        ..Default::default()
     }
 }

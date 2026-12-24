@@ -95,10 +95,6 @@ pub trait StoragePlatform: Platform {
     /// Sets the flags of existing save data if they differ.
     #[doc(alias("EnsureBuiltInSystemSaveDataFlags", "SetSaveDataFlags"))]
     fn ensure_save_data_flags(&self, info: &SystemSaveDataInfo) -> Result;
-
-    /// Returns the state of the heap that everything but the content metas uses.
-    #[doc(alias = "HeapState")]
-    fn heap_state(&self) -> MemoryResourceState;
 }
 
 /// The memory for the content metas.
@@ -107,6 +103,9 @@ pub struct ContentMetaHeaps {
     pub system: &'static ContentMetaHeap,
     pub game_card: &'static ContentMetaHeap,
     pub sd_and_user: &'static ContentMetaHeap,
+    /// Returns the state of the heap that everything else uses.
+    #[doc(alias = "GetHeapState")]
+    pub heap_state: fn() -> MemoryResourceState,
 }
 
 /// Where the database of the system comes from when there is none, and other settings.
@@ -809,7 +808,7 @@ impl ContentManager for LocalContentManager {
             system_content_meta: heaps.system.state(),
             sd_and_user_content_meta: heaps.sd_and_user.state(),
             game_card_content_meta: heaps.game_card.state(),
-            heap: self.context.platform.heap_state(),
+            heap: (heaps.heap_state)(),
         })
     }
 

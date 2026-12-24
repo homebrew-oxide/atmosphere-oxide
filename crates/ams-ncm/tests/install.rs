@@ -19,7 +19,7 @@ use ams_results::{Error, Result, fs, ncm};
 use ams_sf::TargetFirmware;
 use bytemuck::{Zeroable, bytes_of};
 use common::files::MemoryFileSystem;
-use common::platform::{META_MAGIC, TestPlatform, rights_id_of, text};
+use common::platform::{META_MAGIC, TestPlatform, heap_state, rights_id_of, text};
 use common::{PackagedMeta, meta_heap};
 
 const PACKAGE: &str = "/update";
@@ -41,6 +41,7 @@ impl Console {
             system: meta_heap(0x8_0000),
             game_card: meta_heap(0x8_0000),
             sd_and_user: meta_heap(0x28_0000),
+            heap_state,
         };
         let config = ContentManagerConfig::default();
         let manager = LocalContentManager::new(platform.clone(), heaps, &config).unwrap();

@@ -14,7 +14,7 @@ use ams_results::{Error, Result, fs, ncm};
 use ams_sf::TargetFirmware;
 use bytemuck::Zeroable;
 use common::files::MemoryFileSystem;
-use common::platform::{Console, TestPlatform, text};
+use common::platform::{Console, TestPlatform, heap_state, text};
 use common::{PackagedMeta, content_id, meta_heap, packaged_content, place_holder_id};
 
 const SYSTEM_SAVE_DATA: u64 = 0x8000_0000_0000_0120;
@@ -69,6 +69,7 @@ fn start_with(
         system: meta_heap(0x8_0000),
         game_card: meta_heap(0x8_0000),
         sd_and_user: meta_heap(0x28_0000),
+        heap_state,
     };
     LocalContentManager::new(platform.clone(), heaps, config)
 }
