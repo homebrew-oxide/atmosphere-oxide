@@ -7,7 +7,7 @@ mod common;
 
 use std::sync::Arc;
 
-use ams_fs::Path;
+use ams_fs::{FileSystem, Path};
 use ams_fssrv_adapters::{FileSystemInterfaceAdapter, FileSystemObjectPools};
 use ams_fssrv_sf::IFileSystem;
 use ams_fssystem_fs::external_code;
@@ -57,6 +57,18 @@ fn code_comes_from_a_session() {
         let file_system = external_code::file_system(program_id).unwrap().unwrap();
         assert_eq!(read_file(&file_system, path("/main")).unwrap(), b"NSO0");
         drop(file_system);
+        external_code::destroy(program_id);
+    });
+}
+
+#[test]
+fn servers_only_get_the_commands_of_file_systems() {
+    simulation::run(|| {
+        let program_id = ProgramId(0x0100_0000_0000_2000);
+        // Every message to this server fails.
+        drop(external_code::create(program_id).unwrap());
+        let file_system = external_code::file_system(program_id).unwrap().unwrap();
+        assert!(file_system.entry_type(Path::ROOT).is_err());
         external_code::destroy(program_id);
     });
 }

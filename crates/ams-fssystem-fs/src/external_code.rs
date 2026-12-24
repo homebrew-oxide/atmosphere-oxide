@@ -26,8 +26,6 @@ static FILE_SYSTEMS: Mutex<BTreeMap<ProgramId, Arc<dyn FileSystem>>> = Mutex::ne
 static SESSIONS: Mutex<BTreeMap<ProgramId, OwnedHandle>> = Mutex::new(BTreeMap::new());
 
 /// Returns the file system that replaces the code of a program, if there is one.
-///
-/// The first call sends a message to the other process.
 #[doc(alias = "GetExternalCodeFileSystem")]
 pub fn file_system(program_id: ProgramId) -> Result<Option<Arc<dyn FileSystem>>> {
     if let Some(file_system) = FILE_SYSTEMS.lock().get(&program_id) {
@@ -36,7 +34,10 @@ pub fn file_system(program_id: ProgramId) -> Result<Option<Arc<dyn FileSystem>>>
     let Some(session) = SESSIONS.lock().remove(&program_id) else {
         return Ok(None);
     };
-    let file_system = RemoteFileSystem::from(FileSystemClient::from(Session::new(session)?));
+    // No command of a file system needs the size of the pointer buffer, and homebrew servers do not
+    // always answer the question for it.
+    let session = Session::without_pointer_buffer(session);
+    let file_system = RemoteFileSystem::from(FileSystemClient::from(session));
     let file_system: Arc<dyn FileSystem> = try_arc(file_system, fs::ALLOCATION_MEMORY_FAILED_NEW)?;
     FILE_SYSTEMS.lock().insert(program_id, file_system.clone());
     Ok(Some(file_system))
