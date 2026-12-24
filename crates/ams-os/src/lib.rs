@@ -51,7 +51,7 @@ mod tick;
 #[allow(unsafe_code)]
 mod waiters;
 
-pub use abort::{abort_result, abort_with, expect_success};
+pub use abort::{abort_result, abort_with, expect_success, set_out_of_memory};
 pub use cache::flush_data_cache;
 #[cfg(target_os = "horizon")]
 pub use cache::flush_entire_data_cache;

@@ -17,7 +17,8 @@
 //! ams_runtime::system_module!(Example, name = "example");
 //! ```
 //!
-//! It also needs a `#[global_allocator]`. The crate `ams-mem` has small ones.
+//! It also needs a `#[global_allocator]`, or it does not build. The crate `ams-mem` has small ones, and
+//! `NoHeap` is for programs that never allocate.
 //!
 //! The startup code relocates the program, registers the main thread and the handler for crashes,
 //! asks the secure monitor for the version of the system and checks that the kernel is the expected
@@ -25,9 +26,10 @@
 //!
 //! A panic or an exception ends in [`SystemModule::handle_fatal_error`]. By default it hands the
 //! report to `bpc`, which reboots the console and shows it. The report has the format that the rest
-//! of the system expects. For a panic because of an error result, register `x0` holds the error. If
-//! the build has logs, a panic also prints its message and the return addresses on the stack. A
-//! program can add its own functions for panics with `ams_diag::register_abort_observer`.
+//! of the system expects. For a panic because of an error result, register `x0` holds the error, and
+//! `2003-0008` after a failed allocation. If the build has logs, a panic also prints its message and
+//! the return addresses on the stack. A program can add its own functions for panics with
+//! `ams_diag::register_abort_observer`.
 //!
 //! Return addresses are only found in programs with frame pointers, which need the compiler option
 //! `-Cforce-frame-pointers=yes`.

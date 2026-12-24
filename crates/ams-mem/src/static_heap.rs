@@ -8,7 +8,7 @@ use core::mem::MaybeUninit;
 use core::ptr::{self, NonNull};
 
 use ams_lmem::ExpHeap;
-use ams_os::{Mutex, MutexGuard};
+use ams_os::{Mutex, MutexGuard, set_out_of_memory};
 
 /// A heap of `SIZE` bytes that is part of the program.
 ///
@@ -23,7 +23,8 @@ use ams_os::{Mutex, MutexGuard};
 /// Only Horizon should use it for the whole program, because the simulated kernel allocates.
 ///
 /// It is an [`ExpHeap`] behind a lock. Each allocation costs [`ExpHeap::BLOCK_OVERHEAD`] bytes. When
-/// the memory is used up, allocations fail, and what Rust does then ends the program.
+/// the memory is used up, allocations fail, and what Rust does then ends the program. The crash report
+/// has the error 2003-0008.
 #[doc(alias = "InitializeAllocator")]
 pub struct StaticHeap<const SIZE: usize> {
     heap: Mutex<ExpHeap<'static>>,
@@ -88,7 +89,9 @@ impl<const SIZE: usize> fmt::Debug for StaticHeap<SIZE> {
     }
 }
 
-fn into_raw(block: Option<NonNull<u8>>) -> *mut u8 {
+/// Returns the block as a global allocator does, and remembers a failure for the crash report.
+pub(crate) fn into_raw(block: Option<NonNull<u8>>) -> *mut u8 {
+    set_out_of_memory(block.is_none());
     block.map_or(ptr::null_mut(), NonNull::as_ptr)
 }
 
@@ -123,7 +126,7 @@ unsafe impl<const SIZE: usize> GlobalAlloc for StaticHeap<SIZE> {
             return ptr::null_mut();
         };
         let Some(new) = heap.allocate(new_layout) else {
-            return ptr::null_mut();
+            return into_raw(None);
         };
         // SAFETY: both blocks have at least that size, and they do not overlap.
         unsafe { new.copy_from_nonoverlapping(old, layout.size().min(new_size)) };
@@ -140,7 +143,7 @@ pub struct NoHeap;
 // SAFETY: it never returns memory.
 unsafe impl GlobalAlloc for NoHeap {
     unsafe fn alloc(&self, _layout: Layout) -> *mut u8 {
-        ptr::null_mut()
+        into_raw(None)
     }
 
     unsafe fn dealloc(&self, _block: *mut u8, _layout: Layout) {}

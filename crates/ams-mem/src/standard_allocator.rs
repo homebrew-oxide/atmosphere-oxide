@@ -11,6 +11,7 @@ use ams_crypto::{Digest, Sha1};
 use ams_os::{Mutex, MutexGuard};
 
 use crate::page_table::{MIN_ALIGN, PAGE_SIZE, Page, PageTable, Statistics};
+use crate::static_heap::into_raw;
 use crate::thread_cache::Caches;
 
 /// A heap for programs that allocate a lot.
@@ -392,10 +393,6 @@ impl fmt::Debug for Heap {
             .field("statistics", &self.table.statistics())
             .finish()
     }
-}
-
-fn into_raw(block: Option<NonNull<u8>>) -> *mut u8 {
-    block.map_or(ptr::null_mut(), NonNull::as_ptr)
 }
 
 // SAFETY: The blocks of the heap are aligned, do not overlap and stay until they are freed.
