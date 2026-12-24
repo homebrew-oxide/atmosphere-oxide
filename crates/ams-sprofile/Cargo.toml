@@ -1,0 +1,26 @@
+[package]
+name = "ams-sprofile"
+description = "Profiles that change how the services of the system work"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-crypto.workspace = true
+ams-fs.workspace = true
+ams-fs-client.workspace = true
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-util.workspace = true
+bytemuck = { workspace = true, features = ["extern_crate_alloc"] }
+
+[dev-dependencies]
+ams-fs-mock.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true

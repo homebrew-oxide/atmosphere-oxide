@@ -1295,6 +1295,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-sprofile"
+version = "0.1.0"
+dependencies = [
+ "ams-crypto",
+ "ams-fs",
+ "ams-fs-client",
+ "ams-fs-mock",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+ "ams-util",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-svc"
 version = "0.1.0"
 dependencies = [
