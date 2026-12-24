@@ -23,13 +23,14 @@ use crate::test_images;
 
 /// The names of the blocks with their addresses, and whether the registers have
 /// something in them from the start.
-const BLOCKS: [(&str, u32, bool); 21] = [
+const BLOCKS: [(&str, u32, bool); 23] = [
     ("apb_misc", 0x7000_0000, true),
     ("bus", 0x6000_C000, true),
     ("cache", 0x5004_0000, false),
     ("clk_rst", 0x6000_6000, true),
     ("compositor", 0x5434_0000, true),
     ("display", 0x5420_0000, true),
+    ("dsi", 0x5430_0000, false),
     ("flow", 0x6000_7000, true),
     ("fuse", 0x7000_F800, false),
     ("gpio", 0x6000_D000, true),
@@ -40,6 +41,7 @@ const BLOCKS: [(&str, u32, bool); 21] = [
     ("kfuse", 0x7000_FC00, false),
     ("mailbox", 0x4000_0000, false),
     ("mc", 0x7001_9000, true),
+    ("mipi_cal", 0x700E_3000, false),
     ("pmc", 0x7000_E400, true),
     ("sysctr0", 0x700F_0000, true),
     ("timer", 0x6000_5000, false),

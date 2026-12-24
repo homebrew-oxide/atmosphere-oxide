@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-//! The pads of the SD card.
+//! The SD card.
 
+use ams_fat::BlockDevice;
 use ams_reg::Registers;
+use ams_sdmmc::{HostController, SdCard};
 use ams_tegra::Switch;
 use ams_tegra::pinmux::{self as regs, AuxPupd, AuxTristate, Pinmux, Sdmmc1Function};
+
+use crate::Error;
 
 /// Connects the SD card to its controller.
 ///
@@ -39,6 +43,50 @@ pub fn setup_pads(pinmux: &impl Registers<Pinmux>) {
             | passthrough
             | regs::AUX_DMIC3_CLK_PM.value(regs::AuxDmic3ClkPm::Rsvd2),
     );
+}
+
+/// The SD card as the device of a file system.
+#[derive(Debug)]
+pub struct CardDevice<'a, H>(SdCard<'a, H>);
+
+impl<'a, H: HostController> CardDevice<'a, H> {
+    /// Turns the card on. `work_buffer` is for the driver, see [`SdCard::new`].
+    #[doc(alias = "InitializeSdCard")]
+    pub fn start(host: H, work_buffer: &'a mut [u8]) -> Result<Self, Error> {
+        let mut card = SdCard::new(host, work_buffer, None);
+        card.initialize();
+        card.activate()
+            .map_err(|error| Error::Device("initialize the SD card", error))?;
+        Ok(Self(card))
+    }
+
+    /// The size of the card.
+    pub fn sector_count(&self) -> Result<u32, Error> {
+        self.0
+            .memory_capacity()
+            .map_err(|error| Error::Device("get the size of the SD card", error))
+    }
+
+    /// Turns the card off.
+    #[doc(alias = "FinalizeSdCard")]
+    pub fn stop(mut self) {
+        self.0.deactivate();
+        self.0.finalize();
+    }
+}
+
+impl<H: HostController> BlockDevice for CardDevice<'_, H> {
+    type Error = ams_results::Error;
+
+    const BUFFER_ALIGNMENT: usize = ams_sdmmc::BUFFER_ALIGNMENT;
+
+    fn read(&mut self, sector: u32, buffer: &mut [u8]) -> ams_results::Result {
+        self.0.read(sector, buffer)
+    }
+
+    fn write(&mut self, sector: u32, buffer: &[u8]) -> ams_results::Result {
+        self.0.write(sector, buffer)
+    }
 }
 
 #[cfg(test)]

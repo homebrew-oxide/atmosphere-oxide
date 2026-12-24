@@ -19,6 +19,7 @@ mod heap;
 pub mod horizon;
 pub mod mailbox;
 pub mod platform;
+pub mod screen;
 pub mod sd_card;
 pub mod secure_initialize;
 pub mod storage;
@@ -27,6 +28,7 @@ pub mod storage;
 mod test_images;
 #[cfg(test)]
 mod testing;
+pub mod training;
 
 pub use error::{Error, FileError};
 pub use heap::Heap;

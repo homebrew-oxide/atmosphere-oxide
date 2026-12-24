@@ -420,6 +420,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-fusee-loader"
+version = "0.1.0"
+dependencies = [
+ "ams-reg",
+ "ams-tegra",
+]
+
+[[package]]
 name = "ams-fusee-mtc"
 version = "0.1.0"
 dependencies = [
@@ -447,6 +455,7 @@ dependencies = [
  "ams-fusee-core",
  "ams-fusee-mtc",
  "ams-fusee-sdram",
+ "ams-key-input",
  "ams-reg",
  "ams-results",
  "ams-sdmmc",

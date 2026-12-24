@@ -25,7 +25,7 @@ use ams_fusee_core::warmboot::{self, CachePath};
 use ams_fusee_core::{Error as ContentError, package2, settings};
 
 use crate::card::{Card, Path};
-use crate::platform::{Devices, Platform};
+use crate::platform::{Devices, Location, Platform};
 use crate::storage::{Emmc, SystemStorage};
 use crate::{Error, Heap, cpu, mailbox};
 
@@ -88,6 +88,13 @@ pub struct Memory<'a> {
 
 pub type Engine<P> =
     SecurityEngine<<P as Platform>::Io<SecurityEngineBlock>, <P as Platform>::Memory>;
+
+/// Returns the driver that the boot uses. The secure monitor sets up the second
+/// engine of Mariko.
+pub fn security_engine<P: Platform>(platform: &P) -> Engine<P> {
+    let registers = platform.registers(Location::new(0x7001_2000));
+    SecurityEngine::new(registers, None, platform.memory())
+}
 
 /// What all steps of the boot use.
 pub struct Boot<'a, 'c, P: Platform, D> {

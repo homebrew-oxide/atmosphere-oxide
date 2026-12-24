@@ -29,9 +29,14 @@ pub enum Error {
         program: u32,
         training: u32,
     },
-    Training,
+    /// There are no settings for the memory with this number.
+    UnknownMemory(u32),
+    Training(ams_fusee_mtc::Error),
     KeyFirmware,
+    /// The build got no keys.
     MissingKeys,
+    /// The build got no training programs.
+    MissingTraining,
     OutOfMemory,
 }
 
@@ -57,9 +62,11 @@ impl fmt::Display for Error {
                 f,
                 "Incorrect fusee version! (program={program:#010x}, mtc={training:#010x})"
             ),
-            Self::Training => f.write_str("Failed to train the memory!"),
+            Self::UnknownMemory(id) => write!(f, "There are no settings for DRAM id {id}!"),
+            Self::Training(error) => write!(f, "Failed to train the memory: {error}"),
             Self::KeyFirmware => f.write_str("Failed to run tsec_keygen firmware!"),
             Self::MissingKeys => f.write_str("This build has no key sources!"),
+            Self::MissingTraining => f.write_str("This build has no training programs!"),
             Self::OutOfMemory => f.write_str("Out of memory!"),
         }
     }

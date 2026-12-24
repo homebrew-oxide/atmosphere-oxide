@@ -87,6 +87,9 @@ impl<B> fmt::Debug for Location<B> {
     }
 }
 
+/// The fuses, for the programs that only need these.
+pub const FUSES: Location<Fuse> = Location::new(0x7000_F800);
+
 /// The boot processor and what is around it.
 pub trait Platform {
     type Io<B: Block>: Registers<B>;
@@ -142,7 +145,7 @@ impl<P: Platform> Devices<P> {
             memory: platform.memory(),
             timer: platform.timer(),
             timer_registers: platform.registers(Location::new(0x6000_5000)),
-            fuses: Fuses::new(platform.registers(Location::new(0x7000_F800))),
+            fuses: Fuses::new(platform.registers(FUSES)),
             clocks: ClockController::new(platform.registers(Location::new(0x6000_6000))),
             power: platform.registers(Location::new(0x7000_E400)),
             pins: Pins::new(

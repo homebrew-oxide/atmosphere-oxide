@@ -1,0 +1,22 @@
+[package]
+name = "ams-fusee-loader"
+description = "Uncompresses and starts the boot loader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The program itself, which is only for the boot processor.
+programs = ["dep:ams-reg", "dep:ams-tegra"]
+
+[[bin]]
+name = "fusee_loader_stub"
+required-features = ["programs"]
+
+[dependencies]
+ams-reg = { workspace = true, optional = true }
+ams-tegra = { workspace = true, optional = true }
+
+[lints]
+workspace = true

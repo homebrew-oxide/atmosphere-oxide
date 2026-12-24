@@ -63,6 +63,24 @@ build-exosphere-bpmp = [
     "-pexosphere-sc7fw",
     "-pexosphere-warmboot",
 ]
+# For the boot loader, its programs for memory training, and the program that
+# uncompresses it. A panic is an undefined instruction, which the boot loader
+# shows.
+build-fusee = [
+    "build",
+    "--target",
+    "thumbv4t-none-eabi",
+    "-Zbuild-std=core,alloc",
+    "-Zbuild-std-features=compiler-builtins-mem",
+    "-Zpanic-immediate-abort",
+    "--config=profile.release.panic='immediate-abort'",
+    "--config=profile.release.opt-level='s'",
+    "--config=profile.release.lto='fat'",
+    "--config=profile.release.codegen-units=1",
+    "--features=ams-fusee-loader/programs,ams-fusee-program/programs",
+    "-pams-fusee-loader",
+    "-pams-fusee-program",
+]
 
 # Crash reports follow the frame pointers to find the callers.
 [target.aarch64-nintendo-switch-freestanding]
