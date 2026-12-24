@@ -324,11 +324,7 @@ impl<'a> Call<'a> {
         let mut arguments = Arguments::new();
         self.receive(layout, &mut arguments)?;
         match command(&arguments, layout)? {
-            Ok(outputs) => {
-                let mut results = Results::new();
-                outputs.reply(&mut results, |index| layout.output(index));
-                self.reply(layout, &arguments, results)
-            }
+            Ok(outputs) => self.reply(layout, &arguments, outputs),
             Err(error) if sf::internal::REQUEST_CONTEXT_CHANGED.contains(error) => Err(error),
             Err(SHOULD_FORWARD) if self.is_mitm => Err(SHOULD_FORWARD),
             Err(error) => {
@@ -398,7 +394,7 @@ impl<'a> Call<'a> {
             slot.set(handle);
         }
         let values = self.start + self.headers_size();
-        arguments.raw = message.read_raw(values / 4, layout.input_size);
+        message.read_raw(values / 4, &mut arguments.raw, layout.input_size);
         Ok(())
     }
 
@@ -550,7 +546,20 @@ impl<'a> Call<'a> {
         message.write_raw(start, &raw, size);
     }
 
-    fn reply(&mut self, layout: &Layout, arguments: &Arguments, mut results: Results) -> Result {
+    // Commands need the memory for the results, which only exist after them.
+    #[inline(never)]
+    fn reply<O: Outputs>(&mut self, layout: &Layout, arguments: &Arguments, outputs: O) -> Result {
+        let mut results = Results::new();
+        outputs.reply(&mut results, |index| layout.output(index));
+        self.write_reply(layout, arguments, &mut results)
+    }
+
+    fn write_reply(
+        &mut self,
+        layout: &Layout,
+        arguments: &Arguments,
+        results: &mut Results,
+    ) -> Result {
         let counts = &layout.reply;
         let headers = self.headers_size();
         let mut raw = RawData::ZERO;
@@ -609,19 +618,19 @@ impl<'a> Call<'a> {
             message.buffer.set(message.pointer(index), descriptor);
         }
 
-        let copies = results.copy_handles.into_iter().take(counts.copy_handles);
-        for (index, handle) in copies.enumerate() {
-            let raw = match handle {
+        let copies = &mut results.copy_handles[..counts.copy_handles];
+        for (index, handle) in copies.iter_mut().enumerate() {
+            let raw = match core::mem::replace(handle, OutCopyHandle::NONE) {
                 OutCopyHandle::Kept(handle) => handle,
                 OutCopyHandle::Closed(handle) => self.closing[index].insert(handle).raw(),
             };
             message.buffer.set_handle(message.copy_handle(index), raw);
         }
         // The reply takes these handles, even if the client is gone.
-        let sessions = sessions.into_iter().take(session_count);
-        let moves = results.move_handles.into_iter().take(counts.move_handles);
-        for (index, handle) in sessions.chain(moves).enumerate() {
-            let raw = handle.map_or(Handle::INVALID, OwnedHandle::into_raw);
+        let sessions = &mut sessions[..session_count];
+        let moves = &mut results.move_handles[..counts.move_handles];
+        for (index, handle) in sessions.iter_mut().chain(moves).enumerate() {
+            let raw = handle.take().map_or(Handle::INVALID, OwnedHandle::into_raw);
             message.buffer.set_handle(message.move_handle(index), raw);
         }
         debug_assert!(message.layout.words() * 4 <= MESSAGE_SIZE);

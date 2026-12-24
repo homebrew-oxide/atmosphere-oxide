@@ -389,18 +389,34 @@ impl Results {
 /// The parts of a reply that a client got.
 #[derive(Debug)]
 pub struct Response<C> {
-    pub(crate) raw: RawData,
-    pub(crate) copy_handles: [Option<OwnedHandle>; MAX_HANDLES],
-    pub(crate) move_handles: [Option<OwnedHandle>; MAX_HANDLES],
+    pub(crate) values: ResponseValues,
     pub(crate) objects: [Option<C>; MAX_OBJECTS],
 }
 
-impl<C> Response<C> {
-    pub(crate) const fn new() -> Self {
+/// The parts of a reply that are the same for every kind of [`Connection`].
+#[derive(Debug)]
+pub(crate) struct ResponseValues {
+    pub raw: RawData,
+    pub copy_handles: [Option<OwnedHandle>; MAX_HANDLES],
+    pub move_handles: [Option<OwnedHandle>; MAX_HANDLES],
+}
+
+impl ResponseValues {
+    pub const fn new() -> Self {
         Self {
             raw: RawData::ZERO,
             copy_handles: [const { None }; MAX_HANDLES],
             move_handles: [const { None }; MAX_HANDLES],
+        }
+    }
+}
+
+impl<C> Response<C> {
+    #[doc(hidden)]
+    #[allow(clippy::new_without_default)]
+    pub const fn new() -> Self {
+        Self {
+            values: ResponseValues::new(),
             objects: [const { None }; MAX_OBJECTS],
         }
     }
@@ -434,7 +450,7 @@ impl<T: Value> Output for T {
     }
 
     fn receive<C: Connection>(response: &mut Response<C::Object>, place: Place) -> T {
-        T::from_raw(response.raw.get(place))
+        T::from_raw(response.values.raw.get(place))
     }
 }
 
@@ -451,7 +467,7 @@ impl Output for OutCopyHandle {
         response: &mut Response<C::Object>,
         place: Place,
     ) -> Option<OwnedHandle> {
-        response.copy_handles[usize::from(place)].take()
+        response.values.copy_handles[usize::from(place)].take()
     }
 }
 
@@ -468,7 +484,7 @@ impl Output for OutMoveHandle {
         response: &mut Response<C::Object>,
         place: Place,
     ) -> Option<OwnedHandle> {
-        response.move_handles[usize::from(place)].take()
+        response.values.move_handles[usize::from(place)].take()
     }
 }
 

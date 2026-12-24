@@ -377,8 +377,8 @@ macro_rules! __interface {
                             LAYOUT.argument(_index.next().unwrap_or_default()),
                         );
                     )*
-                    let mut response =
-                        $crate::$module::send(&self.0, $id, LAYOUT, _request)?;
+                    let mut response = $crate::__private::Response::new();
+                    $crate::$module::send(&self.0, $id, LAYOUT, &_request, &mut response)?;
                     Ok(<<$crate::__method_result!($($result)?)
                         as $crate::MethodResult>::Outputs
                         as $crate::Outputs>::receive::<C>(

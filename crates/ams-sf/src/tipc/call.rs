@@ -78,16 +78,10 @@ impl<'a> Call<'a> {
     ) -> Result {
         let mut arguments = Arguments::new();
         self.receive(layout, &mut arguments)?;
-        let mut results = Results::new();
-        let result = match command(&arguments, layout)? {
-            Ok(outputs) => {
-                outputs.reply(&mut results, |index| layout.output(index));
-                Ok(())
-            }
+        match command(&arguments, layout)? {
             Err(error) if tipc::REQUEST_DEFERRED == error => return Err(error),
-            Err(error) => Err(error),
-        };
-        self.reply(layout, result, results);
+            result => self.reply(layout, result),
+        }
         Ok(())
     }
 
@@ -123,12 +117,23 @@ impl<'a> Call<'a> {
         for (slot, handle) in arguments.copy_handles.iter().zip(handles) {
             slot.set(handle);
         }
-        arguments.raw = message.read_raw(message.layout.raw_data(), layout.input_size);
+        let raw_data = message.layout.raw_data();
+        message.read_raw(raw_data, &mut arguments.raw, layout.input_size);
         Ok(())
     }
 
     /// Writes a reply, which has the same form if the command failed.
-    fn reply(&mut self, layout: &Layout, result: Result, results: Results) {
+    // Commands need the memory for the results, which only exist after them.
+    #[inline(never)]
+    fn reply<O: Outputs>(&mut self, layout: &Layout, result: Result<O>) {
+        let mut results = Results::new();
+        let result = result.map(|outputs| {
+            outputs.reply(&mut results, |index| layout.output(index));
+        });
+        self.write_reply(layout, result, &mut results);
+    }
+
+    fn write_reply(&mut self, layout: &Layout, result: Result, results: &mut Results) {
         let counts = &layout.reply;
         let special = match counts.copy_handles + counts.move_handles {
             0 => SpecialHeader::NONE,
@@ -140,18 +145,18 @@ impl<'a> Call<'a> {
         };
         let buffer = self.message.buffer;
         let message = Message::build(buffer, self.tag, raw_counts, special);
-        let copies = results.copy_handles.into_iter().take(counts.copy_handles);
-        for (index, handle) in copies.enumerate() {
-            let raw = match handle {
+        let copies = &mut results.copy_handles[..counts.copy_handles];
+        for (index, handle) in copies.iter_mut().enumerate() {
+            let raw = match core::mem::replace(handle, OutCopyHandle::NONE) {
                 OutCopyHandle::Kept(handle) => handle,
                 OutCopyHandle::Closed(handle) => self.closing[index].insert(handle).raw(),
             };
             buffer.set_handle(message.copy_handle(index), raw);
         }
         // The reply takes these handles, even if the client is gone.
-        let moves = results.move_handles.into_iter().take(counts.move_handles);
-        for (index, handle) in moves.enumerate() {
-            let raw = handle.map_or(Handle::INVALID, OwnedHandle::into_raw);
+        let moves = &mut results.move_handles[..counts.move_handles];
+        for (index, handle) in moves.iter_mut().enumerate() {
+            let raw = handle.take().map_or(Handle::INVALID, OwnedHandle::into_raw);
             buffer.set_handle(message.move_handle(index), raw);
         }
         let raw = message.layout.raw_data();

@@ -183,7 +183,7 @@ pub use value::Value;
 /// What the macros use.
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::argument::Parameters;
+    pub use crate::argument::{Parameters, Response};
     pub use crate::interface::{Command, check_commands};
     pub use crate::layout::Layout;
     pub use crate::object::{Implementer, Slot};

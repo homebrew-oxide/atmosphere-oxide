@@ -14,10 +14,10 @@ use super::{
     ALIGNMENT, DomainInHeader, DomainOutHeader, HEADER_SIZE, IN_MAGIC, InHeader, OUT_MAGIC,
     OutHeader, command_type, control, domain_request,
 };
-use crate::argument::{ObjectId, Parameters, RawData, Response};
+use crate::argument::{ObjectId, Parameters, RawData, Response, ResponseValues};
 use crate::buffer::RawBuffer;
 use crate::client::{Connection, NewObject, transact};
-use crate::layout::{Layout, MAX_HANDLES, Method};
+use crate::layout::{Layout, MAX_HANDLES, MAX_OBJECTS, Method};
 use crate::message::Message;
 
 /// Where a request goes.
@@ -30,14 +30,15 @@ struct Route {
     is_control: bool,
 }
 
-/// Sends a command and returns the parts of the reply.
+/// Sends a command and puts the parts of the reply into a new response.
 #[doc(hidden)]
 pub fn send<C: Connection>(
     connection: &C,
     command_id: u32,
     layout: &Layout,
-    request: Parameters<'_>,
-) -> Result<Response<C::Object>> {
+    request: &Parameters<'_>,
+    response: &mut Response<C::Object>,
+) -> Result {
     let route = Route {
         session: connection.session(),
         object_id: connection.object_id(),
@@ -45,25 +46,22 @@ pub fn send<C: Connection>(
         process_id: connection.process_id(),
         is_control: false,
     };
-    let response = send_to(route, command_id, layout, request)?;
-    let mut objects = [const { None }; _];
-    for (target, object) in objects.iter_mut().zip(response.objects) {
+    let objects = send_to(route, command_id, layout, request, &mut response.values)?;
+    for (target, object) in response.objects.iter_mut().zip(objects) {
         *target = object.and_then(|object| connection.object(object));
     }
-    Ok(Response {
-        raw: response.raw,
-        copy_handles: response.copy_handles,
-        move_handles: response.move_handles,
-        objects,
-    })
+    Ok(())
 }
+
+type NewObjects = [Option<NewObject>; MAX_OBJECTS];
 
 fn send_to(
     route: Route,
     command_id: u32,
     layout: &Layout,
-    request: Parameters<'_>,
-) -> Result<Response<NewObject>> {
+    request: &Parameters<'_>,
+    response: &mut ResponseValues,
+) -> Result<NewObjects> {
     let buffers = layout.buffers().iter().zip(&request.buffers);
     for (kind, buffer) in buffers {
         // A layout for other parameters could let the server write to memory that is only borrowed.
@@ -80,7 +78,7 @@ fn send_to(
         transact(
             route.session,
             |message| write_request(message, route, command_id, layout, request),
-            |message| read_reply(message, route, layout),
+            |message| read_reply(message, route, layout, response),
         )
     }
 }
@@ -131,7 +129,7 @@ fn write_request(
     route: Route,
     command_id: u32,
     layout: &Layout,
-    request: Parameters<'_>,
+    request: &Parameters<'_>,
 ) {
     // Older services refuse requests with a context.
     let context = match ams_os::target_firmware() >= TargetFirmware::V5_0_0 {
@@ -238,12 +236,12 @@ fn read_reply(
     buffer: MessageBuffer<'_>,
     route: Route,
     layout: &Layout,
-) -> Result<Response<NewObject>> {
+    response: &mut ResponseValues,
+) -> Result<NewObjects> {
     // SAFETY: The message is a reply from the kernel, and nothing else has its handles.
     #[allow(unsafe_code)]
     let message = unsafe { Message::from_kernel(buffer) }?;
     let copy_count = message.special.copy_handle_count();
-    let mut response = Response::new();
     let mut sessions = [const { None }; MAX_HANDLES];
     let session_count = match route.object_id {
         Some(_) => 0,
@@ -276,7 +274,8 @@ fn read_reply(
     if raw_size < ALIGNMENT + headers {
         return Err(sf::hipc::INVALID_CMIF_REQUEST);
     }
-    let raw = message.read_raw(start, size);
+    let mut raw = RawData::ZERO;
+    message.read_raw(start, &mut raw, size);
     let header: OutHeader = bytemuck::pod_read_unaligned(&raw.0[headers - HEADER_SIZE..headers]);
     if header.magic != OUT_MAGIC {
         return Err(sf::hipc::INVALID_CMIF_REQUEST);
@@ -288,30 +287,32 @@ fn read_reply(
 
     let values = headers..headers + layout.output_size;
     response.raw.0[..layout.output_size].copy_from_slice(&raw.0[values.clone()]);
+    let mut new_objects = [const { None }; MAX_OBJECTS];
     if route.object_id.is_some() {
         let header: DomainOutHeader = bytemuck::pod_read_unaligned(&raw.0[..HEADER_SIZE]);
         if header.object_count as usize != objects {
             return Err(sf::hipc::INVALID_CMIF_REQUEST);
         }
         let (ids, _) = raw.0[values.end..size].as_chunks::<4>();
-        for (object, &id) in response.objects.iter_mut().zip(ids) {
+        for (object, &id) in new_objects.iter_mut().zip(ids) {
             let id = u32::from_le_bytes(id);
             *object = (id != 0).then_some(NewObject::Domain(ObjectId(id)));
         }
     } else {
-        for (object, session) in response.objects.iter_mut().zip(sessions) {
+        for (object, session) in new_objects.iter_mut().zip(sessions) {
             *object = session.map(NewObject::Session);
         }
     }
-    Ok(response)
+    Ok(new_objects)
 }
 
+/// Sends a request about the session itself, which never returns an object.
 fn send_control(
     connection: &impl Connection,
     command_id: u32,
     layout: &Layout,
-    request: Parameters<'_>,
-) -> Result<Response<NewObject>> {
+    request: &Parameters<'_>,
+) -> Result<ResponseValues> {
     let route = Route {
         session: connection.session(),
         object_id: None,
@@ -319,7 +320,9 @@ fn send_control(
         process_id: 0,
         is_control: true,
     };
-    send_to(route, command_id, layout, request)
+    let mut response = ResponseValues::new();
+    send_to(route, command_id, layout, request, &mut response)?;
+    Ok(response)
 }
 
 pub(crate) fn query_pointer_buffer_size(connection: &impl Connection) -> Result<u16> {
@@ -327,7 +330,7 @@ pub(crate) fn query_pointer_buffer_size(connection: &impl Connection) -> Result<
         connection,
         control::QUERY_POINTER_BUFFER_SIZE,
         &control::VALUE_16,
-        Parameters::new(),
+        &Parameters::new(),
     )?;
     let [low, high, ..] = response.raw.0;
     Ok(u16::from_le_bytes([low, high]))
@@ -338,7 +341,7 @@ pub(crate) fn clone_object(connection: &impl Connection) -> Result<OwnedHandle> 
         connection,
         control::CLONE_CURRENT_OBJECT,
         &control::MOVE_HANDLE,
-        Parameters::new(),
+        &Parameters::new(),
     )?;
     response.move_handles[0]
         .take()
@@ -355,7 +358,7 @@ pub(crate) fn copy_from_current_domain(
         connection,
         control::COPY_FROM_CURRENT_DOMAIN,
         &control::MOVE_HANDLE_BY_ID,
-        request,
+        &request,
     )?;
     response.move_handles[0]
         .take()
@@ -367,7 +370,7 @@ pub(crate) fn convert_to_domain(connection: &impl Connection) -> Result<ObjectId
         connection,
         control::CONVERT_CURRENT_OBJECT_TO_DOMAIN,
         &control::VALUE_32,
-        Parameters::new(),
+        &Parameters::new(),
     )?;
     let (values, _) = response.raw.0.as_chunks::<4>();
     Ok(ObjectId(u32::from_le_bytes(values[0])))

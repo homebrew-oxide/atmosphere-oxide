@@ -276,7 +276,8 @@ impl<
                     self.close(index, session);
                     return Ok(None);
                 }
-                Ok(self.answer(DeferredRequest {
+                let deferred = self.answer(index, session, &message);
+                Ok(deferred.map(|session| DeferredRequest {
                     index,
                     session,
                     message,
@@ -287,7 +288,17 @@ impl<
 
     /// Runs the command of a deferred request again. Returns the request if it has to wait more.
     pub fn resume(&self, request: DeferredRequest) -> Option<DeferredRequest> {
-        self.answer(request)
+        let DeferredRequest {
+            index,
+            session,
+            message,
+        } = request;
+        let session = self.answer(index, session, &message)?;
+        Some(DeferredRequest {
+            index,
+            session,
+            message,
+        })
     }
 
     /// Gives up on a deferred request and closes its session.
@@ -295,15 +306,19 @@ impl<
         self.close(request.index, request.session);
     }
 
-    fn answer(&self, mut request: DeferredRequest) -> Option<DeferredRequest> {
-        let index = request.index;
-        // The reply replaces the message, but a request that has to wait stays as it is.
-        let memory = self.pointer_buffer(index, &request.session);
-        let result = answer(self, &mut request.session, memory, &request.message);
-        match result {
-            Ok(()) => self.wait_set.wait_for_session(index, request.session),
-            Err(error) if sf::REQUEST_DEFERRED.contains(error) => return Some(request),
-            Err(_) => self.close(index, request.session),
+    /// Returns the session if the request has to wait. The reply replaces the message, but such a
+    /// request stays as it is.
+    fn answer(
+        &self,
+        index: usize,
+        mut session: ServerSession,
+        message: &SavedMessage,
+    ) -> Option<ServerSession> {
+        let memory = self.pointer_buffer(index, &session);
+        match answer(self, &mut session, memory, message) {
+            Ok(()) => self.wait_set.wait_for_session(index, session),
+            Err(error) if sf::REQUEST_DEFERRED.contains(error) => return Some(session),
+            Err(_) => self.close(index, session),
         }
         None
     }

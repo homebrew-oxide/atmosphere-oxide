@@ -5,7 +5,7 @@
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use ams_os::{ClearMode, Event, MultiWait, MultiWaitHolder, Mutex};
+use ams_os::{ClearMode, Event, MultiWait, MultiWaitHolder, Mutex, wait_any_or_handles};
 use ams_results::{Result, svc};
 use ams_svc::Handle;
 use ams_svc::ipc::{
@@ -282,7 +282,7 @@ impl<A, S: Session, const PORTS: usize, const SESSIONS: usize> WaitSet<A, S, POR
     }
 
     /// Waits for something to do, or returns `None` after [`Self::request_stop`].
-    // The list of objects takes 5 KiB of the stack, which commands need after this.
+    // Commands need the memory for the lists, which are gone after this.
     #[inline(never)]
     pub fn wait<'a>(
         &'a self,
@@ -291,25 +291,26 @@ impl<A, S: Session, const PORTS: usize, const SESSIONS: usize> WaitSet<A, S, POR
         let _selection = self.selection.lock();
         loop {
             self.changed.clear();
-            let mut objects = MultiWait::<{ MAX_WAIT_OBJECTS + 3 }>::new();
-            objects.link(&self.stop);
-            objects.link(&self.changed);
+            let mut events = MultiWait::<3>::new();
+            events.link(&self.stop);
+            events.link(&self.changed);
             if let Some(event) = event {
-                objects.link(event);
+                events.link(event);
             }
-            let events = objects.len();
-            {
+            let mut handles = [Handle::INVALID; MAX_WAIT_OBJECTS];
+            let count = {
                 let state = self.state.lock();
-                for &index in &state.order[..state.order_count] {
-                    objects.link(MultiWaitHolder::for_handle(state.handle(index.into())));
+                for (handle, &index) in handles.iter_mut().zip(&state.order[..state.order_count]) {
+                    *handle = state.handle(index.into());
                 }
-            }
+                state.order_count
+            };
             // The handles stay open, because only this thread takes anything out of the order.
-            match ams_os::wait_any(&mut objects) {
+            match wait_any_or_handles(&mut events, &handles[..count]) {
                 0 => return None,
                 1 => {}
-                index if index < events => return Some(Signaled::Event),
-                index => return Some(self.state.lock().select(index - events)),
+                index if index < events.len() => return Some(Signaled::Event),
+                index => return Some(self.state.lock().select(index - events.len())),
             }
         }
     }

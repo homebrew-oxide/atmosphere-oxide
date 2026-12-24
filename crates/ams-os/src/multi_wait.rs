@@ -186,6 +186,7 @@ struct KernelWait<'k, F> {
 #[doc(alias = "WaitAnyImpl")]
 fn wait_with(
     holders: &mut [MultiWaitHolder<'_>],
+    more_handles: &[Handle],
     timeout: Option<TimeSpan>,
     mut kernel: KernelWait<'_, impl FnMut(&[Handle], i64) -> Result<Wake, ReceiveError>>,
 ) -> Result<Option<usize>, ReceiveError> {
@@ -201,13 +202,20 @@ fn wait_with(
     let mut handles = [Handle::INVALID; MAX_WAIT_OBJECTS];
     let mut indices = [0; MAX_WAIT_OBJECTS];
     let mut count = 0;
-    for (index, holder) in holders.iter().enumerate() {
-        if let Source::Handle(handle) = holder.source {
-            assert!(count < MAX_WAIT_OBJECTS, "too many objects to wait for");
-            handles[count] = handle;
-            indices[count] = index as u32;
-            count += 1;
-        }
+    let own_handles =
+        holders
+            .iter()
+            .enumerate()
+            .filter_map(|(index, holder)| match holder.source {
+                Source::Handle(handle) => Some((index, handle)),
+                _ => None,
+            });
+    let more_handles = (holders.len()..).zip(more_handles.iter().copied());
+    for (index, handle) in own_handles.chain(more_handles) {
+        assert!(count < MAX_WAIT_OBJECTS, "too many objects to wait for");
+        handles[count] = handle;
+        indices[count] = index as u32;
+        count += 1;
     }
 
     let end = timeout.map_or(FOREVER, |timeout| saturating_add(uptime(), timeout));
@@ -272,14 +280,22 @@ fn wait_for_handles(handles: &[Handle], nanoseconds: i64) -> Result<Wake, Receiv
     }
 }
 
-fn wait_for_any(holders: &mut [MultiWaitHolder<'_>], timeout: Option<TimeSpan>) -> Option<usize> {
-    assert!(!holders.is_empty(), "nothing to wait for");
+fn wait_for_any(
+    holders: &mut [MultiWaitHolder<'_>],
+    more_handles: &[Handle],
+    timeout: Option<TimeSpan>,
+) -> Option<usize> {
+    assert!(
+        !holders.is_empty() || !more_handles.is_empty(),
+        "nothing to wait for"
+    );
     let kernel = KernelWait {
         wait: wait_for_handles,
         before_early_return: &mut || Ok(()),
     };
     // Waiting for handles does not fail.
-    wait_with(holders, timeout, kernel).unwrap_or_else(|error| abort_with(error.error))
+    wait_with(holders, more_handles, timeout, kernel)
+        .unwrap_or_else(|error| abort_with(error.error))
 }
 
 /// Waits until any object is signaled and returns the index of its holder.
@@ -290,7 +306,19 @@ fn wait_for_any(holders: &mut [MultiWaitHolder<'_>], timeout: Option<TimeSpan>) 
 /// a handle is not open.
 #[doc(alias = "WaitAny")]
 pub fn wait_any(holders: &mut [MultiWaitHolder<'_>]) -> usize {
-    wait_for_any(holders, None).expect("a wait without end")
+    wait_for_any(holders, &[], None).expect("a wait without end")
+}
+
+/// Like [`wait_any`], and also waits for objects of the kernel.
+///
+/// Their indices follow those of the holders. A list of handles needs much less memory than holders
+/// for them.
+///
+/// # Panics
+///
+/// See [`wait_any`].
+pub fn wait_any_or_handles(holders: &mut [MultiWaitHolder<'_>], handles: &[Handle]) -> usize {
+    wait_for_any(holders, handles, None).expect("a wait without end")
 }
 
 /// Returns the index of the first holder with a signaled object.
@@ -300,7 +328,7 @@ pub fn wait_any(holders: &mut [MultiWaitHolder<'_>]) -> usize {
 /// See [`wait_any`].
 #[doc(alias = "TryWaitAny")]
 pub fn try_wait_any(holders: &mut [MultiWaitHolder<'_>]) -> Option<usize> {
-    wait_for_any(holders, Some(TimeSpan::ZERO))
+    wait_for_any(holders, &[], Some(TimeSpan::ZERO))
 }
 
 /// Like [`wait_any`], and returns `None` when the time is up.
@@ -310,7 +338,7 @@ pub fn try_wait_any(holders: &mut [MultiWaitHolder<'_>]) -> Option<usize> {
 /// See [`wait_any`].
 #[doc(alias = "TimedWaitAny")]
 pub fn wait_any_timeout(holders: &mut [MultiWaitHolder<'_>], timeout: TimeSpan) -> Option<usize> {
-    wait_for_any(holders, Some(timeout))
+    wait_for_any(holders, &[], Some(timeout))
 }
 
 /// Why [`reply_and_receive`] failed.
@@ -374,7 +402,7 @@ pub unsafe fn reply_and_receive(
             Ok(())
         },
     };
-    wait_with(holders, None, kernel).map(|index| index.expect("a wait without end"))
+    wait_with(holders, &[], None, kernel).map(|index| index.expect("a wait without end"))
 }
 
 /// A list of up to `N` holders that can change between waits.

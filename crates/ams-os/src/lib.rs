@@ -64,7 +64,7 @@ pub use memory::{
 };
 pub use multi_wait::{
     MultiWait, MultiWaitHolder, ReceiveError, reply_and_receive, try_wait_any, wait_any,
-    wait_any_timeout,
+    wait_any_or_handles, wait_any_timeout,
 };
 pub use process::{
     current_process_id, current_program_id, free_thread_count, idle_tick_count, program_id,

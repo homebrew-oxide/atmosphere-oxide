@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::SeqCst};
 
 use ams_os::{
     ClearMode, Event, InterruptEvent, KernelEvent, MessageQueue, MultiWait, MultiWaitHolder,
-    Semaphore, SystemEvent, TimerEvent, thread, try_wait_any, wait_any, wait_any_timeout,
+    Semaphore, SystemEvent, TimerEvent, thread, try_wait_any, wait_any, wait_any_or_handles,
+    wait_any_timeout,
 };
 use ams_svc_user::cancel_synchronization;
 use ams_svc_user::simulation::{
@@ -198,6 +199,28 @@ fn wait_any_takes_the_first_signaled_object() {
         assert_eq!(wait_any(&mut holders), 0);
         assert!(first.try_wait() && third.try_acquire() && second.try_wait());
         assert_eq!(try_wait_any(&mut holders), None);
+    });
+}
+
+#[test]
+fn handles_come_after_the_holders() {
+    run(|| {
+        let event = Event::new(false, ClearMode::Auto);
+        let [first, second, third] =
+            [(); 3].map(|()| shared(KernelEvent::create(ClearMode::Manual).unwrap()));
+        let handles = [second, third].map(|event| event.readable().unwrap());
+        let mut holders = [(&event).into(), first.into()];
+
+        let signaler = spawn("signaler", 20, move || third.signal());
+        assert_eq!(wait_any_or_handles(&mut holders, &handles), 3);
+        signaler.join();
+        assert_eq!(wait_any_or_handles(&mut [], &handles), 1);
+        second.signal();
+        assert_eq!(wait_any_or_handles(&mut holders, &handles), 2);
+        first.signal();
+        assert_eq!(wait_any_or_handles(&mut holders, &handles), 1);
+        event.signal();
+        assert_eq!(wait_any_or_handles(&mut holders, &handles), 0);
     });
 }
 

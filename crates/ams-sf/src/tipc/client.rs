@@ -57,20 +57,20 @@ impl Connection for TipcSession {
     }
 }
 
-/// Sends a command and returns the parts of the reply.
+/// Sends a command and puts the parts of the reply into a new response.
 #[doc(hidden)]
 pub fn send<C: Connection>(
     connection: &C,
     command_id: u32,
     layout: &Layout,
-    request: Parameters<'_>,
-) -> Result<Response<C::Object>> {
+    request: &Parameters<'_>,
+    response: &mut Response<C::Object>,
+) -> Result {
     for (kind, buffer) in layout.buffers().iter().zip(&request.buffers) {
         // A layout for other parameters could let the server write to memory that is only borrowed.
         assert!(buffer.is_output || !kind.is_output || buffer.size == 0);
     }
     let tag = command_id as u16 + FIRST_COMMAND;
-    let mut response = Response::new();
     // SAFETY: The parameters borrow the buffers until the reply is there, mutably if the server
     // writes them.
     #[allow(unsafe_code)]
@@ -78,13 +78,12 @@ pub fn send<C: Connection>(
         transact(
             connection.session(),
             |message| write_request(message, tag, layout, request),
-            |message| read_reply(message, tag, layout, &mut response),
+            |message| read_reply(message, tag, layout, response),
         )
-    }?;
-    Ok(response)
+    }
 }
 
-fn write_request(buffer: MessageBuffer<'_>, tag: u16, layout: &Layout, request: Parameters<'_>) {
+fn write_request(buffer: MessageBuffer<'_>, tag: u16, layout: &Layout, request: &Parameters<'_>) {
     let message = Message::build(buffer, tag, layout.tipc_counts(), layout.request_special());
     let counts = &layout.request;
     if layout.takes_process_id {
@@ -130,8 +129,8 @@ fn read_reply(
     let handles = unsafe { message.take_handles() };
     for (index, handle) in handles.enumerate() {
         let slot = match index.checked_sub(copy_count) {
-            None => response.copy_handles.get_mut(index),
-            Some(index) => response.move_handles.get_mut(index),
+            None => response.values.copy_handles.get_mut(index),
+            Some(index) => response.values.move_handles.get_mut(index),
         };
         // A handle that the command does not have closes here.
         if let Some(slot) = slot {
@@ -146,6 +145,6 @@ fn read_reply(
     if message.header.raw_count() * 4 < 4 + layout.output_size {
         return Err(tipc::INVALID_MESSAGE_FORMAT);
     }
-    response.raw = message.read_raw(raw + 1, layout.output_size);
+    message.read_raw(raw + 1, &mut response.values.raw, layout.output_size);
     Ok(())
 }

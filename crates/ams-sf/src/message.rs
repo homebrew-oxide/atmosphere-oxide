@@ -188,15 +188,13 @@ impl<'a> Message<'a> {
         }
     }
 
-    /// Copies whole words out of the message. Bytes after the end of the message are zero.
-    pub fn read_raw(self, word: usize, size: usize) -> RawData {
-        let mut data = RawData::ZERO;
+    /// Copies whole words out of the message. Words after its end stay as they are in `data`.
+    pub fn read_raw(self, word: usize, data: &mut RawData, size: usize) {
         let words = self.buffer.words().get(word..).unwrap_or(&[]);
         let (chunks, _) = data.0[..size.next_multiple_of(4)].as_chunks_mut::<4>();
         for (index, chunk) in chunks.iter_mut().enumerate().take(words.len()) {
             *chunk = self.buffer.get_u32(word + index).to_le_bytes();
         }
-        data
     }
 
     /// Writes a number that can start in the middle of a word.
