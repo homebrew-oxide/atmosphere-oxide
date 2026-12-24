@@ -59,6 +59,7 @@ impl SystemModule for AmsMitm {
         #[cfg(target_os = "horizon")]
         {
             ams_fs_client::initialize_for_system();
+            ams_fs_client::set_enabled_auto_abort(false);
             ams_runtime::exosphere::check_api_version();
             ams_mitm_core::set_up(&ams_mitm_core::Horizon, key_sources);
         }

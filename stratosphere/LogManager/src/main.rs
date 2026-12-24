@@ -13,7 +13,7 @@ mod horizon {
 
     use alloc::boxed::Box;
 
-    use ams_fs_client::initialize_for_system;
+    use ams_fs_client::{initialize_for_system, set_enabled_auto_abort};
     use ams_lm::{Config, Console, LogManager, Server};
     use ams_mem::StaticHeap;
     use ams_os::expect_success;
@@ -46,6 +46,7 @@ mod horizon {
     fn run() {
         let services = expect_success(ServiceManager::open());
         initialize_for_system();
+        set_enabled_auto_abort(false);
         let settings = expect_success(SystemSettings::open(&services));
         // Without the settings only `lm:get` has logs.
         let config = Config::read(&settings).unwrap_or_default();
