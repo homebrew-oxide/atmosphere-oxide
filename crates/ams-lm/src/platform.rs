@@ -50,7 +50,7 @@ impl Platform for Console {
         let mut clocks = self.clocks.lock();
         let clocks = match &mut *clocks {
             Some(clocks) => clocks,
-            none => none.insert(Clocks::open(&ServiceManager::open()?, ServiceType::System)?),
+            none => none.insert(Clocks::open(&ServiceManager::open()?, ServiceType::User)?),
         };
         clocks.current_time(SystemClock::User)
     }

@@ -31,7 +31,7 @@ impl<S: Storages> Console<S> {
             .transpose()?;
         Ok(Self {
             storages,
-            clocks: Clocks::open(services, ServiceType::System)?,
+            clocks: Clocks::open(services, ServiceType::User)?,
             random: Random::open(services)?,
             error_contexts,
         })
