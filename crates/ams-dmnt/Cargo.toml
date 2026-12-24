@@ -1,0 +1,19 @@
+[package]
+name = "ams-dmnt"
+description = "Types, interface and client of the cheat service"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-svc-user.workspace = true
+bytemuck.workspace = true
+
+[lints]
+workspace = true

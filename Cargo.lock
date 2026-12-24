@@ -229,6 +229,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-dmnt"
+version = "0.1.0"
+dependencies = [
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-emummc"
 version = "0.1.0"
 dependencies = [

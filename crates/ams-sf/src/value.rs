@@ -3,6 +3,7 @@
 
 use ams_common::TargetFirmware;
 use ams_results::{Error, Result};
+use ams_svc_user::MemoryInfo;
 use bytemuck::Pod;
 
 /// A type that travels in the raw data of a message.
@@ -37,7 +38,9 @@ macro_rules! values {
     )+};
 }
 
-values!(u8, u16, u32, u64, u128, i8, i16, i32, i64, i128, f32, f64);
+values!(
+    u8, u16, u32, u64, u128, i8, i16, i32, i64, i128, f32, f64, MemoryInfo
+);
 
 impl<T: Pod, const N: usize> Value for [T; N] {
     type Raw = Self;

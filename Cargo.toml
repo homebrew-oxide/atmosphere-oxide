@@ -45,6 +45,7 @@ ams-dd-user = { path = "crates/ams-dd-user" }
 ams-ddsf = { path = "crates/ams-ddsf" }
 ams-diag = { path = "crates/ams-diag" }
 ams-display = { path = "crates/ams-display" }
+ams-dmnt = { path = "crates/ams-dmnt" }
 ams-emummc = { path = "emummc/core" }
 ams-emummc-api = { path = "crates/ams-emummc-api" }
 ams-erpt = { path = "crates/ams-erpt" }
