@@ -36,11 +36,9 @@ static BOOT_MODE: BootModeService = BootModeService::new();
 
 /// Has the list of processes and the session with the file system server.
 #[global_allocator]
-static HEAP: StaticHeap<0x8000> = StaticHeap::new();
+static HEAP: StaticHeap<0x5000> = StaticHeap::new();
 
-/// The stack of the main thread, which `pm.json` sets, is too small for the server.
-static SERVER_THREAD: ThreadStorage<0x6000> = ThreadStorage::new();
-static TRACKER_THREAD: ThreadStorage<0x4000> = ThreadStorage::new();
+static TRACKER_THREAD: ThreadStorage<0x2000> = ThreadStorage::new();
 
 /// Lets the other programs of the kernel go on, and connects to them.
 #[doc(alias = "InitializeSystemModule")]
@@ -96,20 +94,17 @@ fn register_services(manager: &'static Manager) {
     );
 }
 
-fn run() {
-    let manager: &'static Manager = Box::leak(Box::new(ProcessManager::new(Console, connect())));
-    let tracker = TRACKER_THREAD.spawn(&PM_PROCESS_TRACK.options(), || manager.run_tracker());
-    expect_success(tracker);
-    register_services(manager);
-    SERVER.run();
-}
-
 struct ProcessManagerProgram;
 
 impl SystemModule for ProcessManagerProgram {
     fn main() {
         thread::current().set_name(PM_MAIN.name);
-        expect_success(SERVER_THREAD.spawn(&PM_MAIN.options(), run)).join();
+        let manager: &'static Manager =
+            Box::leak(Box::new(ProcessManager::new(Console, connect())));
+        let tracker = TRACKER_THREAD.spawn(&PM_PROCESS_TRACK.options(), || manager.run_tracker());
+        expect_success(tracker);
+        register_services(manager);
+        SERVER.run();
     }
 }
 

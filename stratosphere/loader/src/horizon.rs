@@ -20,8 +20,8 @@ use ams_lr::{LocationResolverManager, Path};
 use ams_mem::StaticHeap;
 use ams_ncm_types::{ProgramId, StorageId};
 use ams_os::memory::{self, ProcessMemory};
+use ams_os::thread;
 use ams_os::thread::system::LDR_MAIN;
-use ams_os::thread::{self, ThreadStorage};
 use ams_os::{Mutex, expect_success};
 use ams_patcher::Target;
 use ams_results::{Result, fs};
@@ -266,32 +266,26 @@ static SERVER: ServerManager<PORTS, { limits::SESSIONS }, { limits::POINTER_BUFF
 #[global_allocator]
 static HEAP: StaticHeap<0x4_0000> = StaticHeap::new();
 
-static SERVER_THREAD: ThreadStorage<0x8000> = ThreadStorage::new();
-
-fn run() {
-    let services = Box::leak(Box::new(expect_success(ServiceManager::open())));
-    LOADER.system().connect(services);
-    check_api_version();
-
-    let port = |name, sessions: usize| {
-        let name = ServiceName::new(name);
-        expect_success(services.register_service(name, sessions as u32, false))
-    };
-    let process_manager = Object::<dyn IProcessManagerInterface>::from_static(&LOADER);
-    SERVER.register_object(port("ldr:pm", limits::PROCESS_MANAGER), process_manager);
-    let shell = Object::<dyn IShellInterface>::from_static(&LOADER);
-    SERVER.register_object(port("ldr:shel", limits::SHELL), shell);
-    let debug_monitor = Object::<dyn IDebugMonitorInterface>::from_static(&LOADER);
-    SERVER.register_object(port("ldr:dmnt", limits::DEBUG_MONITOR), debug_monitor);
-    SERVER.run();
-}
-
 struct ProgramLoader;
 
 impl SystemModule for ProgramLoader {
     fn main() {
         thread::current().set_name(LDR_MAIN.name);
-        expect_success(SERVER_THREAD.spawn(&LDR_MAIN.options(), run)).join();
+        let services = Box::leak(Box::new(expect_success(ServiceManager::open())));
+        LOADER.system().connect(services);
+        check_api_version();
+
+        let port = |name, sessions: usize| {
+            let name = ServiceName::new(name);
+            expect_success(services.register_service(name, sessions as u32, false))
+        };
+        let process_manager = Object::<dyn IProcessManagerInterface>::from_static(&LOADER);
+        SERVER.register_object(port("ldr:pm", limits::PROCESS_MANAGER), process_manager);
+        let shell = Object::<dyn IShellInterface>::from_static(&LOADER);
+        SERVER.register_object(port("ldr:shel", limits::SHELL), shell);
+        let debug_monitor = Object::<dyn IDebugMonitorInterface>::from_static(&LOADER);
+        SERVER.register_object(port("ldr:dmnt", limits::DEBUG_MONITOR), debug_monitor);
+        SERVER.run();
     }
 }
 

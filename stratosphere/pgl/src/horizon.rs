@@ -187,47 +187,42 @@ impl Platform for ContentPlatform {
 
 /// Has the events for the observers and the contents of packages.
 #[global_allocator]
-static HEAP: StaticHeap<0x1_0000> = StaticHeap::new();
+static HEAP: StaticHeap<0x8000> = StaticHeap::new();
 
 static OBSERVERS: ObjectPool<Subscription, { limits::OBSERVERS }> = ObjectPool::new();
 static CMIF_SERVER: ServerManager<1, { limits::SESSIONS }> = ServerManager::new();
 static TIPC_SERVER: TipcServer<1, { limits::SESSIONS }> = TipcServer::new();
 
-static SERVER_THREAD: ThreadStorage<0x8000> = ThreadStorage::new();
-static WATCHER_THREAD: ThreadStorage<0x4000> = ThreadStorage::new();
-
-fn run() {
-    let services = expect_success(ServiceManager::open());
-    let launcher: &'static Launcher<Services> =
-        Box::leak(Box::new(Launcher::new(Services::open(&services))));
-    let service: &'static ShellService<Services> = Box::leak(Box::new(ShellService {
-        launcher,
-        observers: &OBSERVERS,
-        connect: |observer| TIPC_SERVER.connect(observer),
-    }));
-
-    let name = ServiceName::new("pgl");
-    let port = expect_success(services.register_service(name, limits::SHELL as u32, false));
-    drop(services);
-    let options = PGL_PROCESS_CONTROL_TASK.options();
-    expect_success(WATCHER_THREAD.spawn(&options, || launcher.watch_processes()));
-    if target_firmware() >= TargetFirmware::V12_0_0 {
-        let shell = Object::<dyn tipc::IShellInterface>::from_static(service);
-        TIPC_SERVER.register_object(0, port, shell);
-        TIPC_SERVER.run(0);
-    } else {
-        let shell = Object::<dyn cmif::IShellInterface>::from_static(service);
-        CMIF_SERVER.register_object(port, shell);
-        CMIF_SERVER.run();
-    }
-}
+static WATCHER_THREAD: ThreadStorage<0x3000> = ThreadStorage::new();
 
 struct ProgramLauncher;
 
 impl SystemModule for ProgramLauncher {
     fn main() {
         thread::current().set_name(PGL_MAIN.name);
-        expect_success(SERVER_THREAD.spawn(&PGL_MAIN.options(), run)).join();
+        let services = expect_success(ServiceManager::open());
+        let launcher: &'static Launcher<Services> =
+            Box::leak(Box::new(Launcher::new(Services::open(&services))));
+        let service: &'static ShellService<Services> = Box::leak(Box::new(ShellService {
+            launcher,
+            observers: &OBSERVERS,
+            connect: |observer| TIPC_SERVER.connect(observer),
+        }));
+
+        let name = ServiceName::new("pgl");
+        let port = expect_success(services.register_service(name, limits::SHELL as u32, false));
+        drop(services);
+        let options = PGL_PROCESS_CONTROL_TASK.options();
+        expect_success(WATCHER_THREAD.spawn(&options, || launcher.watch_processes()));
+        if target_firmware() >= TargetFirmware::V12_0_0 {
+            let shell = Object::<dyn tipc::IShellInterface>::from_static(service);
+            TIPC_SERVER.register_object(0, port, shell);
+            TIPC_SERVER.run(0);
+        } else {
+            let shell = Object::<dyn cmif::IShellInterface>::from_static(service);
+            CMIF_SERVER.register_object(port, shell);
+            CMIF_SERVER.run();
+        }
     }
 }
 

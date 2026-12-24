@@ -477,13 +477,17 @@ impl<K: Kernel, S: Services> ProcessManager<K, S> {
     }
 
     fn track(&self) {
-        let to_wait = |process: &Process| {
-            let handle = process.handle.as_ref()?.raw();
-            Some((process.id, MultiWaitHolder::for_handle(handle)))
-        };
-        let (ids, mut holders): (Vec<_>, Vec<_>) = {
+        let (ids, mut holders) = {
             let processes = self.processes.lock();
-            processes.living.iter().filter_map(to_wait).unzip()
+            let count = processes.living.len();
+            let (mut ids, mut holders) = (Vec::with_capacity(count), Vec::with_capacity(count + 1));
+            for process in &processes.living {
+                if let Some(handle) = &process.handle {
+                    ids.push(process.id);
+                    holders.push(MultiWaitHolder::for_handle(handle.raw()));
+                }
+            }
+            (ids, holders)
         };
         holders.push(MultiWaitHolder::from(&self.process_added));
 

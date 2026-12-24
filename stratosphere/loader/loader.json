@@ -1,7 +1,7 @@
 {
     "name": "Loader",
     "title_id": "0x0100000000000001",
-    "main_thread_stack_size": "0x4000",
+    "main_thread_stack_size": "0x8000",
     "main_thread_priority": 49,
     "default_cpu_id": 3,
     "process_category": 1,

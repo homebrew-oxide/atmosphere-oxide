@@ -6,8 +6,8 @@ use core::ops::{Deref, DerefMut};
 use ams_fs_client::{RemoteFileSystem, ServiceObject, file_system_proxy, initialize_for_system};
 use ams_mem::StaticHeap;
 use ams_os::memory::{self, ProcessMemory, ProcessMemoryRegion};
+use ams_os::thread;
 use ams_os::thread::system::RO_MAIN;
-use ams_os::thread::{self, ThreadStorage};
 use ams_os::{Mutex, expect_success, target_firmware};
 use ams_patcher::Target;
 use ams_results::{Result, sf};
@@ -161,8 +161,6 @@ static SERVER: ServerManager<PORTS, { limits::SESSIONS }> = ServerManager::new()
 #[global_allocator]
 static HEAP: StaticHeap<0x2_0000> = StaticHeap::new();
 
-static SERVER_THREAD: ThreadStorage<0x8000> = ThreadStorage::new();
-
 fn session(kind: NrrKind) -> Result<AnyObject<Cmif>> {
     let session: Object<dyn IRoInterface> = SESSIONS
         .insert(RoService::new(&MODULES, kind))
@@ -170,31 +168,27 @@ fn session(kind: NrrKind) -> Result<AnyObject<Cmif>> {
     Ok(session.into())
 }
 
-fn run() {
-    let services = expect_success(ServiceManager::open());
-    MODULES.system().connect(&services);
-    check_api_version();
-
-    let port = |name, sessions: usize| {
-        let name = ServiceName::new(name);
-        expect_success(services.register_service(name, sessions as u32, false))
-    };
-    let debug_monitor = Object::<dyn IDebugMonitorInterface>::from_static(&DEBUG_MONITOR);
-    SERVER.register_object(port("ro:dmnt", limits::DEBUG_MONITOR), debug_monitor);
-    SERVER.register_factory(port("ldr:ro", limits::USER), || session(NrrKind::USER));
-    if target_firmware() >= TargetFirmware::V7_0_0 {
-        let port = port("ro:1", limits::JIT_PLUGIN);
-        SERVER.register_factory(port, || session(NrrKind::JIT_PLUGIN));
-    }
-    SERVER.run();
-}
-
 struct ModuleLoader;
 
 impl SystemModule for ModuleLoader {
     fn main() {
         thread::current().set_name(RO_MAIN.name);
-        expect_success(SERVER_THREAD.spawn(&RO_MAIN.options(), run)).join();
+        let services = expect_success(ServiceManager::open());
+        MODULES.system().connect(&services);
+        check_api_version();
+
+        let port = |name, sessions: usize| {
+            let name = ServiceName::new(name);
+            expect_success(services.register_service(name, sessions as u32, false))
+        };
+        let debug_monitor = Object::<dyn IDebugMonitorInterface>::from_static(&DEBUG_MONITOR);
+        SERVER.register_object(port("ro:dmnt", limits::DEBUG_MONITOR), debug_monitor);
+        SERVER.register_factory(port("ldr:ro", limits::USER), || session(NrrKind::USER));
+        if target_firmware() >= TargetFirmware::V7_0_0 {
+            let port = port("ro:1", limits::JIT_PLUGIN);
+            SERVER.register_factory(port, || session(NrrKind::JIT_PLUGIN));
+        }
+        SERVER.run();
     }
 }
 

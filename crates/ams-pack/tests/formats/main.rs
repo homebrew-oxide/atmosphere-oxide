@@ -84,7 +84,7 @@ const NPDMS: [(&str, &str); 16] = [
     ),
     (
         "pgl",
-        "7d6b9ff002886f243cf71f7f819acc10ca98b743639c12fce2859687cb1333a6",
+        "cc68b971f8c406accf64426432d745fc3f1909ac4024103067c492a516516b2c",
     ),
     (
         "ro",
@@ -113,7 +113,7 @@ const KIPS: [(&str, &str); 9] = [
     ),
     (
         "loader",
-        "b93f3c56e58669dac9f85425131ce7317f58301a72840a3666df3670d6723fc2",
+        "9ad4f57c04dae472f538ab56d7f4715a4ae92e94560925e9597e5c5e02fa3b61",
     ),
     (
         "ncm",
@@ -121,15 +121,15 @@ const KIPS: [(&str, &str); 9] = [
     ),
     (
         "pm",
-        "cc61026722affaad14390e1de0afb725336a4b410ceb12b135216df73b36067f",
+        "fa9bc99c31833ffa29c8557e7f62f7f7b13e2f014d99185dc108d79089e46528",
     ),
     (
         "sm",
-        "f7cfb0ba37efc1fd534337d029f845d724dac0aed7b78044068bfa5d38379e33",
+        "235ccece94e210587e3b5097834569d59048091bc98eb8c9e682e5ca65cda19a",
     ),
     (
         "spl",
-        "c4fb9bc0e904b16d1a28c146c37f9d372f50b8629e92050bf9b29b32c989b06a",
+        "d09ff06b7c68ce8bbd715958a44e75e3863d421ee2fac9cc6c876da64c550c1d",
     ),
     (
         "",

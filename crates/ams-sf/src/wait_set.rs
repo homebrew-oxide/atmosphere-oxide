@@ -282,6 +282,8 @@ impl<A, S: Session, const PORTS: usize, const SESSIONS: usize> WaitSet<A, S, POR
     }
 
     /// Waits for something to do, or returns `None` after [`Self::request_stop`].
+    // The list of objects takes 5 KiB of the stack, which commands need after this.
+    #[inline(never)]
     pub fn wait<'a>(
         &'a self,
         event: Option<impl Into<MultiWaitHolder<'a>> + Copy>,

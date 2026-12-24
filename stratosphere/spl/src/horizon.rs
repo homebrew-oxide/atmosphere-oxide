@@ -3,8 +3,8 @@
 
 use ams_common::TargetFirmware;
 use ams_mem::StaticHeap;
+use ams_os::thread;
 use ams_os::thread::system::SPL_MAIN;
-use ams_os::thread::{self, ThreadStorage};
 use ams_os::{expect_success, target_firmware};
 use ams_results::sf;
 use ams_runtime::{SystemModule, system_module};
@@ -53,9 +53,6 @@ static SERVER: ServerManager<PORTS, { limits::SESSIONS }, { limits::POINTER_BUFF
 /// Nothing allocates, but programs need a heap.
 #[global_allocator]
 static HEAP: StaticHeap<0x10> = StaticHeap::new();
-
-/// The stack of the main thread, which `spl.json` sets, is too small for the server.
-static SERVER_THREAD: ThreadStorage<0x4000> = ThreadStorage::new();
 
 /// Gives each client an object with an interface.
 macro_rules! factory {
@@ -106,12 +103,9 @@ impl SystemModule for SecurePlatformServices {
     fn main() {
         thread::current().set_name(SPL_MAIN.name);
         assert!(KEY_SOURCES.is_some(), "built without the key sources");
-        let server = SERVER_THREAD.spawn(&SPL_MAIN.options(), || {
-            MANAGER.initialize();
-            register_services();
-            SERVER.run();
-        });
-        expect_success(server).join();
+        MANAGER.initialize();
+        register_services();
+        SERVER.run();
     }
 }
 
