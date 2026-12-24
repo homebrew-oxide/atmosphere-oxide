@@ -385,8 +385,11 @@ fn refuses_damaged_parts() {
     }
     // The size of the code, and the address of the constants, which moves the
     // first change out of them.
-    for (offset, value) in [(0x24, 0x10), (0x24, 0x13_F124), (0x30, 0x10_0000)] {
+    for (offset, value) in [(0x24, 0x10), (0x24, 0x13_F11C), (0x30, 0x10_0000)] {
         let file = with_word(&file, offset, value);
         assert_eq!(error(&kernel, &file, &emummc), Some(Error::DamagedFs));
     }
+    // Code may be smaller than its place.
+    let file = with_word(&file, 0x24, 0x13_F124);
+    assert_eq!(error(&kernel, &file, &emummc), None);
 }
