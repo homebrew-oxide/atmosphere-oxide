@@ -7,6 +7,7 @@
 //! of an update to its original, the hashes, the compression. Most sections only have some of them.
 
 use alloc::sync::Arc;
+use alloc::vec::Vec;
 use core::fmt;
 
 use ams_fs::{
@@ -362,7 +363,7 @@ impl NcaFileSystemDriver {
             storage = indirect_storage;
         }
 
-        // The hashes of a section with holes also cover the holes, so they cannot match.
+        // The holes read as zeros here, so the hashes of the whole section would not match.
         if header.has_sparse_layer() || context.open_raw_storage {
             return Ok(storage);
         }
@@ -994,13 +995,16 @@ fn create_sha256_storage(
 
     let error = fs::ALLOCATION_MEMORY_FAILED_IN_NCA_FILE_SYSTEM_DRIVER_I;
     let hashes_size = usize::try_from(hash_region.size).map_err(|_| error)?;
-    let hashes = try_buffer(hashes_size, error)?;
+    // Wrong headers ask for gigabytes, so nothing is written before the ranges were checked.
+    let mut hashes = Vec::new();
+    hashes.try_reserve_exact(hashes_size).map_err(|_| error)?;
     let blocks = try_buffer(CACHE_BLOCK_COUNT * block_size, error)?;
 
     let base_size = base.size()?;
     let error = fs::NCA_BASE_STORAGE_OUT_OF_RANGE_C;
     check_range(hash_region.offset, hash_region.size, base_size, error)?;
     check_range(data_region.offset, data_region.size, base_size, error)?;
+    hashes.resize(hashes_size, 0);
     let storage = HierarchicalSha256Storage::new(
         &hash_data.master_hash,
         SubStorage::new(base.clone(), hash_region.offset, hash_region.size),
