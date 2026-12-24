@@ -5,7 +5,7 @@
 
 use core::fmt::Write;
 
-use ams_diag::{Record, print_record, process_name, set_log_observer};
+use ams_diag::{Record, print_record, process_name, replace_default_log_observer};
 use ams_os::{Mutex, expect_success, system_tick, thread, tick_to_time_span};
 use ams_results::{Result, svc};
 use ams_sf::{SendProcessId, Session};
@@ -54,14 +54,14 @@ pub fn initialize_with_session(session: Session) -> Result {
         buffer: [0; BUFFER_SIZE],
     });
     assert!(previous.is_none(), "the log already goes to the service");
-    set_log_observer(send_record);
+    replace_default_log_observer(send_record);
     Ok(())
 }
 
 /// Prints the log of this program to the debug output of the kernel again.
 #[doc(alias = "Finalize")]
 pub fn finalize() {
-    set_log_observer(print_record);
+    replace_default_log_observer(print_record);
     *LOG.lock() = None;
 }
 
