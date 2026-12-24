@@ -10,6 +10,7 @@ use ams_svc::ipc::{
 use super::*;
 use crate::memory;
 use crate::names::{self, Name};
+use crate::object::{FromObject, Waitable};
 use crate::port::Port;
 use crate::session::{ClientSession, ServerSession, Session, UserBuffer};
 use crate::sync::WaitError;
@@ -671,14 +672,27 @@ fn waiting_servers_learn_that_the_client_is_gone() {
     let kernel = Kernel::new();
     let server = |session: KRef<ServerSession>| {
         let event = Event::new(&current::process()).unwrap();
-        let keys = [event.key(), session.key()];
+        let thread = current::thread();
+        let mut objects = thread.wait_objects();
+        for object in [
+            KernelObject::ReadableEvent(event.clone()),
+            KernelObject::ServerSession(session),
+        ] {
+            objects.push(Waitable::from_object(&object).unwrap());
+        }
         let error = WaitError {
             error: svc::SESSION_CLOSED,
             index: Some(1),
         };
-        assert_eq!(sync::wait(&keys, Timeout::Forever), Err(error));
-        assert_eq!(sync::wait(&keys, Timeout::Forever), Ok(1));
+        assert_eq!(objects.wait(Timeout::Forever), Err(error));
+        assert_eq!(objects.wait(Timeout::Forever), Ok(1));
+        assert!(objects.get::<ServerSession>(0).is_none());
+        let session = objects.get::<ServerSession>(1).unwrap();
         assert_eq!(session.receive(None), Err(svc::SESSION_CLOSED));
+        assert_eq!(event.count(), 2);
+        drop(objects);
+        assert_eq!(event.count(), 1);
+        assert!(thread.wait_objects().get::<Event>(0).is_none());
     };
     run_pair(&kernel, server, |_| {
         thread::sleep(Timeout::Poll);

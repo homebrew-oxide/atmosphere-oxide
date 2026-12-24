@@ -234,6 +234,7 @@ impl ReceiveList {
     /// Reads the list from the buffer in which `to` waits for a message. With
     /// [`ReceiveListCountType::TO_MESSAGE_BUFFER`], the data goes behind the
     /// message, which ends at `end`.
+    #[inline(never)]
     fn read(to: &Party<'_>, prepared: &Headers, end: usize) -> Result<Self> {
         let count = prepared.header.receive_list_count();
         match count {
@@ -321,6 +322,7 @@ struct Transfer<'a> {
 }
 
 impl<'a> Transfer<'a> {
+    #[inline(never)]
     fn new(from: &'a Party<'a>, to: &'a Party<'a>) -> Result<Self> {
         let (sent, prepared) = (from.headers(), to.headers());
         let list_offset = prepared.header.receive_list_offset();
@@ -598,24 +600,33 @@ pub(super) struct ReceiveError {
     pub is_list_broken: bool,
 }
 
+impl From<Error> for ReceiveError {
+    fn from(error: Error) -> Self {
+        Self {
+            error,
+            is_list_broken: false,
+        }
+    }
+}
+
 /// Copies a request of `client` to `server`, which is the current process.
 #[doc(alias = "ReceiveMessage")]
+#[inline(never)]
 pub(super) fn receive(
     client: &Party<'_>,
     server: &Party<'_>,
     mappings: &mut Mappings,
 ) -> Result<(), ReceiveError> {
-    let transfer = Transfer::new(client, server).and_then(|transfer| {
+    // This is large, so it does not move.
+    let mut transfer = Transfer::new(client, server);
+    let transfer = match &mut transfer {
         // A client can only copy handles.
-        match transfer.sent.special.move_handle_count() {
-            0 => Ok(transfer),
-            _ => Err(svc::INVALID_COMBINATION),
+        Ok(transfer) if transfer.sent.special.move_handle_count() != 0 => {
+            return Err(svc::INVALID_COMBINATION.into());
         }
-    });
-    let mut transfer = transfer.map_err(|error| ReceiveError {
-        error,
-        is_list_broken: false,
-    })?;
+        Ok(transfer) => transfer,
+        Err(error) => return Err((*error).into()),
+    };
     transfer.receive(mappings).map_err(|error| {
         let prepared = &transfer.prepared;
         let _ = mappings.unmap(server.process, Some(client.process));
@@ -668,13 +679,17 @@ fn return_partial_pages(client: &ProcessPageTable, mapping: &Mapping) -> Result 
 /// Copies the reply of `server`, which is the current process, to `client`, and
 /// ends the use of its buffers. `receiver` is the process that got the request.
 #[doc(alias = "SendMessage")]
+#[inline(never)]
 pub(super) fn reply(
     server: &Party<'_>,
     client: &Party<'_>,
     receiver: &Process,
     mappings: &mut Mappings,
 ) -> Result {
-    let transfer = Transfer::new(server, client).and_then(|transfer| {
+    // This is large, so it does not move.
+    let mut transfer = Transfer::new(server, client);
+    let checked = transfer.as_mut().map_err(|error| *error);
+    let checked = checked.and_then(|transfer| {
         if transfer.sent.header.map_alias_count() != 0 {
             return Err(svc::INVALID_COMBINATION);
         }
@@ -683,8 +698,8 @@ pub(super) fn reply(
         }
         Ok(transfer)
     });
-    let result = match transfer {
-        Ok(mut transfer) => {
+    let result = match checked {
+        Ok(transfer) => {
             client.message.set_header(transfer.sent.header);
             transfer.reply().inspect_err(|_| {
                 if transfer.sent.header.has_special_header() {

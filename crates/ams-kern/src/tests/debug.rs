@@ -92,15 +92,16 @@ fn debuggers_follow_a_process_from_its_start() {
         };
         assert_eq!(event, Event::new(id, creation));
         assert_eq!(process.state(), ProcessState::DEBUG_BREAK);
-        let context = debug
-            .thread_context(id, ThreadContextFlag::CONTROL)
+        let mut context = Default::default();
+        debug
+            .thread_context(id, ThreadContextFlag::CONTROL, &mut context)
             .unwrap();
         assert_eq!(context.pc, process.program().code_address.get());
         assert!(written.take().is_empty());
 
         assert_eq!(debug.continue_process(CONTINUE, &[]), Ok(()));
         assert_eq!(process.state(), ProcessState::RUNNING_ATTACHED);
-        let running = debug.thread_context(id, ThreadContextFlag::ALL);
+        let running = debug.thread_context(id, ThreadContextFlag::ALL, &mut context);
         assert_eq!(running, Err(svc::INVALID_STATE));
         let info = DebugInfo::Exception {
             address: 0x5000,
@@ -109,12 +110,13 @@ fn debuggers_follow_a_process_from_its_start() {
         assert_eq!(wait_for_event(&debug), Event::new(id, info));
         assert_eq!(written.take(), ["started"]);
         let parts = ThreadContextFlag::GENERAL | ThreadContextFlag::CONTROL;
-        let mut context = debug.thread_context(id, parts).unwrap();
+        debug.thread_context(id, parts, &mut context).unwrap();
         assert_eq!((context.pc, context.r[3]), (0x5000, 33));
         context.pc += 4;
         context.r[3] = 34;
         assert_eq!(debug.set_thread_context(id, &context, parts), Ok(()));
-        assert_eq!(debug.thread_context(1, parts), Err(svc::INVALID_ID));
+        let unknown = debug.thread_context(1, parts, &mut context);
+        assert_eq!(unknown, Err(svc::INVALID_ID));
 
         assert_eq!(debug.continue_process(HANDLED, &[]), Ok(()));
         let exit = wait_for_event(&debug);

@@ -244,19 +244,20 @@ impl ThreadControl {
         self.context.frame(self.stack())
     }
 
-    /// Returns the registers that the process knows, for another thread of it.
+    /// Fills `out` with the registers that the process knows, for another thread of
+    /// it.
     ///
     /// # Safety
     ///
     /// The thread must belong to a process, and it must not run before this
     /// returns.
-    pub unsafe fn paused_context(&self) -> ams_svc::aarch64::ThreadContext {
+    pub unsafe fn paused_context(&self, out: &mut ams_svc::aarch64::ThreadContext) {
         // SAFETY: As the caller promises.
         let (frame, fpu) = unsafe { self.registers() };
-        frame.paused_context(self.context.flags(), fpu)
+        frame.paused_context(self.context.flags(), fpu, out);
     }
 
-    /// Returns the registers of the process for its debugger.
+    /// Fills `out` with the registers of the process for its debugger.
     ///
     /// # Safety
     ///
@@ -264,10 +265,11 @@ impl ThreadControl {
     pub unsafe fn debug_context(
         &self,
         parts: ThreadContextFlag,
-    ) -> ams_svc::aarch64::ThreadContext {
+        out: &mut ams_svc::aarch64::ThreadContext,
+    ) {
         // SAFETY: As the caller promises.
         let (frame, fpu) = unsafe { self.registers() };
-        frame.debug_context(fpu, parts, self.current_call())
+        frame.debug_context(fpu, parts, self.current_call(), out);
     }
 
     /// Returns where the process was.

@@ -127,23 +127,21 @@ impl ExceptionContext {
         !self.is_64_bit() && self.psr & Self::PSR_THUMB != 0
     }
 
-    /// Returns what a process sees of its own thread that does not run.
+    /// Fills `out` with what a process sees of its own thread that does not run.
     ///
     /// During a supervisor call, a process only knows that the registers are the
     /// same afterwards which the C ABI preserves, and it gets no others.
     #[doc(alias = "GetUserContext")]
-    pub fn paused_context(&self, flags: ThreadFlags, fpu: &FpuRegisters) -> ThreadContext {
+    pub fn paused_context(&self, flags: ThreadFlags, fpu: &FpuRegisters, out: &mut ThreadContext) {
         let is_call = flags.contains(ThreadFlags::CALLING_SVC);
         // The call has not returned yet, so the thread is still at its instruction.
         let is_at_call = is_call && self.write == 0;
         let has_all_fpu = !is_call || flags.contains(ThreadFlags::IN_USER_EXCEPTION_HANDLER);
-        let mut out = ThreadContext {
-            pc: self.pc,
-            tpidr: self.tpidr,
-            fpcr: fpu.fpcr,
-            fpsr: fpu.fpsr,
-            ..Default::default()
-        };
+        *out = ThreadContext::default();
+        out.pc = self.pc;
+        out.tpidr = self.tpidr;
+        out.fpcr = fpu.fpcr;
+        out.fpsr = fpu.fpsr;
         let fpu_registers = if self.is_64_bit() {
             out.fp = self.x[29];
             out.lr = self.x[30];
@@ -168,7 +166,6 @@ impl ExceptionContext {
             if has_all_fpu { 0..16 } else { 4..8 }
         };
         out.v[fpu_registers.clone()].copy_from_slice(&fpu.v[fpu_registers]);
-        out
     }
 
     /// Returns the size of the instruction that makes a supervisor call.
@@ -176,21 +173,22 @@ impl ExceptionContext {
         if self.is_thumb() { 2 } else { 4 }
     }
 
-    /// Returns what a debugger sees of a thread that does not run, but is in `call`
-    /// if there is one.
+    /// Fills `out` with what a debugger sees of a thread that does not run, but is in
+    /// `call` if there is one.
     #[doc(alias = "GetThreadContextImpl")]
     pub fn debug_context(
         &self,
         fpu: &FpuRegisters,
         parts: ThreadContextFlag,
         call: Option<u8>,
-    ) -> ThreadContext {
+        out: &mut ThreadContext,
+    ) {
         let mask = if self.is_64_bit() {
             u64::MAX
         } else {
             u64::from(u32::MAX)
         };
-        let mut out = ThreadContext::default();
+        *out = ThreadContext::default();
         if parts.contains(ThreadContextFlag::GENERAL) {
             // During a call only its arguments are known.
             let count = match call {
@@ -228,7 +226,6 @@ impl ExceptionContext {
             let count = self.num_fpu_registers();
             out.v[..count].copy_from_slice(&fpu.v[..count]);
         }
-        out
     }
 
     /// Changes the registers as a debugger wants. The process keeps its state and
@@ -303,6 +300,30 @@ impl ExceptionContext {
 mod tests {
     use super::*;
 
+    fn paused(frame: &ExceptionContext, fpu: &FpuRegisters, flags: ThreadFlags) -> ThreadContext {
+        let mut context = ThreadContext::default();
+        frame.paused_context(flags, fpu, &mut context);
+        context
+    }
+
+    fn debugged(
+        frame: &ExceptionContext,
+        fpu: &FpuRegisters,
+        parts: ThreadContextFlag,
+        call: Option<u8>,
+    ) -> ThreadContext {
+        // Nothing of it may stay.
+        let mut context = ThreadContext {
+            r: [1; 29],
+            pc: 1,
+            fpcr: 1,
+            v: [1; 32],
+            ..Default::default()
+        };
+        frame.debug_context(fpu, parts, call, &mut context);
+        context
+    }
+
     #[test]
     fn threads_start_in_the_state_of_the_process() {
         let (pc, sp) = (ProcessAddress::new(0x1001), ProcessAddress::new(0x8008));
@@ -330,7 +351,7 @@ mod tests {
             psr: 0x8020_0000,
             ..ExceptionContext::EMPTY
         };
-        let context = frame.paused_context(ThreadFlags::CALLING_SVC, &fpu);
+        let context = paused(&frame, &fpu, ThreadFlags::CALLING_SVC);
         assert_eq!((context.r[18], context.r[19], context.fp), (0, 20, 30));
         assert_eq!((context.pc, context.pstate), (0x1000, 0x8000_0000));
         assert_eq!(
@@ -340,13 +361,13 @@ mod tests {
 
         frame.write = 1;
         let handler = ThreadFlags::CALLING_SVC | ThreadFlags::IN_USER_EXCEPTION_HANDLER;
-        let context = frame.paused_context(handler, &fpu);
+        let context = paused(&frame, &fpu, handler);
         assert_eq!((context.pc, context.v[31]), (0x1004, 131));
-        assert_eq!(frame.paused_context(ThreadFlags::empty(), &fpu).r[0], 1);
+        assert_eq!(paused(&frame, &fpu, ThreadFlags::empty()).r[0], 1);
 
         frame.psr = 0x30;
         frame.write = 0;
-        let context = frame.paused_context(ThreadFlags::CALLING_SVC, &fpu);
+        let context = paused(&frame, &fpu, ThreadFlags::CALLING_SVC);
         assert_eq!((context.pc, context.r[14], context.r[15]), (0x1002, 15, 0));
         assert_eq!(context.v[3..9], [0, 104, 105, 106, 107, 0]);
     }
@@ -366,19 +387,19 @@ mod tests {
             ..ExceptionContext::EMPTY
         };
         let sleep = Some(SvcId::SleepThread as u8);
-        let general = frame.debug_context(&fpu, ThreadContextFlag::GENERAL, sleep);
+        let general = debugged(&frame, &fpu, ThreadContextFlag::GENERAL, sleep);
         assert_eq!((general.r[7], general.r[8]), ((7 << 32) + 7, 0));
         assert_eq!((general.pc, general.fpcr, general.v[0]), (0, 0, 0));
         let handler = Some(SvcId::ReturnFromException as u8);
-        let general = frame.debug_context(&fpu, ThreadContextFlag::GENERAL, handler);
+        let general = debugged(&frame, &fpu, ThreadContextFlag::GENERAL, handler);
         assert_eq!(general.r[28], (7 << 32) + 28);
-        let control = frame.debug_context(&fpu, ThreadContextFlag::CONTROL, sleep);
+        let control = debugged(&frame, &fpu, ThreadContextFlag::CONTROL, sleep);
         assert_eq!((control.pc, control.lr), (0x1000, (7 << 32) + 30));
-        let control = frame.debug_context(&fpu, ThreadContextFlag::CONTROL, None);
+        let control = debugged(&frame, &fpu, ThreadContextFlag::CONTROL, None);
         assert_eq!((control.pc, control.tpidr), (0x1004, 0x50));
 
         frame.psr = 0x8000_0030;
-        let all = frame.debug_context(&fpu, ThreadContextFlag::ALL, sleep);
+        let all = debugged(&frame, &fpu, ThreadContextFlag::ALL, sleep);
         assert_eq!((all.pc, all.pstate), (0x1002, 0x8000_0020));
         assert_eq!(
             [all.r[7], all.r[8], all.r[11], all.r[12], all.r[14], all.lr],

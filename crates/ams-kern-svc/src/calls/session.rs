@@ -7,10 +7,11 @@ use ams_kern::current;
 use ams_kern::event::Event;
 use ams_kern::light_session::{LightClientSession, LightServerSession, LightSession, Message};
 use ams_kern::names::{self, Name};
-use ams_kern::object::{KernelObject, Waitable};
+use ams_kern::object::KernelObject;
 use ams_kern::port::{ClientPort, Port, ServerPort};
 use ams_kern::process::Process;
 use ams_kern::session::{ClientSession, ServerSession, Session, UserBuffer};
+use ams_kern::sync::WaitObjects;
 use ams_kern_arch::user;
 use ams_kern_base::slab::{self, KRef};
 use ams_kern_core::address::ProcessAddress;
@@ -21,7 +22,7 @@ use ams_svc::{Address, Handle, Size, UserPointer};
 
 use super::memory::{check_array, ensure, pages};
 use super::object;
-use super::sync::{NO_OBJECTS, handle_count, index_or_none, open_objects, wait_objects};
+use super::sync::{handle_count, index_or_none, open_objects};
 use crate::time;
 
 /// Adds two objects to the handles of a process, or none of them.
@@ -244,14 +245,14 @@ fn send_async(process: &KRef<Process>, buffer: &UserBuffer, session: Handle) -> 
 fn receive_next(
     out_index: &mut i32,
     buffer: Option<&UserBuffer>,
-    objects: &[Option<Waitable>],
+    objects: &WaitObjects<'_>,
     timeout: Timeout,
 ) -> Result {
     loop {
         // A session that the reply has closed ends now, not after the wait.
         slab::destroy_closed();
-        let (index, result) = match wait_objects(objects, timeout) {
-            Ok(index) => (Some(index), receive_from(&objects[index], buffer)),
+        let (index, result) = match objects.wait(timeout) {
+            Ok(index) => (Some(index), receive_from(objects, index, buffer)),
             Err(failure) if failure.error == svc::TIMED_OUT => return Err(svc::TIMED_OUT),
             Err(failure) => (failure.index, Err(failure.error)),
         };
@@ -263,10 +264,10 @@ fn receive_next(
     }
 }
 
-fn receive_from(object: &Option<Waitable>, buffer: Option<&UserBuffer>) -> Result {
-    match object.as_ref().map(Waitable::object) {
-        Some(KernelObject::ServerSession(session)) => session.receive(buffer),
-        _ => Ok(()),
+fn receive_from(objects: &WaitObjects<'_>, index: usize, buffer: Option<&UserBuffer>) -> Result {
+    match objects.get::<ServerSession>(index) {
+        Some(session) => session.receive(buffer),
+        None => Ok(()),
     }
 }
 
@@ -279,16 +280,22 @@ fn answer_and_receive(
     nanoseconds: i64,
 ) -> Result {
     let count = handle_count(count)?;
-    let mut objects = NO_OBJECTS;
-    let objects = &mut objects[..count];
-    open_objects(objects, handles)?;
+    let thread = current::thread();
+    let mut objects = thread.wait_objects();
+    open_objects(&mut objects, handles, count)?;
     if reply_target != Handle::INVALID {
-        let session: KRef<ServerSession> = object(reply_target)?;
-        session
-            .reply(buffer)
-            .inspect_err(|_| *out_index = index_or_none(None))?;
+        answer(out_index, buffer, reply_target)?;
     }
-    receive_next(out_index, buffer, objects, time::timeout(nanoseconds))
+    receive_next(out_index, buffer, &objects, time::timeout(nanoseconds))
+}
+
+// Nothing of this is on the stack anymore while the thread receives a message.
+#[inline(never)]
+fn answer(out_index: &mut i32, buffer: Option<&UserBuffer>, session: Handle) -> Result {
+    let session: KRef<ServerSession> = object(session)?;
+    session
+        .reply(buffer)
+        .inspect_err(|_| *out_index = index_or_none(None))
 }
 
 /// Answers a request, waits for the next one and receives it.

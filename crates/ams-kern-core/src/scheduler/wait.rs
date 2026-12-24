@@ -9,7 +9,7 @@ use ams_results::{Error, Result, svc};
 use ams_svc::ARGUMENT_HANDLE_COUNT_MAX;
 
 use super::{ProcessKey, RawState, RunState, Scheduler, SyncKey, ThreadEntry, ThreadKey, Timeout};
-use crate::arena::{Index, Table};
+use crate::arena::{Index, Link, Table};
 use crate::cpu::Priority;
 
 /// The most objects for which a thread can wait at once.
@@ -129,17 +129,36 @@ impl ParkKey {
     }
 }
 
-/// A wait node: a thread and one of its slots.
+/// An optional wait node: a thread and one of its slots.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct NodeLink(Option<(Index, u8)>);
-
-impl NodeLink {
-    const NONE: Self = Self(None);
+struct NodeLink {
+    thread: Link,
+    slot: u8,
 }
 
+impl NodeLink {
+    const NONE: Self = Self {
+        thread: Link::NONE,
+        slot: 0,
+    };
+
+    fn new(thread: Index, slot: usize) -> Self {
+        Self {
+            thread: thread.into(),
+            slot: slot as u8,
+        }
+    }
+
+    fn get(self) -> Option<(Index, usize)> {
+        let thread = self.thread.get()?;
+        Some((thread, self.slot.into()))
+    }
+}
+
+/// There are 64 of these for each thread, so their size matters.
 #[derive(Clone, Copy, Debug)]
 struct WaitNode {
-    object: Option<Index>,
+    object: Link,
     prev: NodeLink,
     next: NodeLink,
 }
@@ -151,7 +170,7 @@ pub struct WaitNodes([WaitNode; MAX_OBJECTS]);
 impl WaitNodes {
     pub const EMPTY: Self = Self(
         [WaitNode {
-            object: None,
+            object: Link::NONE,
             prev: NodeLink::NONE,
             next: NodeLink::NONE,
         }; MAX_OBJECTS],
@@ -318,6 +337,9 @@ impl Scheduler {
     }
 
     /// Sorts a waiting thread again after its priority changed.
+    // This is at the end of the deepest calls, where a function more costs too much
+    // of the stack.
+    #[inline(always)]
     pub(super) fn requeue(&mut self, index: Index, priority: Priority) {
         let thread = self.threads.at(index);
         let group = thread.wait_key.group;
@@ -456,13 +478,13 @@ impl Scheduler {
     }
 
     pub(super) fn wake_object(&mut self, object: Index, result: Result) {
-        while let NodeLink(Some((thread, _))) = self.objects.at(object).first {
+        while let Some((thread, _)) = self.objects.at(object).first.get() {
             let Wait::Objects { count } = self.threads.at(thread).wait else {
                 panic!("a linked thread does not wait for objects");
             };
             let synced = self.wait_nodes[thread.get()].0[..usize::from(count)]
                 .iter()
-                .position(|node| node.object == Some(object));
+                .position(|node| node.object == object.into());
             self.unlink_nodes(thread, count);
             let status = self.threads.at(thread).status;
             let synced = synced.map_or(-1, |index| index as i32);
@@ -478,11 +500,16 @@ impl Scheduler {
     /// [`ThreadStatus::synced_index`](super::ThreadStatus::synced_index)
     /// afterwards.
     #[doc(alias = "KSynchronizationObject::Wait")]
-    pub fn wait_objects(&mut self, objects: &[SyncKey], timeout: Timeout) -> Result<Option<usize>> {
+    pub fn wait_objects(
+        &mut self,
+        objects: impl ExactSizeIterator<Item = SyncKey> + Clone,
+        timeout: Timeout,
+    ) -> Result<Option<usize>> {
         assert!(objects.len() <= MAX_OBJECTS);
+        let count = objects.len() as u8;
         let current = self.current();
         self.check_not_terminating(current)?;
-        if let Some(index) = objects.iter().position(|&object| self.is_signaled(object)) {
+        if let Some(index) = objects.clone().position(|object| self.is_signaled(object)) {
             return Ok(Some(index));
         }
         if timeout == Timeout::Poll {
@@ -495,24 +522,23 @@ impl Scheduler {
         thread.cancellable = true;
         thread.status.synced_index.store(-1, super::Relaxed);
 
-        for (slot, &object) in objects.iter().enumerate() {
+        for (slot, object) in objects.enumerate() {
             let object = self.objects.locate(object);
-            let link = NodeLink(Some((current, slot as u8)));
+            let link = NodeLink::new(current, slot);
             let entry = self.objects.at_mut(object);
             let prev = core::mem::replace(&mut entry.last, link);
-            match prev.0 {
+            match prev.get() {
                 Some((thread, slot)) => {
-                    self.wait_nodes[thread.get()].0[usize::from(slot)].next = link;
+                    self.wait_nodes[thread.get()].0[slot].next = link;
                 }
                 None => entry.first = link,
             }
             self.wait_nodes[current.get()].0[slot] = WaitNode {
-                object: Some(object),
+                object: object.into(),
                 prev,
                 next: NodeLink::NONE,
             };
         }
-        let count = objects.len() as u8;
         let _ = self.begin_wait(Wait::Objects { count }, timeout);
         Ok(None)
     }
@@ -520,23 +546,24 @@ impl Scheduler {
     pub(super) fn waits_for(&self, thread: Index, count: u8, object: Index) -> bool {
         self.wait_nodes[thread.get()].0[..usize::from(count)]
             .iter()
-            .any(|node| node.object == Some(object))
+            .any(|node| node.object == object.into())
     }
 
     fn unlink_nodes(&mut self, thread: Index, count: u8) {
         for slot in 0..usize::from(count) {
             let node = &mut self.wait_nodes[thread.get()].0[slot];
-            let WaitNode { prev, next, .. } = *node;
-            let object = node.object.take().expect("a wait node has no object");
-            match prev.0 {
+            let WaitNode { object, prev, next } = *node;
+            let object = object.get().expect("a wait node has no object");
+            node.object = Link::NONE;
+            match prev.get() {
                 Some((thread, slot)) => {
-                    self.wait_nodes[thread.get()].0[usize::from(slot)].next = next;
+                    self.wait_nodes[thread.get()].0[slot].next = next;
                 }
                 None => self.objects.at_mut(object).first = next,
             }
-            match next.0 {
+            match next.get() {
                 Some((thread, slot)) => {
-                    self.wait_nodes[thread.get()].0[usize::from(slot)].prev = prev;
+                    self.wait_nodes[thread.get()].0[slot].prev = prev;
                 }
                 None => self.objects.at_mut(object).last = prev,
             }

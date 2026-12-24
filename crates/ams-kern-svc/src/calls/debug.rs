@@ -212,7 +212,9 @@ pub fn get_debug_thread_context(
         .filter(|&parts| ThreadContextFlag::ALL.contains(parts))
         .ok_or(svc::INVALID_ENUM_VALUE)?;
     let debug: KRef<Debug> = object(debug)?;
-    out_context.write(&debug.thread_context(thread_id, parts)?)
+    let mut context = ThreadContext::default();
+    debug.thread_context(thread_id, parts, &mut context)?;
+    out_context.write(&context)
 }
 
 /// Changes registers of a stopped thread, or lets it make single steps.

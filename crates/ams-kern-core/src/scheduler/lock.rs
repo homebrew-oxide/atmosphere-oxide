@@ -287,6 +287,9 @@ impl Scheduler {
         first.expect("a held lock has waiters")
     }
 
+    // This is at the end of the deepest calls, where a function more costs too much
+    // of the stack.
+    #[inline(always)]
     fn add_waiter_only(&mut self, owner: Index, waiter: Index) {
         let key = self.threads.at(waiter).lock_key;
         if key.is_kernel() {
@@ -354,6 +357,8 @@ impl Scheduler {
     /// Gives a lock to its most important waiter, which inherits the others.
     /// Returns `None` if there is no waiter.
     #[doc(alias = "RemoveWaiterByKey")]
+    // For the same reason as `add_waiter_only`.
+    #[inline(always)]
     pub(super) fn remove_waiter_by_key(&mut self, owner: Index, key: LockKey) -> Option<NextOwner> {
         let lock = self.find_held_lock(owner, key)?;
         self.unlink_held_lock(lock);

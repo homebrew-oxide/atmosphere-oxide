@@ -17,7 +17,7 @@ use ams_kern_core::arena::Slot;
 use ams_kern_core::queue::{Node, Queue};
 use ams_kern_core::resource::Resource;
 use ams_kern_core::scheduler::{Scheduler, SyncKey, Timeout};
-use ams_results::{Result, svc};
+use ams_results::{Error, Result, svc};
 
 use self::mappings::Mappings;
 use self::message::Party;
@@ -275,7 +275,10 @@ impl Session {
     }
 
     /// Takes the next request for the server.
-    fn start_exchange(&self) -> Result<Request> {
+    // The caller needs a lot of the stack for the message, so the request is not on
+    // it anymore then.
+    #[inline(never)]
+    fn start_exchange(&self, exchange: &mut Exchange) -> Result {
         let mut guard = sched::lock();
         let (scheduler, token) = guard.split();
         let state = self.state.borrow(token);
@@ -288,7 +291,9 @@ impl Session {
         let request = REQUESTS.pop(token, &self.requests).ok_or(svc::NOT_FOUND)?;
         self.state.borrow_mut(token).is_busy = true;
         self.update_signal(scheduler, token);
-        Ok(request)
+        drop(guard);
+        exchange.request = Some(request);
+        Ok(())
     }
 
     /// Lets the server receive the next request. Returns whether the session is
@@ -299,6 +304,16 @@ impl Session {
         self.state.borrow_mut(token).is_busy = false;
         self.update_signal(scheduler, token);
         self.state.borrow(token).is_closed
+    }
+
+    /// Ends an exchange because the server cannot receive the request.
+    #[inline(never)]
+    fn refuse_request(&self, exchange: &mut Exchange, error: Error) {
+        let request = exchange.request.take();
+        self.finish_exchange();
+        if let Some(request) = request {
+            request.finish(Err(error));
+        }
     }
 
     /// Answers all requests that the server has not received. There cannot be new
@@ -376,18 +391,18 @@ impl ServerSession {
     pub fn receive(&self, buffer: Option<&UserBuffer>) -> Result {
         let session = self.parent();
         let mut exchange = session.exchange.lock();
-        let request = session.start_exchange()?;
+        let exchange = &mut *exchange;
+        session.start_exchange(exchange)?;
+        let request = exchange.request.as_ref().expect("the exchange has started");
         let thread = current::thread();
         let server = Party::new(&thread, buffer);
         match message::receive(&request.party(), &server, &mut exchange.mappings) {
             Ok(()) => {
                 exchange.server = Some(current::process());
-                exchange.request = Some(request);
                 Ok(())
             }
             Err(failure) => {
-                session.finish_exchange();
-                request.finish(Err(failure.error));
+                session.refuse_request(exchange, failure.error);
                 Err(if failure.is_list_broken {
                     svc::RECEIVE_LIST_BROKEN
                 } else {
@@ -400,6 +415,8 @@ impl ServerSession {
     /// Answers the request with the message of the current thread. If the message
     /// is not valid, only the client gets an error.
     #[doc(alias = "SendReply")]
+    // The next step after this is to receive a message, which needs a lot of the stack.
+    #[inline(never)]
     pub fn reply(&self, buffer: Option<&UserBuffer>) -> Result {
         let session = self.parent();
         let mut exchange = session.exchange.lock();

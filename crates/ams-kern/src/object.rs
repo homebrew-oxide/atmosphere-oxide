@@ -4,7 +4,7 @@
 //! Everything that a process can have a handle for.
 
 use ams_kern_base::resource_limit::ResourceLimit;
-use ams_kern_base::slab::KRef;
+use ams_kern_base::slab::{AnyRef, KRef, Object};
 use ams_kern_core::scheduler::SyncKey;
 use ams_kern_memory::shared::SharedMemory;
 
@@ -126,50 +126,46 @@ impl_from_object! {
 }
 
 /// Any object that threads can wait for.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 #[doc(alias = "KSynchronizationObject")]
-pub struct Waitable {
-    /// Keeps the key valid.
-    object: KernelObject,
-    key: SyncKey,
+pub struct Waitable(AnyRef);
+
+macro_rules! impl_waitable {
+    ($($variant:ident($type:ty) => $key:ident,)+) => {
+        impl Waitable {
+            pub fn key(&self) -> SyncKey {
+                $(if let Some(object) = self.0.get::<$type>() {
+                    return object.$key();
+                })+
+                unreachable!("{:?} is never signaled", self.0)
+            }
+        }
+
+        impl FromObject for Waitable {
+            fn from_object(object: &KernelObject) -> Option<Self> {
+                match object {
+                    $(KernelObject::$variant(object) => Some(Self(object.clone().into())),)+
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+impl_waitable! {
+    ServerSession(ServerSession) => key,
+    ReadableEvent(Event) => key,
+    ServerPort(ServerPort) => key,
+    InterruptEvent(InterruptEvent) => key,
+    ClientPort(ClientPort) => key,
+    Process(Process) => object,
+    Thread(Thread) => object,
+    Debug(Debug) => key,
 }
 
 impl Waitable {
-    pub fn key(&self) -> SyncKey {
-        self.key
-    }
-
-    pub fn object(&self) -> &KernelObject {
-        &self.object
-    }
-}
-
-impl FromObject for Waitable {
-    fn from_object(object: &KernelObject) -> Option<Self> {
-        let key = match object {
-            KernelObject::Thread(thread) => thread.object(),
-            KernelObject::Process(process) => process.object(),
-            KernelObject::ReadableEvent(event) => event.key(),
-            KernelObject::InterruptEvent(event) => event.key(),
-            KernelObject::ServerPort(port) => port.key(),
-            KernelObject::ClientPort(port) => port.key(),
-            KernelObject::ServerSession(session) => session.key(),
-            KernelObject::Debug(debug) => debug.key(),
-            KernelObject::WritableEvent(_)
-            | KernelObject::ClientSession(_)
-            | KernelObject::LightServerSession(_)
-            | KernelObject::LightClientSession(_)
-            | KernelObject::SharedMemory(_)
-            | KernelObject::TransferMemory(_)
-            | KernelObject::CodeMemory(_)
-            | KernelObject::IoPool(_)
-            | KernelObject::IoRegion(_)
-            | KernelObject::DeviceSpace(_)
-            | KernelObject::ResourceLimit(_) => return None,
-        };
-        Some(Self {
-            object: object.clone(),
-            key,
-        })
+    /// Returns the object if it has the type.
+    pub fn get<T: Object>(&self) -> Option<&T> {
+        self.0.get()
     }
 }

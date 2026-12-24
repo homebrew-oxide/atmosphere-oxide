@@ -53,6 +53,7 @@ impl ProcessPageTable {
     /// Panics if there already is one, or if the code is outside of the address
     /// space.
     #[doc(alias = "InitializeForProcess")]
+    #[inline(never)]
     pub fn initialize(&mut self, parameters: &ProcessParameters) -> Result<(), Error> {
         assert!(self.table.is_none());
         let resource = &parameters.resource;

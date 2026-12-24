@@ -7,6 +7,7 @@ use core::cell::UnsafeCell;
 use core::fmt;
 use core::marker::PhantomData;
 use core::mem::{ManuallyDrop, MaybeUninit};
+use core::num::NonZeroU32;
 use core::ops::{Deref, DerefMut};
 use core::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
 use core::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, fence};
@@ -101,6 +102,8 @@ pub struct Slab<T: 'static> {
 
 /// A slab whose type is not known.
 trait AnySlab: Sync {
+    /// Drops a reference that has no owner anymore.
+    fn release(&self, index: usize);
     fn destroy(&self, index: usize);
     fn next(&self, index: usize) -> u32;
 }
@@ -226,6 +229,10 @@ fn link(old: u64, first: u32) -> u64 {
 }
 
 impl<T: Object> AnySlab for Slab<T> {
+    fn release(&self, index: usize) {
+        drop(KRef(&self.slots()[index]));
+    }
+
     fn destroy(&self, index: usize) {
         let slot = &self.slots()[index];
         // SAFETY: Only `destroy_closed` calls this, with an object without
@@ -243,13 +250,27 @@ impl<T: Object> AnySlab for Slab<T> {
     }
 }
 
+impl<T: Object> Slot<T> {
+    /// Returns a number for the object that no other object has, and which is not
+    /// zero.
+    fn name(&self) -> u32 {
+        (T::KIND as u32) << 16 | (self.index.load(Relaxed) + 1)
+    }
+}
+
+/// Returns the slab and the index of the object with a name.
+fn find(name: u32) -> (&'static dyn AnySlab, usize) {
+    let slab = SLABS[(name >> 16) as usize].get();
+    let index = (name & 0xFFFF) as usize - 1;
+    (*slab.expect("objects come from a slab"), index)
+}
+
 /// Puts an object without references on the list of the current thread.
 #[doc(alias = "ScheduleDestruction")]
 fn close<T: Object>(slot: &'static Slot<T>) {
     let current = thread::current();
-    let name = (T::KIND as u32) << 16 | (slot.index.load(Relaxed) + 1);
     slot.next.store(current.closed.load(Relaxed), Relaxed);
-    current.closed.store(name, Relaxed);
+    current.closed.store(slot.name(), Relaxed);
     current.status().add_dpc(Dpc::PERFORM_DESTRUCTION);
 }
 
@@ -262,10 +283,7 @@ fn close<T: Object>(slot: &'static Slot<T>) {
 pub fn destroy_closed() {
     let current = thread::current();
     while let head @ 1.. = current.closed.load(Relaxed) {
-        let slab = SLABS[(head >> 16) as usize]
-            .get()
-            .expect("objects come from a slab");
-        let index = (head & 0xFFFF) as usize - 1;
+        let (slab, index) = find(head);
         current.closed.store(slab.next(index), Relaxed);
         slab.destroy(index);
     }
@@ -335,6 +353,47 @@ impl<T: Object> Drop for KRef<T> {
 impl<T: Object + fmt::Debug> fmt::Debug for KRef<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         (**self).fmt(f)
+    }
+}
+
+/// A counted reference to an object of any type, in the size of a number.
+pub struct AnyRef(NonZeroU32);
+
+impl<T: Object> From<KRef<T>> for AnyRef {
+    fn from(object: KRef<T>) -> Self {
+        // The count now belongs to the name.
+        let object = ManuallyDrop::new(object);
+        Self(NonZeroU32::new(object.0.name()).expect("names are not zero"))
+    }
+}
+
+impl AnyRef {
+    /// Returns the object if it has the type.
+    #[doc(alias = "DynamicCast")]
+    pub fn get<T: Object>(&self) -> Option<&T> {
+        let name = self.0.get();
+        if name >> 16 != T::KIND as u32 {
+            return None;
+        }
+        let slot = &T::slab().slots()[(name & 0xFFFF) as usize - 1];
+        // SAFETY: The value is only shared as long as there is a reference, and this
+        // is one.
+        Some(unsafe { &*slot.value.get() })
+    }
+}
+
+impl Drop for AnyRef {
+    fn drop(&mut self) {
+        let (slab, index) = find(self.0.get());
+        slab.release(index);
+    }
+}
+
+impl fmt::Debug for AnyRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("AnyRef")
+            .field(&format_args!("{:#x}", self.0))
+            .finish()
     }
 }
 

@@ -5,17 +5,17 @@
 
 use core::sync::atomic::Ordering::Relaxed;
 
+use ams_kern::current;
 use ams_kern::interrupt_event::InterruptEvent;
-use ams_kern::object::{ReadableEvent, Waitable};
+use ams_kern::object::ReadableEvent;
 use ams_kern::process::Process;
-use ams_kern::sync::WaitError;
+use ams_kern::sync::WaitObjects;
 use ams_kern::thread::Thread;
-use ams_kern::{current, sync};
 use ams_kern_arch::cpu;
 use ams_kern_arch::user::ReadUser;
 use ams_kern_base::slab::KRef;
 use ams_kern_base::{sched, thread as control};
-use ams_kern_core::scheduler::{MAX_OBJECTS, Timeout};
+use ams_kern_core::scheduler::MAX_OBJECTS;
 use ams_results::{Result, svc};
 use ams_svc::{Handle, UserPointer};
 
@@ -42,14 +42,6 @@ pub fn reset_signal(handle: Handle) -> Result {
     process.reset()
 }
 
-/// Objects that a thread waits for. They cannot disappear in the meantime.
-///
-/// This is large for the stack of a thread in the kernel, so it is only passed by
-/// reference.
-pub(super) type Objects = [Option<Waitable>; MAX_OBJECTS];
-
-pub(super) const NO_OBJECTS: Objects = [const { None }; MAX_OBJECTS];
-
 /// Checks how many handles a call gets.
 pub(super) fn handle_count(count: i32) -> Result<usize> {
     usize::try_from(count)
@@ -58,15 +50,15 @@ pub(super) fn handle_count(count: i32) -> Result<usize> {
         .ok_or(svc::OUT_OF_RANGE)
 }
 
-/// Reads handles of the current process and finds their objects.
+/// Reads handles of the current process and adds their objects to the list.
 #[doc(alias = "GetMultipleObjects")]
 // The copy of the handles is not on the stack anymore while the thread waits.
 #[inline(never)]
 pub(super) fn open_objects(
-    objects: &mut [Option<Waitable>],
+    objects: &mut WaitObjects<'_>,
     handles: UserPointer<Handle>,
+    count: usize,
 ) -> Result {
-    let count = objects.len();
     if count == 0 {
         return Ok(());
     }
@@ -75,28 +67,10 @@ pub(super) fn open_objects(
     let copy = &mut copy[..count];
     handles.read_slice(copy)?;
     let process = current::process();
-    for (object, &handle) in objects.iter_mut().zip(&*copy) {
-        *object = Some(process.get(handle)?);
+    for &handle in &*copy {
+        objects.push(process.get(handle)?);
     }
     Ok(())
-}
-
-/// Waits until one of the objects is signaled, and returns its index.
-// Neither is the copy of the keys when the thread receives a message afterwards.
-#[inline(never)]
-pub(super) fn wait_objects(
-    objects: &[Option<Waitable>],
-    timeout: Timeout,
-) -> Result<usize, WaitError> {
-    let mut keys = objects.iter().flatten().map(Waitable::key);
-    let Some(first) = keys.next() else {
-        return sync::wait(&[], timeout);
-    };
-    let mut copy = [first; MAX_OBJECTS];
-    for (copy, key) in copy[1..].iter_mut().zip(keys) {
-        *copy = key;
-    }
-    sync::wait(&copy[..objects.len()], timeout)
 }
 
 /// Returns an index as a process gets it, which is -1 for no index.
@@ -113,10 +87,10 @@ pub fn wait_synchronization(
     nanoseconds: i64,
 ) -> Result {
     let count = handle_count(count)?;
-    let mut objects = NO_OBJECTS;
-    let objects = &mut objects[..count];
-    open_objects(objects, handles)?;
-    let (index, result) = match wait_objects(objects, time::timeout(nanoseconds)) {
+    let thread = current::thread();
+    let mut objects = thread.wait_objects();
+    open_objects(&mut objects, handles, count)?;
+    let (index, result) = match objects.wait(time::timeout(nanoseconds)) {
         Ok(index) => (Some(index), Ok(())),
         // Whoever waits finds out with the next request.
         Err(failure) if failure.error == svc::SESSION_CLOSED => (failure.index, Ok(())),

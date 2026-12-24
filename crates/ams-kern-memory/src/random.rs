@@ -5,7 +5,7 @@
 
 use core::fmt;
 
-use ams_crypto::{Aes128, CtrDrbg};
+use ams_crypto::{Aes128, CtrDrbg, DrbgError};
 use ams_kern_base::mutex::InterruptMutex;
 use ams_util::TinyMt;
 
@@ -33,11 +33,9 @@ struct State {
 impl State {
     fn next_u32(&mut self, entropy: fn(&mut [u8])) -> u32 {
         if self.remaining == 0 {
-            if self.generator.generate(&mut self.output, &[]).is_err() {
+            if self.refill().is_err() {
                 self.reseed(entropy);
-                self.generator
-                    .generate(&mut self.output, &[])
-                    .expect("the generator has new entropy");
+                self.refill().expect("the generator has new entropy");
             }
             self.remaining = OUTPUT_SIZE;
         }
@@ -50,6 +48,14 @@ impl State {
         u32::from_le_bytes(core::mem::take(word))
     }
 
+    // Many threads get here with little stack left, so it only has the values of one
+    // of these functions at a time.
+    #[inline(never)]
+    fn refill(&mut self) -> Result<(), DrbgError> {
+        self.generator.generate(&mut self.output, &[])
+    }
+
+    #[inline(never)]
     fn reseed(&mut self, entropy: fn(&mut [u8])) {
         let mut seed = [0; Generator::SEED_SIZE];
         entropy(&mut seed);

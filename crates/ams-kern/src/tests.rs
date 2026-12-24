@@ -455,14 +455,14 @@ fn threads_can_be_paused() {
             })
             .unwrap();
         let thread = Thread::from_id(id).unwrap();
-        assert_eq!(thread.paused_context(), Err(svc::INVALID_STATE));
+        let mut context = Default::default();
+        let result = thread.paused_context(&mut context);
+        assert_eq!(result, Err(svc::INVALID_STATE));
         thread.set_activity(ThreadActivity::PAUSED).unwrap();
         let paused = thread.set_activity(ThreadActivity::PAUSED);
         assert_eq!(paused, Err(svc::INVALID_STATE));
-        assert_eq!(
-            thread.paused_context().unwrap().pc,
-            process.program().code_address.get()
-        );
+        thread.paused_context(&mut context).unwrap();
+        assert_eq!(context.pc, process.program().code_address.get());
         process
     });
     kernel.simulation.base.advance(1000);

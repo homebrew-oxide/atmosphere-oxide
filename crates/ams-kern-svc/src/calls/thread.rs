@@ -180,7 +180,9 @@ pub fn get_thread_context3(out_context: UserPointerMut<ThreadContext>, handle: H
     if thread.is(&current::thread()) {
         return Err(svc::BUSY);
     }
-    out_context.write(&thread.paused_context()?)
+    let mut context = ThreadContext::default();
+    thread.paused_context(&mut context)?;
+    out_context.write(&context)
 }
 
 /// Returns the virtual core on which the thread runs.

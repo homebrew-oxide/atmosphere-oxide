@@ -273,12 +273,19 @@ impl Debug {
         }
     }
 
+    /// Fills `out` with registers of a stopped thread.
     #[doc(alias = "GetThreadContext")]
-    pub fn thread_context(&self, id: u64, parts: ThreadContextFlag) -> Result<ThreadContext> {
+    pub fn thread_context(
+        &self,
+        id: u64,
+        parts: ThreadContextFlag,
+        out: &mut ThreadContext,
+    ) -> Result {
         let (thread, _guard) = self.stopped_thread(id)?;
         // SAFETY: The thread belongs to a process and does not run while the
         // scheduler is locked.
-        Ok(unsafe { thread.debug_context(parts) })
+        unsafe { thread.debug_context(parts, out) };
+        Ok(())
     }
 
     #[doc(alias = "SetThreadContext")]

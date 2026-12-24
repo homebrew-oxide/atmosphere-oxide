@@ -390,7 +390,12 @@ impl<'a> Updater<'a> {
     ) -> Result<(), Error> {
         cpu::synchronize_data();
         self.separate(address, num_pages, can_reuse)?;
-        self.unmap_all(address, num_pages, false);
+        let mut closed = OpenPages::adopt(PageGroup::new(self.resource));
+        self.unmap_all(address, num_pages, false, |this, start, num_pages| {
+            if this.memory.manager().contains(start, PAGE_SIZE) {
+                this.close(&mut closed, start, num_pages);
+            }
+        });
         Ok(())
     }
 
@@ -398,32 +403,37 @@ impl<'a> Updater<'a> {
     /// references to them yet.
     fn unmap_partial(&mut self, address: ProcessAddress, num_pages: usize) {
         cpu::synchronize_data();
-        self.unmap_all(address, num_pages, true);
+        self.unmap_all(address, num_pages, true, |_, _, _| ());
     }
 
-    fn unmap_all(&mut self, address: ProcessAddress, num_pages: usize, is_partial: bool) {
-        let mut closed = OpenPages::adopt(PageGroup::new(self.resource));
+    /// Removes all blocks and calls `removed` with the pages of each.
+    fn unmap_all(
+        &mut self,
+        address: ProcessAddress,
+        num_pages: usize,
+        is_partial: bool,
+        mut removed: impl FnMut(&mut Self, PhysicalAddress, usize),
+    ) {
         let mut next = address;
         let mut remaining = num_pages * PAGE_SIZE;
-        let (mut cursor, mut block) = self.find(address);
+        let mut found = self.table.find(&self.entries, address);
+        let (cursor, block) = found.as_mut().expect("the address is in the table");
         loop {
             let size = if let Some(physical) = block.address {
                 if block.size > remaining {
                     assert!(is_partial);
-                    block = self
-                        .separate_at(&mut cursor, block, next, remaining, true)
+                    *block = self
+                        .separate_at(cursor, *block, next, remaining, true)
                         .expect("the tables of the mapping can be used again");
                 }
-                let has_removed_table = self.remove(&mut cursor, |this, table| {
+                let has_removed_table = self.remove(cursor, |this, table| {
                     this.note_updated();
                     this.free_table(table);
                 });
-                if !is_partial && self.memory.manager().contains(physical, PAGE_SIZE) {
-                    self.close(&mut closed, physical, block.size / PAGE_SIZE);
-                }
+                removed(self, physical, block.size / PAGE_SIZE);
                 if has_removed_table {
                     let level_size = cursor.level.block_size();
-                    let end = self.table.address_of(&cursor) + level_size;
+                    let end = self.table.address_of(cursor) + level_size;
                     let size = end.align_down(level_size) - next;
                     assert!(size >= block.size);
                     size.min(remaining)
@@ -439,7 +449,7 @@ impl<'a> Updater<'a> {
             if remaining == 0 {
                 break;
             }
-            block = self.advance(&mut cursor);
+            *block = self.advance(cursor);
         }
         if self.table.is_kernel() && num_pages == 1 {
             self.entries.note_kernel_page_updated(address);

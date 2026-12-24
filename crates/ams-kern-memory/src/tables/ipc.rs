@@ -129,7 +129,6 @@ impl Section {
 struct Buffer<'a> {
     address: ProcessAddress,
     size: usize,
-    pages: BufferPages,
     /// The first page, if only a part of it is in the buffer.
     first: Option<PhysicalAddress>,
     inner: Option<Runs<'a>>,
@@ -173,6 +172,7 @@ impl<'a> LockedTable<'a> {
     /// Takes the pages of a buffer away from the sender. Returns how many blocks
     /// the lock will need.
     #[doc(alias = "SetupForIpcClient")]
+    #[inline(never)]
     fn lend(
         &self,
         updater: &mut Updater<'_>,
@@ -264,8 +264,7 @@ impl<'a> LockedTable<'a> {
     }
 
     fn buffer(&self, address: ProcessAddress, size: usize) -> Buffer<'a> {
-        let pages = BufferPages::new(address, size);
-        let BufferPages { all, inner } = pages;
+        let BufferPages { all, inner } = BufferPages::new(address, size);
         let page = |address| {
             let page = self.physical_address(address);
             page.expect("memory that can be lent has pages")
@@ -273,44 +272,51 @@ impl<'a> LockedTable<'a> {
         Buffer {
             address,
             size,
-            pages,
             first: (all.start < inner.start).then(|| page(all.start)),
             inner: (!inner.is_empty()).then(|| self.runs(inner.start, inner.size())),
             last: (inner.end < all.end).then(|| page(inner.end)),
         }
     }
 
-    /// Maps the buffer of a sender in the table of the receiver.
+    /// Finds a place for the pages of a buffer where large blocks can stay large.
+    #[inline(never)]
+    fn find_place_for_buffer(&self, size: usize, pages: Region) -> Result<ProcessAddress, Error> {
+        let region = self.table.regions.alias;
+        if size >= region.size() {
+            return Err(svc::OUT_OF_ADDRESS_SPACE);
+        }
+        let start = BLOCK_SIZES.iter().rev().find_map(|&alignment| {
+            let area = FreeArea {
+                num_pages: pages.size() / PAGE_SIZE,
+                alignment,
+                offset: pages.start.offset_in(alignment),
+                guard_pages: self.table.num_guard_pages(),
+            };
+            self.find_free_area(&region, &area)
+        });
+        start.ok_or(svc::OUT_OF_ADDRESS_SPACE)
+    }
+
+    /// Maps the buffer of a sender at `start` in the table of the receiver.
     #[doc(alias = "SetupForIpcServer")]
+    #[inline(never)]
     fn borrow_buffer(
         &mut self,
-        buffer: Buffer<'_>,
+        buffer: &mut Buffer<'_>,
+        start: ProcessAddress,
         permission: Permission,
         state: State,
         has_content: bool,
     ) -> Result<ProcessAddress, Error> {
         let table = self.table;
-        let region = table.regions.alias;
-        if buffer.size >= region.size() {
-            return Err(svc::OUT_OF_ADDRESS_SPACE);
-        }
-        let BufferPages { all, inner } = buffer.pages;
+        let pages = BufferPages::new(buffer.address, buffer.size);
+        let BufferPages { all, inner } = pages;
         let num_pages = all.size() / PAGE_SIZE;
-        let start = BLOCK_SIZES.iter().rev().find_map(|&alignment| {
-            let area = FreeArea {
-                num_pages,
-                alignment,
-                offset: all.start.offset_in(alignment),
-                guard_pages: table.num_guard_pages(),
-            };
-            self.find_free_area(&region, &area)
-        });
-        let start = start.ok_or(svc::OUT_OF_ADDRESS_SPACE)?;
         debug_assert!(table.can_contain(start, all.size(), state.user_state()));
 
         let mut spare = self.spare_blocks(MAX_SPARE_BLOCKS)?;
         let mut updater = self.updater();
-        let reservation = table.reserve_memory(buffer.pages.copied_size())?;
+        let reservation = table.reserve_memory(pages.copied_size())?;
         let replace = |page: PhysicalAddress| {
             let new = OpenRange::allocate_page(table.memory, table.placement);
             new.map(|new| (page, new)).ok_or(svc::OUT_OF_MEMORY)
@@ -333,13 +339,13 @@ impl<'a> LockedTable<'a> {
             start,
             end: start,
         };
-        let map = || {
+        let mut map = || {
             if let Some((old, new)) = &first {
                 let size = buffer.size.min(inner.start - buffer.address);
                 let offset = buffer.address.offset_in(PAGE_SIZE);
                 mapping.add(copy(*old, new, offset, size), PAGE_SIZE)?;
             }
-            for run in buffer.inner.into_iter().flatten() {
+            for run in buffer.inner.iter_mut().flatten() {
                 let physical = run.start.expect("memory that can be lent has pages");
                 mapping.add(physical, run.size)?;
             }
@@ -439,6 +445,7 @@ impl Table {
     /// one of the three for messages. With `has_content`, the receiver also sees
     /// what is in pages that are only partly in the buffer.
     #[doc(alias = "SetupForIpc")]
+    #[inline(never)]
     pub fn borrow_from(
         &self,
         sender: &Self,
@@ -453,18 +460,18 @@ impl Table {
         let num_blocks = tables
             .first
             .lend(&mut updater, address, size, permission, state)?;
-        let pages = BufferPages::new(address, size).inner;
+        let BufferPages { all, inner: pages } = BufferPages::new(address, size);
         let kept = lender_permission(permission);
-        let mut borrow = || {
-            let spare = tables.first.spare_blocks(num_blocks)?;
-            let buffer = tables.first.buffer(address, size);
+        let spare = tables.first.spare_blocks(num_blocks);
+        let borrowed = spare.as_ref().map_err(|error| *error).and_then(|_| {
+            let start = tables.second_mut().find_place_for_buffer(size, all)?;
+            let mut buffer = tables.first.buffer(address, size);
             let receiver = tables.second_mut();
-            let address = receiver.borrow_buffer(buffer, permission, state, has_content)?;
-            Ok((spare, address))
-        };
-        let borrowed: Result<_, Error> = borrow();
-        let (mut spare, borrowed) =
+            receiver.borrow_buffer(&mut buffer, start, permission, state, has_content)
+        });
+        let borrowed =
             borrowed.inspect_err(|_| tables.first.undo_lend(&mut updater, pages, kept))?;
+        let mut spare = spare?;
         if !pages.is_empty() {
             tables.first.state.blocks.update_lock(
                 &mut spare,

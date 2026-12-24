@@ -76,6 +76,7 @@ fn code_of(parameter: &CreateProcessParameter) -> Option<Region> {
 }
 
 /// Creates the address space of a process.
+#[inline(never)]
 fn prepare(
     process: &mut UniqueRef<Process>,
     parameter: &CreateProcessParameter,
@@ -125,10 +126,25 @@ fn prepare(
     Ok(())
 }
 
+/// Reads the capabilities of a process and maps what they name.
+// They are large, and the stack of the thread is not.
+#[inline(never)]
+fn read_capabilities(
+    process: &mut UniqueRef<Process>,
+    capabilities: impl IntoIterator<Item = Result<u32>>,
+) -> Result {
+    let mut devices = Devices {
+        table: &process.page_table,
+    };
+    process.capabilities = Capabilities::for_process(capabilities, &mut devices)?;
+    Ok(())
+}
+
 /// The first version of the kernel in which devices cannot use code.
 const FIRST_WITH_PRIVATE_CODE: u32 = 26;
 
 /// Finishes a process whose memory is ready. Nobody can see it before this.
+#[inline(never)]
 fn finish(process: &mut UniqueRef<Process>, parameter: &CreateProcessParameter, id: u64) -> Result {
     let version = process.capabilities.kernel_version();
     if !(KernelVersion::REQUIRED..=KernelVersion::SUPPORTED).contains(&version) {
@@ -187,10 +203,7 @@ impl Process {
             State::CODE,
             Permission::KERNEL_READ | Permission::NOT_MAPPED,
         )?;
-        let mut devices = Devices {
-            table: &process.page_table,
-        };
-        process.capabilities = Capabilities::for_process(capabilities, &mut devices)?;
+        read_capabilities(&mut process, capabilities)?;
 
         let id = NEXT_ID.fetch_add(1, Relaxed);
         finish(&mut process, parameter, id)?;

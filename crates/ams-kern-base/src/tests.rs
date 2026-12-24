@@ -340,6 +340,23 @@ fn weak_references_only_find_their_own_object() {
     assert_eq!(Probe::slab().free(), 3);
 }
 
+#[test]
+fn references_can_be_without_a_type() {
+    let _simulation = Simulation::new();
+    let log = Log::default();
+    let object = probe("object", &log).share();
+    let any = slab::AnyRef::from(object.clone());
+    assert_eq!((size_of_val(&any), object.count()), (4, 2));
+    assert!(any.get::<ResourceLimit>().is_none());
+    drop(object);
+    slab::destroy_closed();
+    assert_eq!(any.get::<Probe>().map(|probe| probe.name), Some("object"));
+    assert!(log.take().is_empty());
+    drop(any);
+    slab::destroy_closed();
+    assert_eq!(log.take(), ["object ends", "object left, 3 free"]);
+}
+
 fn weak_index(weak: &slab::WeakRef<Probe>) -> usize {
     (0..Probe::slab().capacity())
         .find(|index| std::format!("{weak:?}").starts_with(&std::format!("WeakRef(#{index}.")))
@@ -420,7 +437,7 @@ fn interrupts_of_devices_signal_objects() {
     let waiter = simulation.spawn(20, {
         let log = log.clone();
         move || {
-            let _ = sched::lock().wait_objects(&[object], Timeout::Forever);
+            let _ = sched::lock().wait_objects([object].into_iter(), Timeout::Forever);
             log.add("signaled");
         }
     });

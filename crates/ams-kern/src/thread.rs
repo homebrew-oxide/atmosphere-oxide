@@ -28,12 +28,14 @@ use ams_kern_core::scheduler::{
 use ams_kern_memory::pages::buffer::PageBuffer;
 use ams_kern_memory::tables::KernelStack;
 use ams_results::{Result, svc};
+use ams_svc::aarch64::ThreadContext;
 use ams_svc::lp64::LastThreadContext;
 use ams_svc::{CreateProcessParameterFlag, ThreadActivity, ThreadLocalRegion};
 
 use crate::exception::{self, permissions};
 use crate::memory;
 use crate::process::Process;
+use crate::sync::{Places, WaitObjects};
 use crate::worker::{self, Ending};
 use crate::{current, debug, kernel, light_session, sync};
 
@@ -57,6 +59,7 @@ pub struct Thread {
     /// What the thread sends over a light session, and then the reply.
     #[doc(alias = "SetLightSessionData")]
     pub(crate) light_message: SchedulerCell<light_session::Message>,
+    wait_places: LightMutex<Places>,
     fault: Fault,
 }
 
@@ -97,6 +100,7 @@ impl Object for Thread {
         activity: LightMutex::new(()),
         link: SchedulerCell::new(None),
         light_message: SchedulerCell::new([0; _]),
+        wait_places: LightMutex::new(Places::EMPTY),
         fault: Fault {
             esr: AtomicU64::new(0),
             far: AtomicU64::new(0),
@@ -368,6 +372,12 @@ impl Thread {
         unreachable!("an ended thread runs");
     }
 
+    /// Returns the list of what the thread waits for next, still without objects.
+    /// Only the thread itself needs it, and only one at a time.
+    pub fn wait_objects(&self) -> WaitObjects<'_> {
+        WaitObjects::new(self.wait_places.lock())
+    }
+
     /// Asks the thread to end and waits until it has.
     #[doc(alias = "Terminate")]
     pub fn terminate(&self) -> Result {
@@ -402,20 +412,23 @@ impl Thread {
         Ok(())
     }
 
-    /// Returns the registers of the process, which must have paused the thread.
+    /// Fills `out` with the registers of the process, which must have paused the
+    /// thread.
     #[doc(alias = "GetThreadContext3")]
-    pub fn paused_context(&self) -> Result<ams_svc::aarch64::ThreadContext> {
+    pub fn paused_context(&self, out: &mut ThreadContext) -> Result {
         let _activity = self.activity.lock();
         let scheduler = sched::lock();
         if !scheduler.is_suspend_requested(self.key(), Suspension::THREAD) {
             return Err(svc::INVALID_STATE);
         }
         if self.is_termination_requested() {
-            return Ok(Default::default());
+            *out = ThreadContext::default();
+            return Ok(());
         }
         // SAFETY: The thread is paused, so it does not run while the scheduler is
         // locked. `set_activity` has waited for that with the same lock.
-        Ok(unsafe { self.control().paused_context() })
+        unsafe { self.control().paused_context(out) };
+        Ok(())
     }
 
     /// Returns the registers of the process, or `None` while the thread runs on

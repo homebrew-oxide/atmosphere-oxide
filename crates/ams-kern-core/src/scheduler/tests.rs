@@ -710,7 +710,9 @@ fn objects_wake_every_waiter() {
     let objects = [(); 3].map(|()| m.scheduler.create_object().unwrap());
     let [x, y, z] = objects;
     for (thread, list) in [(a, [x, y, z]), (b, [z, z, y])] {
-        let parked = m.with(thread, |s| s.wait_objects(&list, Timeout::Forever));
+        let parked = m.with(thread, |s| {
+            s.wait_objects(list.iter().copied(), Timeout::Forever)
+        });
         assert_eq!(parked, Ok(None));
     }
     assert!(m.scheduler.is_waiting_for(b, y) && !m.scheduler.is_waiting_for(b, x));
@@ -718,10 +720,14 @@ fn objects_wake_every_waiter() {
     assert_eq!((m.result(a), m.status(a).synced_index()), (Ok(()), Some(1)));
     assert_eq!((m.result(b), m.status(b).synced_index()), (Ok(()), Some(2)));
 
-    let ready = m.with(a, |s| s.wait_objects(&objects, Timeout::Forever));
+    let ready = m.with(a, |s| {
+        s.wait_objects(objects.iter().copied(), Timeout::Forever)
+    });
     assert_eq!(ready, Ok(Some(1)));
     m.with(a, |s| s.set_signaled(y, false));
-    let poll = m.with(a, |s| s.wait_objects(&objects, Timeout::Poll));
+    let poll = m.with(a, |s| {
+        s.wait_objects(objects.iter().copied(), Timeout::Poll)
+    });
     assert_eq!(poll, Err(svc::TIMED_OUT));
     for object in objects {
         m.scheduler.remove_object(object);
@@ -733,7 +739,8 @@ fn closed_objects_fail_only_for_threads_that_wait() {
     let mut m = Machine::new();
     let a = m.thread(None, 30, 0);
     let [x, y] = [(); 2].map(|()| m.scheduler.create_object().unwrap());
-    let wait = |m: &mut Machine| m.with(a, |s| s.wait_objects(&[x, y], Timeout::Forever));
+    let wait =
+        |m: &mut Machine| m.with(a, |s| s.wait_objects([x, y].into_iter(), Timeout::Forever));
     assert_eq!(wait(&mut m), Ok(None));
     m.with(m.idle[1], |s| s.signal_closed(y, svc::SESSION_CLOSED));
     assert_eq!(m.result(a), Err(svc::SESSION_CLOSED));
@@ -746,7 +753,7 @@ fn waits_for_objects_can_be_cancelled() {
     let mut m = Machine::new();
     let a = m.thread(None, 30, 0);
     let x = m.scheduler.create_object().unwrap();
-    let wait = |m: &mut Machine| m.with(a, |s| s.wait_objects(&[x], Timeout::At(50)));
+    let wait = |m: &mut Machine| m.with(a, |s| s.wait_objects([x].into_iter(), Timeout::At(50)));
     assert_eq!(wait(&mut m), Ok(None));
     m.with(m.idle[1], |s| s.cancel_synchronization(a));
     assert_eq!(m.result(a), Err(svc::CANCELLED));
@@ -897,7 +904,9 @@ fn threads_end_in_steps() {
     let a = m.thread(Some(process), 40, 0);
     let waiter = m.thread(None, 30, 1);
     let object = m.scheduler.thread_object(a);
-    let _ = m.with(waiter, |s| s.wait_objects(&[object], Timeout::Forever));
+    let _ = m.with(waiter, |s| {
+        s.wait_objects([object].into_iter(), Timeout::Forever)
+    });
 
     assert_eq!(
         m.with(m.idle[2], |s| s.request_terminate(a)),
@@ -909,7 +918,9 @@ fn threads_end_in_steps() {
         CoreMask::only(CoreId::FIRST)
     );
     assert_eq!(m.status(a).dpc(), Dpc::TERMINATING);
-    let error = m.with(a, |s| s.wait_objects(&[object], Timeout::Forever));
+    let error = m.with(a, |s| {
+        s.wait_objects([object].into_iter(), Timeout::Forever)
+    });
     assert_eq!(error, Err(svc::TERMINATION_REQUESTED));
 
     m.with(a, |s| s.exit_current_thread());
@@ -1041,7 +1052,9 @@ fn random_steps_keep_the_state_consistent() {
                 }
             },
             6 if held_light.is_none() => {
-                let _ = m.with(current, |s| s.wait_objects(&objects, timeout));
+                let _ = m.with(current, |s| {
+                    s.wait_objects(objects.iter().copied(), timeout)
+                });
             }
             7 => {
                 let priority = Priority::new(24 + (pick % 40) as i32).unwrap();
