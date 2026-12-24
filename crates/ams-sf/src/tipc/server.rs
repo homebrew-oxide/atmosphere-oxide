@@ -6,7 +6,7 @@ use core::fmt;
 use ams_os::{ClearMode, Event, expect_success};
 use ams_results::{Result, sf, tipc};
 use ams_svc::Handle;
-use ams_svc::ipc::MessageBuffer;
+use ams_svc::ipc::{MessageBuffer, ReceiveListCountType};
 use ams_svc_user::{OwnedHandle, accept_session, create_session};
 
 use super::{CLOSE_SESSION, Call, Closing};
@@ -14,18 +14,22 @@ use crate::buffer::RawBuffer;
 use crate::interface::{Interface, Tipc};
 use crate::message::Message;
 use crate::object::{AnyObject, Object};
-use crate::wait_set::{self, SavedMessage, Signaled, WaitSet, receive, reply};
+use crate::wait_set::{self, SavedMessage, Signaled, WaitSet, copy_message, receive, reply};
 
 /// Makes the object for a new session. An error ends the program, as upstream does.
 pub type TipcFactory = fn() -> Result<AnyObject<Tipc>>;
 
 /// Answers a request that the interface of the object does not have.
 ///
-/// The message is the request. All handles in it are closed already. On success it must be the
-/// whole reply. After [`tipc::REQUEST_DEFERRED`] it must still be the request, and any other error
-/// closes the session.
+/// The message is a copy of the request, whose handles are closed already. The function replaces it
+/// with the reply. After [`tipc::REQUEST_DEFERRED`] the same request comes again, and any other
+/// error closes the session.
+///
+/// The server moves the returned handle to the client, so it replaces what is in the place of the
+/// moved handle in the reply. A reply cannot have any other handles or buffers. The session closes
+/// if it does, or if there is no place for the returned handle.
 #[doc(alias = "ProcessDefaultServiceCommand")]
-pub type TipcFallback = fn(&AnyObject<Tipc>, MessageBuffer<'_>) -> Result;
+pub type TipcFallback = fn(&AnyObject<Tipc>, MessageBuffer<'_>) -> Result<Option<OwnedHandle>>;
 
 enum Acceptor {
     Object(AnyObject<Tipc>),
@@ -282,7 +286,11 @@ impl<const WORKERS: usize, const SESSIONS: usize, const DEFERRED: usize>
         let closing = match (Call::process(request, &session.object), self.fallback) {
             // The error of a command is in its reply, so this one is about the request.
             (Err(tipc::INVALID_METHOD), Some(fallback)) => {
-                fallback(&session.object, message.buffer())?;
+                let answer = SavedMessage::new();
+                copy_message(answer.buffer(), message.buffer());
+                let handle = fallback(&session.object, answer.buffer())?;
+                insert_handle(Message::read(answer.buffer()), handle)?;
+                copy_message(message.buffer(), answer.buffer());
                 Closing::default()
             }
             (result, _) => result?,
@@ -291,4 +299,32 @@ impl<const WORKERS: usize, const SESSIONS: usize, const DEFERRED: usize>
         drop(closing);
         result
     }
+}
+
+/// Puts the handle for the client into the reply of a [`TipcFallback`].
+///
+/// Fails if the reply has something that the kernel would take from this program without a check,
+/// which are addresses and other handles.
+fn insert_handle(reply: Message<'_>, handle: Option<OwnedHandle>) -> Result {
+    let Message {
+        header, special, ..
+    } = reply;
+    let has_buffers = header.pointer_count() != 0
+        || header.send_count() != 0
+        || header.receive_count() != 0
+        || header.exchange_count() != 0
+        || header.receive_list_count() != ReceiveListCountType::NONE;
+    let places = special.move_handle_count();
+    if has_buffers
+        || special.copy_handle_count() != 0
+        || places > 1
+        || places < usize::from(handle.is_some())
+    {
+        return Err(tipc::INVALID_MESSAGE_FORMAT);
+    }
+    if places == 1 {
+        let handle = handle.map_or(Handle::INVALID, OwnedHandle::into_raw);
+        reply.buffer.set_handle(reply.move_handle(0), handle);
+    }
+    Ok(())
 }

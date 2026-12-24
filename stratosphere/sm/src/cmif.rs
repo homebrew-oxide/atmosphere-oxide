@@ -39,16 +39,19 @@ const REPLY_MAGIC: u32 = u32::from_le_bytes(*b"SFCO");
 
 /// Answers a request with the methods of `service`.
 ///
-/// Any other request than the known ones is [`tipc::INVALID_METHOD`]. If the result is
-/// [`tipc::REQUEST_DEFERRED`], the message still is the request.
+/// Returns the handle for the client. Any other request than the known ones is
+/// [`tipc::INVALID_METHOD`].
 #[doc(alias = "ProcessDefaultServiceCommand")]
-pub fn answer(service: &dyn IUserInterface, message: MessageBuffer<'_>) -> Result {
+pub fn answer(
+    service: &dyn IUserInterface,
+    message: MessageBuffer<'_>,
+) -> Result<Option<OwnedHandle>> {
     match message.header().tag() {
         // There is only one control request that makes sense here, the one for the size of the
         // pointer buffer. It is zero.
         tag::CONTROL | tag::CONTROL_WITH_CONTEXT => {
             message.write(0, &[0, 7, 0, 0, REPLY_MAGIC, 0, 0, 0, 0]);
-            return Ok(());
+            return Ok(None);
         }
         tag::REQUEST | tag::REQUEST_WITH_CONTEXT => {}
         _ => return Err(tipc::INVALID_METHOD),
@@ -72,7 +75,7 @@ pub fn answer(service: &dyn IUserInterface, message: MessageBuffer<'_>) -> Resul
         sizes::WITH_NAME => match message.get_u32(6) {
             1 => match service.get_service(name()) {
                 Err(tipc::REQUEST_DEFERRED) => return Err(tipc::REQUEST_DEFERRED),
-                result => reply_with_handle(message, result),
+                result => return Ok(reply_with_handle(message, result)),
             },
             3 => {
                 let result = Error::raw_result(service.unregister_service(name()));
@@ -84,30 +87,33 @@ pub fn answer(service: &dyn IUserInterface, message: MessageBuffer<'_>) -> Resul
             let is_light = message.get_u32(10) & 1 != 0;
             let max_sessions = message.get_u32(11);
             let result = service.register_service(name(), max_sessions, is_light);
-            reply_with_handle(message, result);
+            return Ok(reply_with_handle(message, result));
         }
         _ => return Err(tipc::INVALID_METHOD),
     }
-    Ok(())
+    Ok(None)
 }
 
-fn reply_with_handle(message: MessageBuffer<'_>, result: Result<OutMoveHandle>) {
+fn reply_with_handle(
+    message: MessageBuffer<'_>,
+    result: Result<OutMoveHandle>,
+) -> Option<OwnedHandle> {
     let (handle, result) = match result {
         Ok(OutMoveHandle(handle)) => (handle, Ok(())),
         Err(error) => (None, Err(error)),
     };
-    // The kernel moves the handle to the client.
-    let handle = handle.map_or(Handle::INVALID, OwnedHandle::into_raw);
     let result = Error::raw_result(result);
     let reply = [
         0,
         0x8000_0004,
         ONE_MOVED_HANDLE,
-        handle.0,
+        // The server puts the handle here.
+        Handle::INVALID.0,
         REPLY_MAGIC,
         0,
         result,
         0,
     ];
     message.write(0, &reply);
+    handle
 }

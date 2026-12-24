@@ -433,7 +433,7 @@ fn sends_the_same_requests_as_libnx_for_tipc() {
         // As a client of CMIF, `nx-sf` first asks for the size of the pointer buffer.
         let server = shared(TipcServer::<1, 1>::with_fallback(|_, message| {
             message.write(0, &control_reply(0));
-            Ok(())
+            Ok(None)
         }));
         let object = Object::<dyn ISmall>::from_static(&Small);
         let session = server.connect(object).unwrap();

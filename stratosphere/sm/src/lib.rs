@@ -22,7 +22,7 @@ use ams_sf::{
 };
 use ams_sm::{IManagerInterface, IUserInterface, MitmProcessInfo, OverrideStatus, ServiceName};
 use ams_svc_user::ipc::MessageBuffer;
-use ams_svc_user::{Handle, manage_named_port, process_id};
+use ams_svc_user::{Handle, OwnedHandle, manage_named_port, process_id};
 
 use registry::Registry;
 
@@ -198,7 +198,10 @@ fn accept_user() -> Result<AnyObject<Tipc>> {
     Ok(user.into())
 }
 
-fn answer_unknown(object: &AnyObject<Tipc>, message: MessageBuffer<'_>) -> Result {
+fn answer_unknown(
+    object: &AnyObject<Tipc>,
+    message: MessageBuffer<'_>,
+) -> Result<Option<OwnedHandle>> {
     let user = object.downcast_ref::<dyn IUserInterface>();
     cmif::answer(&**user.ok_or(tipc::INVALID_METHOD)?, message)
 }

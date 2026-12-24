@@ -12,9 +12,11 @@ use ams_os::Mutex;
 use ams_os::thread::JoinHandle;
 use ams_results::{fs, svc, tipc};
 use ams_sf::*;
+use ams_svc::Handle;
 use ams_svc::ipc::{MessageBuffer, MessageCounts, MessageHeader};
 use ams_svc_user::{
-    connect_to_port, create_port, send_sync_request, simulation, with_thread_local_region,
+    OwnedHandle, connect_to_port, create_event, create_port, send_sync_request, simulation,
+    with_thread_local_region,
 };
 
 use common::{PROCESS_ID, shared, spawn};
@@ -211,7 +213,7 @@ fn passes_unknown_requests_to_the_fallback() {
     const RAW_WORD: usize = 2;
 
     /// Makes a request with one number and returns the number of the reply.
-    fn send(session: &ams_svc_user::OwnedHandle, tag: u16, value: u32) -> Result<u32> {
+    fn send(session: &OwnedHandle, tag: u16, value: u32) -> Result<u32> {
         let counts = MessageCounts {
             raw: 1,
             ..MessageCounts::default()
@@ -230,7 +232,7 @@ fn passes_unknown_requests_to_the_fallback() {
     }
 
     /// Doubles small numbers and waits with others until the directory has an entry.
-    fn answer(object: &AnyObject<Tipc>, message: MessageBuffer<'_>) -> Result {
+    fn answer(object: &AnyObject<Tipc>, message: MessageBuffer<'_>) -> Result<Option<OwnedHandle>> {
         let directory = object.downcast_ref::<dyn IDirectory>().unwrap();
         let value = match (message.header().tag(), message.get_u32(RAW_WORD)) {
             (4, value @ ..10) => value * 2,
@@ -238,7 +240,7 @@ fn passes_unknown_requests_to_the_fallback() {
             _ => return Err(tipc::INVALID_METHOD),
         };
         message.set_u32(RAW_WORD, value);
-        Ok(())
+        Ok(None)
     }
 
     simulation::run(|| {
@@ -258,6 +260,76 @@ fn passes_unknown_requests_to_the_fallback() {
         assert_eq!(client.publish([1; 8], 77, false), Ok((true, 78)));
         waiting.join();
         drop(client);
+        stop(server, threads);
+    });
+}
+
+/// A fallback is safe code, so it cannot send memory or handles that it does not own.
+#[test]
+fn checks_the_replies_of_the_fallback() {
+    const NUMBER: u32 = 7;
+    /// Stands for a handle or an address of something else in the program.
+    static FOREIGN: AtomicU32 = AtomicU32::new(0);
+
+    /// Returns the reply for a tag, and whether the client gets a handle.
+    fn reply(tag: u16) -> ([u32; 6], bool) {
+        let foreign = FOREIGN.load(Ordering::Relaxed);
+        match tag {
+            // One place for a moved handle.
+            4 => ([0, 0x8000_0001, 1 << 5, foreign, NUMBER, 0], false),
+            5 => ([0, 0x8000_0001, 1 << 5, foreign, NUMBER, 0], true),
+            // No place, a copied handle and two moved ones.
+            6 => ([0, 1, NUMBER, 0, 0, 0], true),
+            7 => ([0, 0x8000_0001, 1 << 1, foreign, NUMBER, 0], false),
+            8 => ([0, 0x8000_0001, 2 << 5, foreign, foreign, NUMBER], true),
+            // Every kind of buffer.
+            9 => ([1 << 16, 1, 0x10_0000, foreign, NUMBER, 0], false),
+            10 => ([1 << 20, 1, 0x10, foreign, 0, NUMBER], false),
+            11 => ([1 << 24, 1, 0x10, foreign, 0, NUMBER], false),
+            12 => ([1 << 28, 1, 0x10, foreign, 0, NUMBER], false),
+            _ => ([0, 1 | 2 << 10, NUMBER, foreign, 0x10_0000, 0], false),
+        }
+    }
+
+    fn answer(_: &AnyObject<Tipc>, message: MessageBuffer<'_>) -> Result<Option<OwnedHandle>> {
+        let (words, has_handle) = reply(message.header().tag());
+        message.write(0, &words);
+        Ok(has_handle.then(|| create_event().unwrap().0))
+    }
+
+    simulation::run(|| {
+        let server: &'static Server = shared(Server::with_fallback(answer));
+        let directory = Object::<dyn IDirectory>::from_static(shared(Directory::default()));
+        let threads = [0, 1].map(|worker| spawn("tipc", move || server.run(worker)));
+        let foreign = create_event().unwrap();
+        FOREIGN.store(foreign.0.raw().0, Ordering::Relaxed);
+        let handles = simulation::open_handles();
+        for tag in 4..14 {
+            let session = server.connect(directory.clone()).unwrap();
+            with_thread_local_region(|region| {
+                region.message_buffer().write(0, &[tag, 0]);
+            });
+            // SAFETY: The message refers to no memory.
+            #[allow(unsafe_code)]
+            let result = unsafe { send_sync_request(session.raw()) };
+            let [handle, number] = with_thread_local_region(|region| {
+                [3, 4].map(|index| region.message_buffer().get_u32(index))
+            });
+            match tag {
+                4 => assert_eq!((result, handle, number), (Ok(()), 0, NUMBER)),
+                5 => {
+                    assert_eq!((result, number), (Ok(()), NUMBER));
+                    assert_ne!(handle, foreign.0.raw().0);
+                    // SAFETY: The handle comes from the reply.
+                    #[allow(unsafe_code)]
+                    drop(unsafe { OwnedHandle::from_raw(Handle(handle)) });
+                }
+                _ => assert_eq!(result, Err(svc::SESSION_CLOSED), "tag {tag}"),
+            }
+            drop(session);
+            ams_svc_user::sleep_thread(1);
+            assert_eq!(simulation::open_handles(), handles, "tag {tag}");
+        }
         stop(server, threads);
     });
 }
