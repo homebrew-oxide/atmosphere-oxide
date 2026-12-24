@@ -33,7 +33,7 @@ interface! {
             program_id: ProgramId,
             fs_type: FileSystemProxyType,
         ) -> Result<Object<dyn IFileSystem>>;
-        [8, V16_0_0..] fn open_file_system_with_id(
+        [10, V16_0_0..] fn open_file_system_with_id(
             &self,
             path: InStruct<'_, EncodedPath>,
             attributes: ContentAttributes,
@@ -148,7 +148,7 @@ impl IProxy for Proxy {
     ) -> Result<Object<dyn IFileSystem>> {
         let path = text(&path);
         let (attributes, program_id) = (attributes.bits(), program_id.0);
-        open(format!("8 {path} {attributes} {program_id} {}", fs_type.0))
+        open(format!("10 {path} {attributes} {program_id} {}", fs_type.0))
     }
 
     fn open_bis_file_system(
@@ -400,9 +400,9 @@ fn mount_functions_send_the_command_of_the_version() {
         check_content_in_version(
             TargetFirmware::V16_0_0,
             &[
-                "8 @User:/a.nca 15 0 5",
-                "8 @User:/a.nca 15 5 3",
-                "8 @Sdcard:/a.nsp 0 0 7",
+                "10 @User:/a.nca 15 0 5",
+                "10 @User:/a.nca 15 5 3",
+                "10 @Sdcard:/a.nsp 0 0 7",
             ],
         );
         check_rights_id_in_version(TargetFirmware::V2_0_0, "609 @User:/a.nca");

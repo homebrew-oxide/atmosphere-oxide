@@ -31,8 +31,7 @@ interface! {
             program_id: ProgramId,
             fs_type: FileSystemProxyType,
         ) -> Result<Object<dyn IFileSystem>>;
-        /// Upstream has no upper version here, although the ID gets another meaning in 16.0.0.
-        [8, V2_0_0..=V15_0_1] fn open_file_system_with_id_obsolete(
+        [8, V2_0_0..] fn open_file_system_with_id_obsolete(
             &self,
             path: InStruct<'_, Path>,
             program_id: ProgramId,
@@ -40,7 +39,8 @@ interface! {
         ) -> Result<Object<dyn IFileSystem>>;
         [9, V3_0_0..] fn open_data_file_system_by_program_id(&self, program_id: ProgramId)
             -> Result<Object<dyn IFileSystem>>;
-        [8, V16_0_0..] fn open_file_system_with_id(
+        /// The table of upstream says 8, but its clients and `fs_mitm` use 10.
+        [10, V16_0_0..] fn open_file_system_with_id(
             &self,
             path: InStruct<'_, Path>,
             attributes: ContentAttributes,
