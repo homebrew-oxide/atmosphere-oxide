@@ -53,6 +53,6 @@ pub use error::{Error, Result};
 pub use extent::{Extent, ExtentMap};
 pub use file::{File, OpenFlags};
 pub use layout::Format;
-pub use name::{MAX_NAME_LEN, Name};
+pub use name::{MAX_NAME_LEN, Name, code_page_char};
 pub use time::Timestamp;
 pub use volume::Volume;

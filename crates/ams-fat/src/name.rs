@@ -7,7 +7,7 @@ use core::fmt::{self, Write as _};
 #[doc(alias = "FF_MAX_LFN")]
 pub const MAX_NAME_LEN: usize = 255;
 
-/// The upper half of code page 850, which short names use.
+/// The upper half of code page 850.
 #[doc(alias = "FF_CODE_PAGE")]
 #[rustfmt::skip]
 static CODE_PAGE: [u16; 128] = [
@@ -28,6 +28,18 @@ static CODE_PAGE: [u16; 128] = [
     0x00AD, 0x00B1, 0x2017, 0x00BE, 0x00B6, 0x00A7, 0x00F7, 0x00B8,
     0x00B0, 0x00A8, 0x00B7, 0x00B9, 0x00B3, 0x00B2, 0x25A0, 0x00A0,
 ];
+
+/// Returns the character for a byte of code page 850, which short names use.
+///
+/// Programs with the original library can use it for paths, too.
+#[doc(alias = "ff_oem2uni")]
+pub fn code_page_char(byte: u8) -> char {
+    match byte.checked_sub(0x80) {
+        Some(index) => char::from_u32(CODE_PAGE[usize::from(index)].into())
+            .expect("the table has no surrogates"),
+        None => byte.into(),
+    }
+}
 
 /// The name of a file or directory.
 #[derive(Clone)]
@@ -273,10 +285,8 @@ impl ShortName {
                 } else {
                     byte
                 };
-                name.push(match byte.checked_sub(0x80) {
-                    Some(index) => CODE_PAGE[usize::from(index)],
-                    None => byte.into(),
-                });
+                // The table only has characters of one unit.
+                name.push(code_page_char(byte) as u16);
             }
         };
         let (base, extension) = bytes.split_at(8);
@@ -346,7 +356,7 @@ fn fill_part(bytes: &mut [u8], units: &[u16]) -> (Fit, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::string::ToString;
+    use std::string::{String, ToString};
 
     fn parse(part: &str) -> Option<Name> {
         let mut name = Name::EMPTY;
@@ -436,6 +446,16 @@ mod tests {
         assert_eq!(name.to_str(&mut [0; 7]), Some("\u{e4}\u{1f600}x"));
         assert_eq!(name.to_str(&mut [0; 6]), None);
         assert!(parse("BOOT0").unwrap().eq_ignore_ascii_case("boot0"));
+    }
+
+    #[test]
+    fn code_page_has_every_byte() {
+        let characters: String = [0x00, 0x7F, 0x80, 0x84, 0xE1, 0xFF]
+            .map(code_page_char)
+            .into_iter()
+            .collect();
+        assert_eq!(characters, "\0\x7FÇäß\u{A0}");
+        assert!((0..=0xFF).all(|byte| code_page_char(byte).len_utf16() == 1));
     }
 
     #[test]
