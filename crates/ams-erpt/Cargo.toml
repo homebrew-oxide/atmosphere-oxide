@@ -10,6 +10,8 @@ publish.workspace = true
 ams-crypto.workspace = true
 ams-err.workspace = true
 ams-fs.workspace = true
+ams-fs-client.workspace = true
+ams-fssystem-fs.workspace = true
 ams-ncm-types.workspace = true
 ams-os.workspace = true
 ams-psc.workspace = true
@@ -27,6 +29,9 @@ bytemuck.workspace = true
 
 [dev-dependencies]
 ams-common.workspace = true
+ams-fs-mock.workspace = true
+ams-fssrv-adapters.workspace = true
+ams-fssrv-sf.workspace = true
 
 [lints]
 workspace = true

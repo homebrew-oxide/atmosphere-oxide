@@ -1,0 +1,26 @@
+[package]
+name = "erpt"
+description = "Keeps the error reports and the service profiles of the system"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-common.workspace = true
+ams-erpt.workspace = true
+ams-fs-client.workspace = true
+ams-mem.workspace = true
+ams-os.workspace = true
+ams-runtime.workspace = true
+ams-settings.workspace = true
+ams-sm.workspace = true
+ams-sprofile.workspace = true
+ams-util.workspace = true
+bytemuck.workspace = true
+
+[build-dependencies]
+ams-key-input.workspace = true
+
+[lints]
+workspace = true

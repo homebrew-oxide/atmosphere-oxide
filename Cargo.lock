@@ -290,6 +290,11 @@ dependencies = [
  "ams-crypto",
  "ams-err",
  "ams-fs",
+ "ams-fs-client",
+ "ams-fs-mock",
+ "ams-fssrv-adapters",
+ "ams-fssrv-sf",
+ "ams-fssystem-fs",
  "ams-ncm-types",
  "ams-os",
  "ams-psc",
@@ -1625,6 +1630,24 @@ dependencies = [
  "ams-svc-user",
  "ams-tegra",
  "ams-util",
+]
+
+[[package]]
+name = "erpt"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-erpt",
+ "ams-fs-client",
+ "ams-key-input",
+ "ams-mem",
+ "ams-os",
+ "ams-runtime",
+ "ams-settings",
+ "ams-sm",
+ "ams-sprofile",
+ "ams-util",
+ "bytemuck",
 ]
 
 [[package]]

@@ -34,6 +34,7 @@ mod reporter;
 mod server;
 mod service;
 mod storage_info;
+mod storages;
 mod types;
 
 pub use cipher::PublicKey;
@@ -43,4 +44,5 @@ pub use interface::*;
 pub use platform::{ErrorLog, Platform, SAVE_DATA, SaveDataSettings, Storages, SystemInfo};
 pub use record::ContextRecord;
 pub use server::{Config, ErrorReports, Server};
+pub use storages::SystemStorages;
 pub use types::*;
