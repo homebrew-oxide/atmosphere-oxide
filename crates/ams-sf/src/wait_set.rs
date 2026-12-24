@@ -181,12 +181,6 @@ pub struct WaitSet<A, S, const PORTS: usize, const SESSIONS: usize> {
 
 impl<A, S: Session, const PORTS: usize, const SESSIONS: usize> WaitSet<A, S, PORTS, SESSIONS> {
     pub const fn new() -> Self {
-        const {
-            assert!(
-                PORTS + SESSIONS <= MAX_WAIT_OBJECTS,
-                "a thread cannot wait for that many ports and sessions"
-            );
-        }
         Self {
             selection: Mutex::new(()),
             state: Mutex::new(State {

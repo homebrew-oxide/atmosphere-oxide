@@ -216,3 +216,9 @@ fn has_a_fixed_number_of_places() {
         fixture.stop();
     });
 }
+
+#[test]
+#[should_panic = "PORTS + SESSIONS must be at most 64"]
+fn has_no_more_places_than_a_thread_can_wait_for() {
+    let _ = ServerManager::<1, 64>::new();
+}

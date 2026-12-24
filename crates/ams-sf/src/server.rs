@@ -9,7 +9,7 @@ use core::fmt;
 use ams_os::{Event, MultiWaitHolder, Mutex, abort_with, expect_success};
 use ams_results::{Result, sf, svc};
 use ams_svc::Handle;
-use ams_svc_user::{OwnedHandle, accept_session, create_session};
+use ams_svc_user::{MAX_WAIT_OBJECTS, OwnedHandle, accept_session, create_session};
 
 use crate::buffer::RawBuffer;
 use crate::client::Connection;
@@ -57,23 +57,7 @@ struct ServerSession {
 }
 
 impl ServerSession {
-    /// Checks the size of the pointer buffers.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the real service has a larger pointer buffer than this server. Its clients would
-    /// send more data than the server can take.
-    fn new(
-        handle: OwnedHandle,
-        target: Target,
-        forward: Option<Object<ForwardSession>>,
-        pointer_buffer: usize,
-    ) -> Self {
-        let needed = forward.as_ref().map_or(0, Connection::pointer_buffer_size);
-        assert!(
-            pointer_buffer >= needed.into(),
-            "the real service has a larger pointer buffer"
-        );
+    fn new(handle: OwnedHandle, target: Target, forward: Option<Object<ForwardSession>>) -> Self {
         Self {
             handle,
             target,
@@ -124,7 +108,7 @@ impl fmt::Debug for DeferredRequest {
     }
 }
 
-/// Serves up to `PORTS` ports with up to `SESSIONS` sessions in total.
+/// Serves up to `PORTS` ports with up to `SESSIONS` sessions in total. Both together are at most 64.
 ///
 /// All memory is in the value, so it usually is a `static`. The other numbers are
 /// - `POINTER_BUFFER`: the memory of each session for [`Pointer`](crate::Pointer) and
@@ -157,13 +141,22 @@ impl<
     const OBJECTS: usize,
 > ServerManager<PORTS, SESSIONS, POINTER_BUFFER, DOMAINS, OBJECTS>
 {
+    #[track_caller]
+    const fn check_numbers() {
+        assert!(
+            PORTS + SESSIONS <= MAX_WAIT_OBJECTS,
+            "PORTS + SESSIONS must be at most 64, because a thread cannot wait for more"
+        );
+        assert!(
+            POINTER_BUFFER <= u16::MAX as usize && POINTER_BUFFER.is_multiple_of(16),
+            "POINTER_BUFFER must be a multiple of 16 below 0x10000"
+        );
+    }
+
+    #[track_caller]
     pub const fn new() -> Self {
-        const {
-            assert!(
-                POINTER_BUFFER <= u16::MAX as usize && POINTER_BUFFER.is_multiple_of(16),
-                "pointer buffers have a size of 16 bits and an alignment of 16 bytes"
-            );
-        }
+        // Outside of a `const` block, the error of a `static` shows the line of the `static`.
+        Self::check_numbers();
         Self {
             wait_set: WaitSet::new(),
             domains: Mutex::new(Domains::new()),
@@ -204,10 +197,13 @@ impl<
     ///
     /// `ams_mitm` gets the port, and what the factory needs.
     ///
+    /// `POINTER_BUFFER` must be at least as large as the pointer buffer of the real service. If it is
+    /// not, [`Self::process`] returns
+    /// [`POINTER_BUFFER_TOO_SMALL`](sf::hipc::POINTER_BUFFER_TOO_SMALL) for every new client.
+    ///
     /// # Panics
     ///
-    /// Panics if there already are `PORTS` ports. The program ends when a client comes and the
-    /// real service has more memory for pointer buffers than `POINTER_BUFFER`.
+    /// Panics if there already are `PORTS` ports.
     #[doc(alias = "RegisterMitmServer")]
     #[doc(alias = "AcceptMitmImpl")]
     pub fn register_mitm(&self, port: OwnedHandle, factory: MitmFactory) {
@@ -223,7 +219,7 @@ impl<
     ) -> Result {
         let index = self.reserve()?;
         let target = Target::Object(object.into());
-        let session = ServerSession::new(session, target, None, POINTER_BUFFER);
+        let session = ServerSession::new(session, target, None);
         self.wait_set.wait_for_session(index, session);
         Ok(())
     }
@@ -251,6 +247,12 @@ impl<
         &'a self,
         event: impl Into<MultiWaitHolder<'a>> + Copy,
     ) -> Option<Wakeup> {
+        const {
+            assert!(
+                PORTS + SESSIONS < MAX_WAIT_OBJECTS,
+                "PORTS + SESSIONS must be at most 63, because the event needs a place as well"
+            );
+        }
         Some(match self.wait_set.wait(Some(event))? {
             wait_set::Signaled::Event => Wakeup::Event,
             signaled => Wakeup::Server(Signaled(signaled)),
@@ -262,6 +264,8 @@ impl<
     /// Returns the request if the command failed with an error in
     /// [`sf::REQUEST_DEFERRED`].
     pub fn process(&self, signaled: Signaled) -> Result<Option<DeferredRequest>> {
+        // For a server that is not a `static`.
+        const { Self::check_numbers() };
         match signaled.0 {
             wait_set::Signaled::Event => Ok(None),
             wait_set::Signaled::Port(index) => {
@@ -361,11 +365,15 @@ impl<
                 Acceptor::Factory(factory) => (factory()?, None),
                 Acceptor::Mitm(factory) => {
                     let (object, forward) = factory()?;
+                    // Clients of the real service would send more than this server can take.
+                    if usize::from(forward.pointer_buffer_size()) > POINTER_BUFFER {
+                        return Err(sf::hipc::POINTER_BUFFER_TOO_SMALL);
+                    }
                     (object, Some(forward))
                 }
             };
             let target = Target::Object(object);
-            Ok(ServerSession::new(handle, target, forward, POINTER_BUFFER))
+            Ok(ServerSession::new(handle, target, forward))
         });
         match session {
             Ok(session) => {
@@ -474,7 +482,7 @@ impl<
         };
         match create_session(false, 0) {
             Ok((handle, client)) => {
-                let session = ServerSession::new(handle, target, forward, POINTER_BUFFER);
+                let session = ServerSession::new(handle, target, forward);
                 self.wait_set.wait_for_session(index, session);
                 Ok(client)
             }

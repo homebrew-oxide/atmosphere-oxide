@@ -102,7 +102,7 @@ static FORWARDS: ObjectPool<ForwardSession, 32> = ObjectPool::new();
 static REAL: Mutex<Option<OwnedHandle>> = Mutex::new(None);
 
 /// Does the part of the service manager, which knows the real service and the client.
-fn accept() -> Result<(AnyObject<Cmif>, Object<ForwardSession>)> {
+pub fn accept() -> Result<(AnyObject<Cmif>, Object<ForwardSession>)> {
     let session = connect_to_port(REAL.lock().as_ref().unwrap().raw())?;
     let full = sf::hipc::OUT_OF_SESSION_MEMORY;
     let forward = ForwardSession::new(&FORWARDS, Session::new(session)?, CLIENT_ID).ok_or(full)?;

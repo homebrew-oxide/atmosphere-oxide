@@ -5,9 +5,9 @@
 
 mod common;
 
-use ams_results::{fs, svc};
+use ams_results::{fs, sf, svc};
 use ams_sf::*;
-use ams_svc_user::simulation;
+use ams_svc_user::{connect_to_port, create_port, simulation};
 
 use common::mitm::*;
 use common::*;
@@ -103,6 +103,25 @@ fn clones_sessions() {
         let copy = session.try_clone().unwrap();
         drop(session);
         check_commands(&ExampleClient::from(&copy));
+    });
+}
+
+#[test]
+fn needs_a_pointer_buffer_as_large_as_the_real_one() {
+    static SERVER: ServerManager<1, 1, 0x10> = ServerManager::new();
+
+    with_session(|_, _| {
+        let (port, client) = create_port(1, false, None).unwrap();
+        SERVER.register_mitm(port, accept);
+        // The only place for a session is free again after the first client.
+        for _ in 0..2 {
+            let session = connect_to_port(client.raw()).unwrap();
+            let signaled = SERVER.wait_signaled().unwrap();
+            let result = SERVER.process(signaled).map(|_| ());
+            assert_eq!(result, Err(sf::hipc::POINTER_BUFFER_TOO_SMALL));
+            let session = Session::new(session).map(|_| ());
+            assert_eq!(session, Err(svc::SESSION_CLOSED));
+        }
     });
 }
 
