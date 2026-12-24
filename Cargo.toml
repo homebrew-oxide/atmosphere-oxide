@@ -7,7 +7,6 @@ exclude = [
     "stratosphere/boot2",
     "stratosphere/eclct.stub",
     "stratosphere/fs",
-    "stratosphere/jpegdec",
     "stratosphere/loader",
     "stratosphere/pgl",
 ]
