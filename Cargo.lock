@@ -897,6 +897,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-settings-store"
+version = "0.1.0"
+dependencies = [
+ "ams-diag",
+ "ams-fs",
+ "ams-fs-mock",
+ "ams-ncm-types",
+ "ams-os",
+ "ams-results",
+ "ams-settings",
+ "ams-smc",
+ "ams-svc-user",
+ "ams-util",
+]
+
+[[package]]
 name = "ams-sf"
 version = "0.1.0"
 dependencies = [
