@@ -58,9 +58,10 @@ build-exosphere-bpmp = [
     "--config=profile.release.opt-level='s'",
     "--config=profile.release.lto='fat'",
     "--config=profile.release.codegen-units=1",
-    "--features=exosphere-rebootstub/program,exosphere-sc7fw/program,exosphere-warmboot/program",
+    "--features=exosphere-rebootstub/program,exosphere-sc7fw/program,exosphere-sdmmc-test/program,exosphere-warmboot/program",
     "-pexosphere-rebootstub",
     "-pexosphere-sc7fw",
+    "-pexosphere-sdmmc-test",
     "-pexosphere-warmboot",
 ]
 # For the boot loader, its programs for memory training, and the program that

@@ -1,0 +1,33 @@
+[package]
+name = "exosphere-sdmmc-test"
+description = "A test of the driver for the SD card on the boot processor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The program itself, which is only for the boot processor.
+program = ["dep:ams-exo-boot", "dep:ams-exo-soc", "dep:ams-fusee-program", "dep:ams-tegra"]
+
+[[bin]]
+name = "sdmmc_test"
+path = "src/main.rs"
+required-features = ["program"]
+
+[dependencies]
+ams-exo-boot = { workspace = true, optional = true }
+ams-exo-soc = { workspace = true, optional = true }
+ams-fusee-program = { workspace = true, optional = true }
+ams-reg.workspace = true
+ams-results.workspace = true
+ams-sdmmc.workspace = true
+ams-tegra = { workspace = true, optional = true }
+
+[target.'cfg(not(any(target_os = "horizon", target_os = "none")))'.dev-dependencies]
+ams-dd.workspace = true
+ams-exo-mock.workspace = true
+ams-util.workspace = true
+
+[lints]
+workspace = true

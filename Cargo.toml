@@ -65,6 +65,7 @@ ams-fssrv-sf = { path = "crates/ams-fssrv-sf" }
 ams-fssystem = { path = "crates/ams-fssystem" }
 ams-fusee-core = { path = "fusee/core" }
 ams-fusee-mtc = { path = "fusee/mtc" }
+ams-fusee-program = { path = "fusee/program" }
 ams-fusee-sdram = { path = "fusee/sdram" }
 ams-gdb-server = { path = "crates/ams-gdb-server" }
 ams-gpio = { path = "crates/ams-gpio" }

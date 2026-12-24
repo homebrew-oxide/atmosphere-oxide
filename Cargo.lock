@@ -1486,6 +1486,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "exosphere-sdmmc-test"
+version = "0.1.0"
+dependencies = [
+ "ams-dd",
+ "ams-exo-boot",
+ "ams-exo-mock",
+ "ams-exo-soc",
+ "ams-fusee-program",
+ "ams-reg",
+ "ams-results",
+ "ams-sdmmc",
+ "ams-tegra",
+ "ams-util",
+]
+
+[[package]]
 name = "exosphere-warmboot"
 version = "0.1.0"
 dependencies = [
