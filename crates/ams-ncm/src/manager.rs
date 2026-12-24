@@ -254,13 +254,13 @@ impl Group {
         }
     }
 
-    /// Returns the content storages that can be created and checked.
-    fn storage_ids(&self) -> impl Iterator<Item = ContentStorageId> {
+    /// Returns the content storages that can be created and checked, and their parts.
+    fn storages(&self) -> impl Iterator<Item = (ContentStorageId, &Part)> {
         self.parts
             .iter()
-            .filter_map(|part| part.config)
-            .filter(|config| !config.skip_verify_and_create)
-            .map(|config| config.id)
+            .filter_map(|part| Some((part.config?, part)))
+            .filter(|(config, _)| !config.skip_verify_and_create)
+            .map(|(config, part)| (config.id, part))
     }
 
     fn find_part(&self, id: ContentStorageId) -> Option<usize> {
@@ -292,14 +292,18 @@ impl Context {
     }
 
     fn create_storage(&self, group: &Group) -> Result {
-        for id in group.storage_ids() {
-            WritableContentStorage::create(&self.platform.open_content_storage(id)?)?;
+        for (id, part) in group.storages() {
+            let root = self.platform.open_content_storage(id)?;
+            if part.storage.is_some() {
+                return Err(fs::MOUNT_NAME_ALREADY_EXISTS);
+            }
+            WritableContentStorage::create(&root)?;
         }
         Ok(())
     }
 
     fn verify_storage(&self, group: &Group) -> Result {
-        for id in group.storage_ids() {
+        for (id, _) in group.storages() {
             WritableContentStorage::verify(&self.platform.open_content_storage(id)?)?;
         }
         Ok(())
@@ -556,8 +560,8 @@ impl Context {
         save_data.commit()
     }
 
-    /// Returns whether the database of the system is missing, broken or empty. Consoles that were
-    /// repaired without the original files get a new one.
+    /// Returns whether the database of the system is missing, broken or empty. Both happen after
+    /// other versions of the system wrote the save data, which changed in 17.0.0.
     #[doc(alias = "IsNeedRebuildSystemContentMetaDatabase")]
     fn needs_new_database(&self, group: &mut Group) -> bool {
         if self.verify_database(group).is_err() || self.activate_database(group).is_err() {

@@ -259,6 +259,10 @@ fn the_sd_card_can_come_and_go() {
         manager.verify_content_meta_database(id).unwrap();
         manager.activate_content_storage(id).unwrap();
         manager.activate_content_meta_database(id).unwrap();
+        assert_eq!(
+            manager.create_content_storage(id),
+            Err(fs::MOUNT_NAME_ALREADY_EXISTS)
+        );
         // Both work while the storage is active, too.
         manager.verify_content_meta_database(id).unwrap();
         manager.activate_content_meta_database(id).unwrap();
