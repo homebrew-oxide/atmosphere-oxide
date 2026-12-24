@@ -20,6 +20,7 @@ ams-tma.workspace = true
 bytemuck.workspace = true
 
 [dev-dependencies]
+ams-host-socket.workspace = true
 ams-htclow-mock.workspace = true
 ams-htcs.workspace = true
 ams-util.workspace = true

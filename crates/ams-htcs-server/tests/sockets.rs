@@ -3,6 +3,7 @@
 
 //! Programs with sockets, the service, and a computer that a script plays.
 
+use ams_host_socket::HostSockets;
 use ams_htc::Observer;
 use ams_htc::rpc::TaskTable;
 use ams_htclow::{ChannelKey, DriverType, Manager, ModuleId};
@@ -256,6 +257,67 @@ fn a_program_serves_the_computer() {
             fixture.close();
         });
     }
+}
+
+/// System modules only know the traits for connections.
+#[test]
+fn a_module_serves_the_computer() {
+    run(|| {
+        let fixture = fixture!();
+        let sockets = fixture.sockets;
+        let data = &*pattern(LARGE, 5).leak();
+        let program = spawn(move || {
+            let listener = HostSockets::bind(&sockets, "module").unwrap();
+            assert!(HostSockets::bind(&sockets, "module").is_none());
+            assert!(listener.listen());
+            let connection = listener.accept().unwrap();
+            let mut received = vec![0; LARGE];
+            assert!(connection.receive_exact(&mut received));
+            assert!(received == data);
+            assert!(connection.receive_exact(&mut []));
+            assert_eq!(connection.receive(&mut received[..8]), Some(3));
+            assert!(connection.send_all(&data[..8]));
+            // The connection ends too early.
+            assert!(!connection.receive_exact(&mut received[..8]));
+            assert_eq!(connection.receive(&mut received[..8]), Some(0));
+
+            let waiting = connection.clone();
+            let waiter = spawn(move || assert_eq!(waiting.receive(&mut [0; 8]), None));
+            settle();
+            connection.shut_down();
+            waiter.join();
+            assert!(!connection.send_all(&data[..8]));
+            drop(connection);
+
+            let waiting = listener.clone();
+            let waiter = spawn(move || assert!(waiting.accept().is_none()));
+            settle();
+            listener.close();
+            waiter.join();
+            assert!(!listener.listen());
+        });
+        settle();
+        let mut script = fixture.connect();
+        script.listener(50, "module", 4);
+        script.answer(ACCEPT, &[50], &[0, 51], &[]);
+        let size = LARGE as i64;
+        let (call, key) = script.large(RECEIVE_LARGE, [51, size, 2]);
+        script.computer.send(HTCS, &call.answer(&[0, size], &[]));
+        script.expect_notification(&call);
+        script.computer.write_bulk(key, data);
+        script.answer(RECEIVE_SMALL, &[51, 8, 0], &[0], b"abc");
+        let call = script.answer(SEND_SMALL, &[51, 8, 0], &[0, 8], &[]);
+        assert_eq!(call.body, data[..8]);
+        script.answer(RECEIVE_SMALL, &[51, 8, 2], &[0], b"1234567");
+        script.answer(RECEIVE_SMALL, &[51, 8, 0], &[0], &[]);
+
+        script.expect(RECEIVE_SMALL, &[51, 8, 0]);
+        script.closed(51);
+        script.expect(ACCEPT, &[50]);
+        script.closed(50);
+        program.join();
+        fixture.close();
+    });
 }
 
 #[test]

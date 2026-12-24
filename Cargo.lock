@@ -842,6 +842,7 @@ dependencies = [
 name = "ams-htcs"
 version = "0.1.0"
 dependencies = [
+ "ams-host-socket",
  "ams-os",
  "ams-results",
  "ams-sf",
@@ -856,6 +857,7 @@ dependencies = [
 name = "ams-htcs-server"
 version = "0.1.0"
 dependencies = [
+ "ams-host-socket",
  "ams-htc",
  "ams-htclow",
  "ams-htclow-mock",
