@@ -16,7 +16,7 @@ thread_local! {
 
 /// An output with a different number in each of its words.
 fn sample<T: Value>() -> T {
-    T::from_words(&std::array::from_fn(|i| 0xA0 + i as u32))
+    T::from_words(|i| 0xA0 + i as u32)
 }
 
 macro_rules! handler_type {
@@ -50,7 +50,7 @@ macro_rules! handlers {
         pub fn $function($($parameter: handler_type!($direction $type)),*) -> $result {
             ARGUMENTS.with_borrow_mut(Vec::clear);
             $(handle!($direction $parameter);)*
-            <$result>::from_words(&[0x1234; 16])
+            <$result>::from_words(|_| 0x1234)
         }
     )*};
 }

@@ -19,9 +19,6 @@ pub type Registers = [u64; 8];
 /// The most parameters that a call has.
 pub const MAX_PARAMETERS: usize = 8;
 
-/// The biggest output is one that covers all registers.
-const MAX_WORDS: usize = size_of::<Registers>() / size_of::<u32>();
-
 /// The rules for a kind of caller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[doc(alias = "AbiType")]
@@ -242,101 +239,61 @@ pub trait Value: Copy {
     /// The size in bytes, or `None` for the size of a pointer.
     const SIZE: Option<usize>;
 
-    /// Reads the value from little endian words. Words that the ABI does not
+    /// Reads the value from its little endian words. Words that the ABI does not
     /// have are zero.
-    fn from_words(words: &[u32; MAX_WORDS]) -> Self;
+    fn from_words(word: impl Fn(usize) -> u32) -> Self;
 
-    /// Writes the value as little endian words.
-    fn to_words(self, words: &mut [u32; MAX_WORDS]);
+    /// Returns a little endian word of the value, or zero behind its end.
+    fn word(self, index: usize) -> u32;
 }
 
-fn u64_from(words: &[u32]) -> u64 {
-    u64::from(words[0]) | u64::from(words[1]) << 32
+#[inline]
+fn u64_from(word: impl Fn(usize) -> u32) -> u64 {
+    u64::from(word(0)) | u64::from(word(1)) << 32
 }
 
-fn put_u64(words: &mut [u32], value: u64) {
-    words[0] = value as u32;
-    words[1] = (value >> 32) as u32;
-}
-
-impl Value for () {
-    const SIZE: Option<usize> = Some(0);
-
-    fn from_words(_: &[u32; MAX_WORDS]) -> Self {}
-
-    fn to_words(self, _: &mut [u32; MAX_WORDS]) {}
-}
-
-/// The kernel only looks at the lowest bit.
-impl Value for bool {
-    const SIZE: Option<usize> = Some(1);
-
-    fn from_words(words: &[u32; MAX_WORDS]) -> Self {
-        words[0] & 1 != 0
-    }
-
-    fn to_words(self, words: &mut [u32; MAX_WORDS]) {
-        words[0] = self.into();
-    }
-}
-
-impl Value for ams_results::Result {
-    const SIZE: Option<usize> = Some(4);
-
-    fn from_words(words: &[u32; MAX_WORDS]) -> Self {
-        Error::check(words[0])
-    }
-
-    fn to_words(self, words: &mut [u32; MAX_WORDS]) {
-        words[0] = Error::raw_result(self);
-    }
-}
-
-impl<T> Value for UserPointer<T> {
-    const SIZE: Option<usize> = None;
-
-    fn from_words(words: &[u32; MAX_WORDS]) -> Self {
-        Self::new(u64_from(words) as usize)
-    }
-
-    fn to_words(self, words: &mut [u32; MAX_WORDS]) {
-        put_u64(words, self.address() as u64);
-    }
-}
-
-impl<T> Value for UserPointerMut<T> {
-    const SIZE: Option<usize> = None;
-
-    fn from_words(words: &[u32; MAX_WORDS]) -> Self {
-        Self::new(u64_from(words) as usize)
-    }
-
-    fn to_words(self, words: &mut [u32; MAX_WORDS]) {
-        put_u64(words, self.address() as u64);
+#[inline]
+const fn word_of(value: u64, index: usize) -> u32 {
+    match index {
+        0 => value as u32,
+        1 => (value >> 32) as u32,
+        _ => 0,
     }
 }
 
 macro_rules! impl_value {
-    ($size:expr; $($type:ty: $word:ident => $from:expr, $value:ident => $into:expr;)+) => {$(
-        impl Value for $type {
+    ($size:expr; $($(@$parameter:ident)? $type:ty: $word:ident => $from:expr, $value:ident => $into:expr;)+) => {$(
+        impl $(<$parameter>)? Value for $type {
             const SIZE: Option<usize> = $size;
 
-            fn from_words(words: &[u32; MAX_WORDS]) -> Self {
-                let $word = u64_from(words);
+            #[inline]
+            fn from_words(word: impl Fn(usize) -> u32) -> Self {
+                let $word = u64_from(word);
                 $from
             }
 
-            fn to_words(self, words: &mut [u32; MAX_WORDS]) {
+            #[inline]
+            fn word(self, index: usize) -> u32 {
                 let $value = self;
-                put_u64(words, $into);
+                word_of($into, index)
             }
         }
     )+};
 }
 
+impl_value! { Some(0);
+    (): _word => (), _value => 0;
+}
+
+// The kernel only looks at the lowest bit.
+impl_value! { Some(1);
+    bool: word => word & 1 != 0, value => value.into();
+}
+
 impl_value! { Some(4);
     u32: word => word as u32, value => value.into();
     i32: word => word as i32, value => (value as u32).into();
+    ams_results::Result: word => Error::check(word as u32), value => Error::raw_result(value).into();
 }
 
 impl_value! { Some(8);
@@ -347,6 +304,8 @@ impl_value! { Some(8);
 impl_value! { None;
     Address: word => Self(word as usize), value => value.0 as u64;
     Size: word => Self(word as usize), value => value.0 as u64;
+    @T UserPointer<T>: word => Self::new(word as usize), value => value.address() as u64;
+    @T UserPointerMut<T>: word => Self::new(word as usize), value => value.address() as u64;
 }
 
 macro_rules! impl_value_for_wrappers {
@@ -374,33 +333,31 @@ macro_rules! impl_value_for_structures {
         impl Value for $type {
             const SIZE: Option<usize> = Some(size_of::<Self>());
 
-            fn from_words(words: &[u32; MAX_WORDS]) -> Self {
+            #[inline]
+            fn from_words(word: impl Fn(usize) -> u32) -> Self {
                 let mut value = Self::default();
-                let mut words = words.as_slice();
+                let mut first = 0;
                 $(
-                    let (member, rest) = words.split_at(size_of::<$kind>() / 4);
-                    value.$member $([$index])? = impl_value_for_structures!(@from $kind member);
-                    words = rest;
+                    value.$member $([$index])? = <$kind>::from_words(|index| word(first + index));
+                    first += size_of::<$kind>() / 4;
                 )+
-                let _ = words;
+                let _ = first;
                 value
             }
 
-            fn to_words(self, words: &mut [u32; MAX_WORDS]) {
-                let mut words = words.as_mut_slice();
+            #[inline]
+            fn word(self, mut index: usize) -> u32 {
                 $(
-                    let (member, rest) = words.split_at_mut(size_of::<$kind>() / 4);
-                    impl_value_for_structures!(@to $kind member, self.$member $([$index])?);
-                    words = rest;
+                    if index < size_of::<$kind>() / 4 {
+                        return self.$member $([$index])?.word(index);
+                    }
+                    index -= size_of::<$kind>() / 4;
                 )+
-                let _ = words;
+                let _ = index;
+                0
             }
         }
     )+};
-    (@from u32 $words:ident) => { $words[0] };
-    (@from u64 $words:ident) => { u64_from($words) };
-    (@to u32 $words:ident, $value:expr) => { $words[0] = $value };
-    (@to u64 $words:ident, $value:expr) => { put_u64($words, $value) };
 }
 
 impl_value_for_structures! {
@@ -433,52 +390,53 @@ impl<'a> Call<'a> {
     }
 
     /// Returns the value of an input.
+    #[inline(always)]
     pub fn input<T: Value>(&self, index: usize) -> T {
-        let mut words = [0; MAX_WORDS];
-        let words_per_register = self.layout.abi.register_size / size_of::<u32>();
-        let registers = self.layout.parameters[index];
-        let words_per_parameter = words.chunks_mut(words_per_register);
-        for (&register, words) in registers.as_slice().iter().zip(words_per_parameter) {
-            let value = self.registers[usize::from(register)];
-            for (i, word) in words.iter_mut().enumerate() {
-                *word = (value >> (32 * i)) as u32;
+        let registers = &self.layout.parameters[index];
+        let words = self.layout.abi.register_size / size_of::<u32>();
+        T::from_words(|word| {
+            if word / words >= registers.count {
+                return 0;
             }
-        }
-        T::from_words(&words)
+            let register = registers.indices[word / words];
+            word_of(self.registers[usize::from(register)], word % words)
+        })
     }
 
     /// Sets the value of an output.
+    #[inline(always)]
     pub fn set_output<T: Value>(&mut self, index: usize, value: T) {
-        self.set(self.layout.parameters[index], value);
+        self.set(&self.layout.parameters[index], value);
     }
 
     /// Sets the return value.
+    #[inline(always)]
     pub fn set_result<T: Value>(&mut self, value: T) {
-        self.set(self.layout.result, value);
+        self.set(&self.layout.result, value);
     }
 
-    fn set<T: Value>(&mut self, registers: RegisterList, value: T) {
-        let mut words = [0; MAX_WORDS];
-        value.to_words(&mut words);
-        let words_per_register = self.layout.abi.register_size / size_of::<u32>();
-        for (&register, words) in registers
-            .as_slice()
-            .iter()
-            .zip(words.chunks(words_per_register))
-        {
-            let halves = words.iter().rev();
-            self.registers[usize::from(register)] =
-                halves.fold(0, |value, &word| value << 32 | u64::from(word));
+    #[inline(always)]
+    fn set<T: Value>(&mut self, registers: &RegisterList, value: T) {
+        for (i, &register) in registers.as_slice().iter().enumerate() {
+            self.registers[usize::from(register)] = match self.layout.abi.register_size {
+                4 => value.word(i).into(),
+                _ => u64_from(|word| value.word(2 * i + word)),
+            };
         }
     }
 
     /// Clears the registers of inputs that hold no output now.
+    #[inline(always)]
     pub fn finish(self) {
         let used = self.layout.outputs | self.layout.kept;
-        for (i, register) in self.registers.iter_mut().enumerate() {
-            if used & 1 << i == 0 {
-                *register = 0;
-            }
+        // Without a loop, this is a store for each register that needs it.
+        macro_rules! clear {
+            ($($register:literal)+) => {$(
+                if used & 1 << $register == 0 {
+                    self.registers[$register] = 0;
+                }
+            )+};
         }
+        clear!(0 1 2 3 4 5 6 7);
     }
 }
