@@ -665,6 +665,7 @@ fn full_release() {
         revision: Some("12345678".to_owned()),
         allow_missing: true,
         debug: true,
+        assertions: false,
     };
     let made = ams_pack::release::build(&options, &root.join("out")).unwrap();
     for (name, size, limit) in &made.sizes {

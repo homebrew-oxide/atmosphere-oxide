@@ -21,8 +21,10 @@ const FUSEE_PARTS: &str = "FUSEE_PARTS";
 const FUSEE_PROGRAM: &str = "FUSEE_PROGRAM";
 /// The finished `fusee.bin`, which `boot` carries to install updates.
 const AMS_FUSEE: &str = "AMS_FUSEE";
-/// The commit that the programs report, named like upstream names it.
+/// The commit that the programs report, named like upstream names it, and its
+/// number, which the monitor hands out.
 const GIT_REVISION: &str = "ATMOSPHERE_GIT_REVISION";
+const GIT_HASH: &str = "ATMOSPHERE_GIT_HASH";
 /// What the secure monitor loader stub takes.
 const PACKED_PARTS: [&str; 2] = ["boot_code.lz4", "program.lz4"];
 
@@ -42,6 +44,9 @@ pub struct Options {
     pub allow_missing: bool,
     /// Also writes the archive with the ELF files.
     pub debug: bool,
+    /// Builds with the debug assertions and for size, like `nx_debug` of
+    /// upstream. Programs with assertions also have logs.
+    pub assertions: bool,
 }
 
 /// Reads the inputs that are not in the repository, before anything is built.
@@ -97,6 +102,7 @@ impl Cargo<'_> {
             FUSEE_PROGRAM,
             AMS_FUSEE,
             GIT_REVISION,
+            GIT_HASH,
         ] {
             command.env_remove(name);
         }
@@ -232,8 +238,9 @@ fn build_fusee(cargo: &mut Cargo<'_>, parts: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The first digits of the commit, and the version as upstream names it.
-fn revision(repository: &Path, given: Option<&str>) -> Result<(u32, String)> {
+/// The commit as (16 digits of it, the name that upstream gives the version).
+/// `ATMOSPHERE_GIT_HASH` and `ATMOSPHERE_GIT_REVISION` replace what git says.
+fn revision(repository: &Path, given: Option<&str>) -> Result<(String, String)> {
     let git = |arguments: &[&str]| {
         let output = Command::new("git")
             .current_dir(repository)
@@ -245,33 +252,51 @@ fn revision(repository: &Path, given: Option<&str>) -> Result<(u32, String)> {
             .ok()
             .map(|text| text.trim().to_owned())
     };
-    let (hash, name) = match given {
-        Some(hash) => (hash.to_owned(), hash.to_owned()),
-        None => {
-            let hash = git(&["rev-parse", "--short=16", "HEAD"]).unwrap_or_else(|| "0".into());
+    let set = |name| std::env::var(name).ok().filter(|value| !value.is_empty());
+    let hash = given
+        .map(str::to_owned)
+        .or_else(|| set(GIT_HASH))
+        .or_else(|| git(&["rev-parse", "--short=16", "HEAD"]))
+        .unwrap_or_else(|| "0".into());
+    if u64::from_str_radix(&hash, 16).is_err() {
+        return Err(Error::new(
+            "the revision is not up to 16 hexadecimal digits",
+        ));
+    }
+    let name = given
+        .map(str::to_owned)
+        .or_else(|| set(GIT_REVISION))
+        .unwrap_or_else(|| {
             let branch = git(&["symbolic-ref", "--short", "HEAD"]).unwrap_or_default();
             let short = git(&["rev-parse", "--short", "HEAD"]).unwrap_or_else(|| "0".into());
             let dirty = match git(&["status", "--porcelain"]) {
                 Some(changes) if !changes.is_empty() => "-dirty",
                 _ => "",
             };
-            // A branch can have folders in its name.
-            let branch = branch.replace('/', "-");
-            (hash, format!("{branch}-{short}{dirty}"))
-        }
-    };
-    let number = u32::from_str_radix(hash.get(..8).unwrap_or(&hash), 16)
-        .map_err(|_| Error::new("the revision is not hexadecimal"))?;
-    Ok((number, name))
+            format!("{branch}-{short}{dirty}")
+        });
+    // A branch can have folders in its name, which the names of files cannot.
+    Ok((hash, name.replace('/', "-")))
 }
 
 /// Builds everything and writes the release into `out`.
 pub fn build(options: &Options, out: &Path) -> Result<Release> {
     let (keys, tsec_keygen) = check_inputs(options)?;
-    let (revision, revision_name) = revision(&options.repository, options.revision.as_deref())?;
+    let (hash, revision_name) = revision(&options.repository, options.revision.as_deref())?;
+    // `package3` has the first eight digits.
+    let revision =
+        u32::from_str_radix(hash.get(..8).unwrap_or(&hash), 16).expect("checked to be hexadecimal");
     let target = std::path::absolute(&options.target)
         .map_err(|error| Error::new(format!("{}: {error}", options.target.display())))?;
-    let git_revision = OsString::from(&revision_name);
+    let mut variables: Vec<(&str, OsString)> = vec![
+        ("AMS_KEYS", keys.into()),
+        (GIT_REVISION, (&revision_name).into()),
+        (GIT_HASH, hash.into()),
+    ];
+    if options.assertions {
+        variables.push(("CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS", "true".into()));
+        variables.push(("CARGO_PROFILE_RELEASE_OPT_LEVEL", "s".into()));
+    }
     let inputs = Inputs {
         source: options.repository.clone(),
         target: target.clone(),
@@ -288,7 +313,7 @@ pub fn build(options: &Options, out: &Path) -> Result<Release> {
     let mut cargo = Cargo {
         repository: &options.repository,
         target,
-        variables: vec![("AMS_KEYS", keys.into()), (GIT_REVISION, git_revision)],
+        variables,
     };
     let emummc = Cargo {
         repository: &options.repository.join(dist::EMUMMC),

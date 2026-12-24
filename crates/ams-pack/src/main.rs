@@ -18,7 +18,9 @@ const USAGE: &str = "\
 usage: ams-pack <command>
   build <out> --keys <file> --tsec-keygen <file>
        [--target-dir <cargo target folder>] [--splash <file>] [--revision <hex>]
-       [--debug] [--allow-missing]         builds every program and writes the release
+       [--debug] [--allow-missing] [--variant release|debug|audit]
+                                           builds every program and writes the release;
+                                           --debug adds the archive of the ELF files
   kip <elf> <json> <out> [--unpacked]      KIP1, with --unpacked for package3
   kip-flat <kip> <out> <caps-out>          memory image of a KIP, like kip1converter
   nso <elf> <out> [--name <module>]        NSO0
@@ -173,6 +175,14 @@ fn run(mut arguments: Vec<String>) -> Result<()> {
             revision: option(&mut arguments, "--revision")?,
             allow_missing: switch(&mut arguments, "--allow-missing"),
             debug: switch(&mut arguments, "--debug"),
+            assertions: match option(&mut arguments, "--variant")?.as_deref() {
+                None | Some("release") => false,
+                // Upstream's audit build adds checks that have no counterpart here.
+                Some("debug" | "audit") => true,
+                Some(variant) => {
+                    return Err(Error::new(format!("unknown variant {variant}")));
+                }
+            },
         });
     }
     if command == "dist" {
