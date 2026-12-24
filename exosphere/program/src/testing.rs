@@ -35,10 +35,6 @@ use bytemuck::Zeroable;
 
 use crate::{BootProcessorPrograms, Monitor};
 
-#[allow(dead_code)]
-#[path = "../../../crates/ams-crypto/tests/vectors/mod.rs"]
-pub mod vectors;
-
 use crate::cpu::DebugRegisters;
 use crate::mapping::Window;
 use crate::platform::{Devices, MonitorTimer, Platform};

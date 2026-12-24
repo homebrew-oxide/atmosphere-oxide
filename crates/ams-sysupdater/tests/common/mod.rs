@@ -5,10 +5,8 @@
 
 #![allow(dead_code, reason = "no test uses all of it")]
 
-#[path = "../../../ams-fssystem/tests/common/mod.rs"]
-pub mod archive;
-#[path = "../../../ams-ncm/tests/common/mod.rs"]
-pub mod contents;
+pub use ams_fssystem_mock as archive;
+use ams_ncm_mock as contents;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};

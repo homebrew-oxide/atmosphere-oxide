@@ -3,16 +3,13 @@
 
 //! Opens the sections of archives that are built here.
 
-#[path = "../../ams-fssystem/tests/common/mod.rs"]
-mod common;
-
 use ams_fs::{OpenMode, Path, ReadOption};
 use ams_fssrv::{StorageOnNcaCreator, create_partition_file_system};
 use ams_fssystem::NcaFsHeader;
+use ams_fssystem_mock::*;
 use ams_results::fs;
 use ams_svc_user::simulation;
 use bytemuck::Zeroable;
-use common::*;
 
 #[test]
 fn archives_have_partitions() {

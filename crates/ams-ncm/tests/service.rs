@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-mod common;
-
 use std::sync::Arc;
 
 use ams_fs::{ContentAttributes, ContentStorageId};
@@ -11,6 +9,10 @@ use ams_ncm::interface::{
 };
 use ams_ncm::meta::*;
 use ams_ncm::*;
+use ams_ncm_mock::platform::{TestPlatform, rights_id_of, text};
+use ams_ncm_mock::{
+    PackagedMeta, content_id, content_info, meta_heap, packaged_content, place_holder_id,
+};
 use ams_ncm_types::{
     ApplicationContentMetaKey, ApplicationId, ContentId, ContentInstallType, ContentMetaKey,
     ContentMetaType, ContentType, DataId, PatchId, PlaceHolderId, ProgramId, StorageId,
@@ -21,10 +23,6 @@ use ams_results::{fs, ncm, sf};
 use ams_sf::{Object, ServerManager, Session, TargetFirmware};
 use ams_svc_user::simulation;
 use bytemuck::Zeroable;
-use common::platform::{TestPlatform, rights_id_of, text};
-use common::{
-    PackagedMeta, content_id, content_info, meta_heap, packaged_content, place_holder_id,
-};
 
 const SD_CARD: StorageId = StorageId::SD_CARD;
 
@@ -49,7 +47,7 @@ fn with_services(firmware: TargetFirmware, test: fn(&Services)) {
             system: meta_heap(0x8_0000),
             game_card: meta_heap(0x8_0000),
             sd_and_user: meta_heap(0x28_0000),
-            heap_state: common::platform::heap_state,
+            heap_state: ams_ncm_mock::platform::heap_state,
         };
         let platform = Arc::new(TestPlatform::default());
         let config = ContentManagerConfig::default();

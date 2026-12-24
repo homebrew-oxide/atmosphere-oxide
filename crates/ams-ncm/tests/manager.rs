@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-mod common;
-
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ams_fs::{BisPartitionId, ContentAttributes, ContentStorageId, SaveDataFlags};
 use ams_ncm::meta::ApplicationMetaExtendedHeader;
 use ams_ncm::*;
+use ams_ncm_mock::files::MemoryFileSystem;
+use ams_ncm_mock::platform::{Console, TestPlatform, heap_state, text};
+use ams_ncm_mock::{PackagedMeta, content_id, meta_heap, packaged_content, place_holder_id};
 use ams_ncm_types::{ApplicationId, ContentMetaKey, ContentType, StorageId};
 use ams_os::set_target_firmware;
 use ams_results::{Error, Result, fs, ncm};
 use ams_sf::TargetFirmware;
 use bytemuck::Zeroable;
-use common::files::MemoryFileSystem;
-use common::platform::{Console, TestPlatform, heap_state, text};
-use common::{PackagedMeta, content_id, meta_heap, packaged_content, place_holder_id};
 
 const SYSTEM_SAVE_DATA: u64 = 0x8000_0000_0000_0120;
 const SD_CARD_SAVE_DATA: u64 = 0x8000_0000_0000_0124;

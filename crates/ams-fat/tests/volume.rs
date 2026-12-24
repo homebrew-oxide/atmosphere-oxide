@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-mod support;
-
 use std::collections::BTreeMap;
 
 use ams_fat::{Attributes, Buffers, Error, Extent, Format, OpenFlags, Timestamp, Volume};
-use support::{Checker, Disk, DiskError, Random, format, with_partition};
+use ams_fat_mock::{Checker, Disk, DiskError, Random, format, with_partition};
 
 const FORMATS: [(Format, u32, u32); 6] = [
     (Format::Fat12, 400, 1),
@@ -606,10 +604,10 @@ fn garbage_after_the_end_stays_hidden() {
     for (kind, offset) in [(Format::Fat16, 0), (Format::ExFat, 0x60)] {
         let mut image = format(kind, 5000, 1);
         let root = if kind == Format::ExFat {
-            let heap = support::u32_at(&image, 88);
-            (heap + support::u32_at(&image, 96) - 2) as usize * 512
+            let heap = ams_fat_mock::u32_at(&image, 88);
+            (heap + ams_fat_mock::u32_at(&image, 96) - 2) as usize * 512
         } else {
-            let fat = support::u16_at(&image, 22);
+            let fat = ams_fat_mock::u16_at(&image, 22);
             (1 + 2 * fat) as usize * 512
         };
         for entry in image[root + offset + 32..root + 512].chunks_mut(32) {

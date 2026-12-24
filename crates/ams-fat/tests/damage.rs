@@ -3,10 +3,8 @@
 
 //! Damaged file systems give errors, but no panics and no endless loops.
 
-mod support;
-
 use ams_fat::{Buffers, Error, Extent, Format, OpenFlags, Result, Volume};
-use support::{Disk, DiskError, Random, format, u16_at, u32_at};
+use ams_fat_mock::{Disk, DiskError, Random, format, u16_at, u32_at};
 
 const RW: OpenFlags = OpenFlags::READ.union(OpenFlags::WRITE);
 const FORMATS: [(Format, u32); 4] = [
@@ -454,7 +452,7 @@ fn random_damage_is_survived() {
                     2 => places.root + random.below(512),
                     _ => places.heap + random.below(70 * 512),
                 };
-                data[offset] = random.next() as u8;
+                data[offset] = random.next_u64() as u8;
             }
             errors += u32::from(use_everything(data).is_err());
         }

@@ -19,7 +19,6 @@ use ams_tegra::{clkrst, flow_ctlr, pmc};
 use crate::card::Card;
 use crate::platform::{BOOT_LOADER_STATE, Devices, Location, Platform, SECURE_MONITOR_STATE};
 use crate::storage::Emmc;
-use crate::test_images;
 
 /// The names of the blocks with their addresses, and whether the registers have
 /// something in them from the start.
@@ -231,7 +230,7 @@ impl TestCard {
     /// A card with these files, which are in the root directory if they have no
     /// other. It has 4 MiB after the file system.
     pub fn new(files: &[(&str, &[u8])]) -> Self {
-        let mut data = test_images::format(Format::Fat16, 0x1000, 16);
+        let mut data = ams_fat_mock::format(Format::Fat16, 0x1000, 16);
         data.resize(data.len() + (4 << 20), 0xCC);
         let mut card = Self {
             data,

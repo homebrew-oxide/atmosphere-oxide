@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-mod common;
-
 use std::sync::Arc;
 
 use ams_fs::ContentAttributes;
@@ -11,14 +9,14 @@ use ams_ncm::database::LocalContentMetaDatabase;
 use ams_ncm::meta::*;
 use ams_ncm::storage::*;
 use ams_ncm::*;
+use ams_ncm_mock::files::MemoryFileSystem;
+use ams_ncm_mock::platform::TestPlatform;
+use ams_ncm_mock::{PackagedMeta, content_id, meta_heap, packaged_content};
 use ams_ncm_types::{ApplicationId, ContentMetaKey, ContentType, SystemUpdateId};
 use ams_os::set_target_firmware;
 use ams_results::{fs, ncm};
 use ams_sf::TargetFirmware;
 use bytemuck::{Zeroable, bytes_of};
-use common::files::MemoryFileSystem;
-use common::platform::TestPlatform;
-use common::{PackagedMeta, content_id, meta_heap, packaged_content};
 
 const NONE: ContentAttributes = ContentAttributes::empty();
 
@@ -35,16 +33,6 @@ fn application(id: u64, version: u32) -> PackagedMeta {
     );
     meta.contents = vec![packaged_content(9, 0x40, ContentType::PROGRAM)];
     meta
-}
-
-impl TestPlatform {
-    fn add_meta(&self, path: &str, meta: &[u8]) {
-        let files = MemoryFileSystem::new();
-        files.write("/readme.txt", b"no content meta");
-        files.write("/Application_0100000000001000.cnmt", meta);
-        let mut metas = self.metas.lock().unwrap();
-        metas.insert(path.to_string(), Arc::new(files));
-    }
 }
 
 const PATH: &str = "@User:/meta.nca";

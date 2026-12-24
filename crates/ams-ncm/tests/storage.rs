@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-mod common;
-
 use std::sync::Arc;
 
 use ams_fs::ContentAttributes;
 use ams_ncm::storage::*;
 use ams_ncm::{ContentRoot, ContentStorage, Path, RightsId, RightsIdCache};
+use ams_ncm_mock::files::MemoryFileSystem;
+use ams_ncm_mock::platform::{TestPlatform, rights_id_of, text};
+use ams_ncm_mock::{content_id, place_holder_id};
 use ams_ncm_types::{ContentId, PlaceHolderId, ProgramId};
 use ams_os::set_target_firmware;
 use ams_results::{Result, fs, ncm};
 use ams_sf::TargetFirmware;
-use common::files::MemoryFileSystem;
-use common::platform::{TestPlatform, rights_id_of, text};
-use common::{content_id, place_holder_id};
 
 const NONE: ContentAttributes = ContentAttributes::empty();
 

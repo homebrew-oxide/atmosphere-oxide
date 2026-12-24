@@ -27,6 +27,7 @@ bytemuck.workspace = true
 
 [dev-dependencies]
 ams-common.workspace = true
+ams-fssystem-mock.workspace = true
 ams-smc.workspace = true
 ams-svc.workspace = true
 

@@ -3,8 +3,6 @@
 
 //! Reads the buttons with a running service manager and a `hid` without controllers.
 
-mod services;
-
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use ams_cfg::Console;
@@ -16,10 +14,10 @@ use ams_sf::{
     AppletResourceUserId, ClientProcessId, InPointerArray, Object, OutCopyHandle, ServerManager,
     interface,
 };
-use ams_sm::ServiceName;
+use ams_sm::{ServiceManager, ServiceName};
+use ams_sm_mock::{MockServices, spawn};
 use ams_svc::MemoryPermission;
 use ams_svc_user::{Handle, simulation};
-use services::{spawn, start_service_manager};
 
 interface! {
     trait IHidServer(0) => HidServerClient {
@@ -52,6 +50,7 @@ interface! {
     }
 }
 
+static SERVICES: MockServices = MockServices::new();
 static SERVER: ServerManager<1, 4, 0x400> = ServerManager::new();
 static HID: Hid = Hid {
     memory: AtomicU32::new(0),
@@ -116,8 +115,9 @@ fn has_launched(program_id: ProgramId) -> bool {
 #[test]
 fn hid_opens_after_it_was_launched() {
     simulation::run(|| {
-        let services = start_service_manager();
-        let console = RemoteConsole::new(services, has_launched);
+        SERVICES.start();
+        let services = ServiceManager::open().unwrap();
+        let console = RemoteConsole::new(&services, has_launched);
 
         // The service does not exist yet, so a request for it would wait forever.
         assert_eq!(console.keys_held(), Err(ams_hid::NOT_RUNNING));

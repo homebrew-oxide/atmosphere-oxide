@@ -1,0 +1,17 @@
+[package]
+name = "ams-ncm-mock"
+description = "Storages, content metas and other services for tests of the content manager"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(not(any(target_os = "horizon", target_os = "none")))'.dependencies]
+ams-fs.workspace = true
+ams-ncm.workspace = true
+ams-ncm-types.workspace = true
+ams-results.workspace = true
+bytemuck.workspace = true
+
+[lints]
+workspace = true

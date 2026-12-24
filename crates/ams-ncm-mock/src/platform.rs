@@ -2,6 +2,7 @@
 // Copyright (c) Atmosphère-NX
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::sync::{Arc, Mutex, Weak};
 
 use ams_fs::{
@@ -13,7 +14,7 @@ use ams_ncm::{
 use ams_ncm_types::ProgramId;
 use ams_results::{Error, Result, fs};
 
-use super::files::MemoryFileSystem;
+use crate::files::MemoryFileSystem;
 
 /// Files that start with this are contents with a content meta.
 pub const META_MAGIC: &[u8] = b"META";
@@ -32,14 +33,40 @@ pub struct TestPlatform {
     pub console: Mutex<Console>,
 }
 
+impl fmt::Debug for TestPlatform {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TestPlatform").finish_non_exhaustive()
+    }
+}
+
+impl TestPlatform {
+    /// Adds a package with a content meta.
+    pub fn add_meta(&self, path: &str, meta: &[u8]) {
+        let files = MemoryFileSystem::new();
+        files.write("/readme.txt", b"no content meta");
+        files.write("/Application_0100000000001000.cnmt", meta);
+        let mut metas = self.metas.lock().unwrap();
+        metas.insert(path.to_string(), Arc::new(files));
+    }
+}
+
 pub struct SaveData {
     pub files: MemoryFileSystem,
     pub flags: SaveDataFlags,
     open: Weak<dyn FileSystem>,
 }
 
+impl fmt::Debug for SaveData {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SaveData")
+            .field("files", &self.files)
+            .field("flags", &self.flags)
+            .finish_non_exhaustive()
+    }
+}
+
 /// What is on the storages of a console.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Console {
     pub contents: BTreeMap<u32, MemoryFileSystem>,
     pub partitions: BTreeMap<u32, MemoryFileSystem>,

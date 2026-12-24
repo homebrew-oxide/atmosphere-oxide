@@ -17,9 +17,6 @@ pub mod platform;
 mod report;
 mod sound;
 #[cfg(test)]
-#[path = "../../../crates/ams-fat/tests/support/mod.rs"]
-mod test_images;
-#[cfg(test)]
 mod testing;
 
 use core::fmt::Write;

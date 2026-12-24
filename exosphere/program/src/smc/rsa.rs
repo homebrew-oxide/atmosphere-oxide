@@ -195,7 +195,7 @@ mod tests {
 
     use super::*;
     use crate::testing::Setup;
-    use crate::testing::vectors::{RSA_MODULUS, RSA_PRIVATE_EXPONENT};
+    use ams_crypto_vectors::{RSA_MODULUS, RSA_PRIVATE_EXPONENT};
 
     const PAGE: u64 = 0x8123_4000;
     const MESSAGE: u64 = PAGE + 0x100;

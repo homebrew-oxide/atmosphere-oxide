@@ -3,15 +3,13 @@
 
 //! Trees with small nodes, whole and damaged, and storages on top of them.
 
-mod common;
-
 use std::sync::{Arc, Mutex};
 
 use ams_fs::{MemoryStorage, OperationId, Storage, SubStorage};
 use ams_fssystem::*;
+use ams_fssystem_mock::*;
 use ams_results::{Error, Result, fs};
 use ams_svc_user::simulation;
-use common::*;
 
 const NODE_SIZE: usize = 0x400;
 /// How many entries a set has, and how many offsets a node has.
@@ -213,7 +211,7 @@ fn damaged_nodes() {
             for _ in 0..1 + random.below(3) {
                 let start = [0, l1, last_l2, sets, second_set, last_set][random.below(6)];
                 let offset = start + random.below(32);
-                table[offset] = [0, 1, 0x7F, 0x80, 0xFF, random.next() as u8][random.below(6)];
+                table[offset] = [0, 1, 0x7F, 0x80, 0xFF, random.next_u64() as u8][random.below(6)];
             }
             let Ok(tree) = Tree::open(shared(table), NODE_SIZE) else {
                 continue;

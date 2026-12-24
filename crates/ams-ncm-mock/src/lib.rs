@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-#![allow(dead_code)]
+//! What tests of the content manager need: storages in memory, content metas and other services. The
+//! crate is empty on the console.
+
+#![cfg_attr(any(target_os = "horizon", target_os = "none"), no_std)]
+#![cfg(not(any(target_os = "horizon", target_os = "none")))]
+#![forbid(unsafe_code)]
 
 pub mod files;
 pub mod platform;
@@ -12,7 +17,7 @@ use ams_ncm_types::{ContentId, ContentMetaKey, ContentType, PlaceHolderId};
 use bytemuck::{Pod, bytes_of, cast_slice};
 
 /// Writes the content meta of a package.
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct PackagedMeta {
     pub header: PackagedContentMetaHeader,
     pub extended_header: Vec<u8>,

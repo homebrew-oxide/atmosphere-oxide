@@ -21,6 +21,8 @@ bytemuck.workspace = true
 ams-crypto-arm64.workspace = true
 
 [dev-dependencies]
+ams-crypto-vectors.workspace = true
+ams-fssystem-mock.workspace = true
 ams-sf.workspace = true
 ams-svc-user.workspace = true
 

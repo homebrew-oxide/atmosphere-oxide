@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-mod common;
-
 use ams_crypto::Digest as _;
 use ams_ncm::meta::{
     AddOnContentMetaExtendedHeader, ContentMetaReader, DeltaMetaExtendedDataHeader, Digest,
@@ -16,13 +14,13 @@ use ams_ncm::{
     ContentInfo, ContentMetaAttributes, ContentMetaInfo, MAX_CLUSTER_SIZE, calculate_required_size,
     calculate_required_size_for_extension,
 };
+use ams_ncm_mock::{PackagedMeta, content_id, content_info, packaged_content};
 use ams_ncm_types::{
     ApplicationId, ContentId, ContentInstallType, ContentMetaKey, ContentMetaType, ContentType,
     DataPatchId, PatchId, StorageId,
 };
 use ams_results::ncm;
 use bytemuck::{Zeroable, bytes_of, cast_slice};
-use common::{PackagedMeta, content_id, content_info, packaged_content};
 
 const APPLICATION: ApplicationId = ApplicationId(0x0100_0000_0001_0000);
 const PATCH: PatchId = PatchId(0x0100_0000_0001_0800);

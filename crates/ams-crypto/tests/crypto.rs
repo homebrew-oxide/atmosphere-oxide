@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-mod vectors;
-
 use ams_crypto::{
     Aes128, Aes192, Aes256, BlockCipher, CbcDecryptor, CbcEncryptor, CcmDecryptor, CcmEncryptor,
     Cmac, Ctr, CtrDrbg, Digest, DrbgError, Gcm, Hmac, Md5, RsaKey, RsaKeyError, Sha1, Sha3_224,
@@ -91,7 +89,7 @@ fn cbc_streams_in_pieces() {
             d += decryptor.update(&mut decrypted[d..], piece);
         }
         assert_eq!((e, d, encryptor.buffered()), (1024, 1024, 0));
-        assert_eq!(sha256_hex(&encrypted), vectors::CBC_192_SHA256);
+        assert_eq!(sha256_hex(&encrypted), ams_crypto_vectors::CBC_192_SHA256);
         assert_eq!(decrypted, input);
     }
 }
@@ -113,7 +111,7 @@ fn ctr_starts_anywhere_and_wraps() {
     let (input, cipher) = (data(1000), Aes256::new(&range(0)));
     let mut expected = vec![0; 1000];
     Ctr::new(&cipher, &iv).update(&mut expected, &input);
-    assert_eq!(sha256_hex(&expected), vectors::CTR_256_SHA256);
+    assert_eq!(sha256_hex(&expected), ams_crypto_vectors::CTR_256_SHA256);
 
     for step in [1, 7, 16, 33, 200] {
         let mut buffer = input.clone();
@@ -173,9 +171,9 @@ fn check_xts<C: BlockCipher>(cipher: &C, tweak: &C, expected: &str) {
 #[test]
 fn xts_steals_ciphertext() {
     let (a, b) = (Aes128::new(&range(0)), Aes128::new(&range(16)));
-    check_xts(&a, &b, vectors::XTS_128_SHA256);
+    check_xts(&a, &b, ams_crypto_vectors::XTS_128_SHA256);
     let (a, b) = (Aes256::new(&range(100)), Aes256::new(&range(132)));
-    check_xts(&a, &b, vectors::XTS_256_SHA256);
+    check_xts(&a, &b, ams_crypto_vectors::XTS_256_SHA256);
 }
 
 #[test]
@@ -226,7 +224,7 @@ fn ccm_handles_every_size() {
             }
         }
     }
-    assert_eq!(sha256_hex(&all), vectors::CCM_SHA256);
+    assert_eq!(sha256_hex(&all), ams_crypto_vectors::CCM_SHA256);
 }
 
 #[test]
@@ -273,7 +271,7 @@ fn gcm_handles_every_size() {
             }
         }
     }
-    assert_eq!(sha256_hex(&all), vectors::GCM_SHA256);
+    assert_eq!(sha256_hex(&all), ams_crypto_vectors::GCM_SHA256);
 }
 
 #[test]
@@ -289,7 +287,7 @@ fn cmac_matches() {
     let all: Vec<u8> = (0..70)
         .flat_map(|len| Cmac::mac(&cipher, &data(len)))
         .collect();
-    assert_eq!(sha256_hex(&all), vectors::CMAC_SHA256);
+    assert_eq!(sha256_hex(&all), ams_crypto_vectors::CMAC_SHA256);
 }
 
 fn check_hash<H: Digest>(empty: &str, all: &str) {
@@ -310,7 +308,7 @@ fn check_hash<H: Digest>(empty: &str, all: &str) {
 
 #[test]
 fn hashes_match() {
-    use vectors::*;
+    use ams_crypto_vectors::*;
     check_hash::<Md5>("d41d8cd98f00b204e9800998ecf8427e", MD5_ALL);
     check_hash::<Sha1>("da39a3ee5e6b4b0d3255bfef95601890afd80709", SHA1_ALL);
     check_hash::<Sha256>(
@@ -386,15 +384,15 @@ fn hmac_matches() {
     let input = data(1024);
     assert_eq!(
         Hmac::<Sha1>::mac(&input[..80], &input),
-        array(vectors::HMAC_SHA1)
+        array(ams_crypto_vectors::HMAC_SHA1)
     );
     assert_eq!(
         Hmac::<Sha256>::mac(&input[..20], &input),
-        array(vectors::HMAC_SHA256)
+        array(ams_crypto_vectors::HMAC_SHA256)
     );
     assert_eq!(
         Hmac::<Sha3_224>::mac(&input[..144], &input),
-        array(vectors::HMAC_SHA3_224)
+        array(ams_crypto_vectors::HMAC_SHA3_224)
     );
 }
 
@@ -410,7 +408,10 @@ fn drbg_matches() {
         output
     };
     let drbg = CtrDrbg::new(&input[..32], &input[40..50]);
-    assert_eq!(run(drbg, &input[100..132]), array(vectors::DRBG_128));
+    assert_eq!(
+        run(drbg, &input[100..132]),
+        array(ams_crypto_vectors::DRBG_128)
+    );
 
     let mut drbg = CtrDrbg::<Aes256>::with_derivation(&input[..50], &input[60..77], &input[80..83]);
     let mut output = [0; 63];
@@ -418,7 +419,7 @@ fn drbg_matches() {
     drbg.generate(&mut output[40..47], &input[60..70]).unwrap();
     drbg.reseed(&input[100..120], &input[130..131]);
     drbg.generate(&mut output[47..], &[]).unwrap();
-    assert_eq!(output, array(vectors::DRBG_256_DERIVED));
+    assert_eq!(output, array(ams_crypto_vectors::DRBG_256_DERIVED));
 
     let mut large = vec![0; CtrDrbg::<Aes256>::MAX_REQUEST_SIZE + 1];
     assert_eq!(
@@ -429,7 +430,7 @@ fn drbg_matches() {
 
 #[test]
 fn powers_match() {
-    for numbers in vectors::POWERS {
+    for numbers in ams_crypto_vectors::POWERS {
         let [base, exponent, modulus, result] =
             numbers.map(|text| bignum::from_be_bytes::<8>(&hex(text)).unwrap());
         let modulus = bignum::Modulus::new(&modulus).unwrap();
@@ -444,13 +445,13 @@ fn powers_match() {
 }
 
 fn public_key() -> RsaKey<64> {
-    RsaKey::new(&hex(vectors::RSA_MODULUS), &[1, 0, 1]).unwrap()
+    RsaKey::new(&hex(ams_crypto_vectors::RSA_MODULUS), &[1, 0, 1]).unwrap()
 }
 
 #[test]
 fn rsa_pss_verifies() {
     let key = public_key();
-    let mut signature = hex(vectors::PSS_SIGNATURE);
+    let mut signature = hex(ams_crypto_vectors::PSS_SIGNATURE);
     assert!(pss::verify_message::<Sha256, 64>(
         &key, &signature, b"message"
     ));
@@ -470,11 +471,11 @@ fn rsa_pss_verifies() {
         &key, &signature, b"message"
     ));
 
-    let signature = hex(vectors::PSS_SHA1_SIGNATURE);
+    let signature = hex(ams_crypto_vectors::PSS_SHA1_SIGNATURE);
     assert!(pss::verify_message::<Sha1, 64>(
         &key, &signature, b"message"
     ));
-    let signature = hex(vectors::PSS_NO_SALT_SIGNATURE);
+    let signature = hex(ams_crypto_vectors::PSS_NO_SALT_SIGNATURE);
     assert!(!pss::verify_message::<Sha256, 64>(
         &key, &signature, b"message"
     ));
@@ -483,14 +484,14 @@ fn rsa_pss_verifies() {
 #[test]
 fn rsa_pkcs1_verifies() {
     let key = public_key();
-    let signature = hex(vectors::PKCS1_SIGNATURE);
+    let signature = hex(ams_crypto_vectors::PKCS1_SIGNATURE);
     assert!(pkcs1::verify_message::<Sha256, 64>(
         &key, &signature, b"message"
     ));
     assert!(!pkcs1::verify_message::<Sha256, 64>(
         &key, &signature, b"massage"
     ));
-    let signature = hex(vectors::PKCS1_SHA3_SIGNATURE);
+    let signature = hex(ams_crypto_vectors::PKCS1_SHA3_SIGNATURE);
     assert!(pkcs1::verify_message::<Sha3_384, 64>(
         &key, &signature, b"message"
     ));
@@ -498,14 +499,14 @@ fn rsa_pkcs1_verifies() {
 
 #[test]
 fn rsa_oaep_round_trips() {
-    let private = hex(vectors::RSA_PRIVATE_EXPONENT);
-    let private = RsaKey::<64>::new(&hex(vectors::RSA_MODULUS), &private).unwrap();
+    let private = hex(ams_crypto_vectors::RSA_PRIVATE_EXPONENT);
+    let private = RsaKey::<64>::new(&hex(ams_crypto_vectors::RSA_MODULUS), &private).unwrap();
     let decrypt = |ciphertext: &[u8], label: &[u8], output: &mut [u8]| {
         oaep::decrypt::<Sha256, 64>(&private, output, ciphertext, &sha256(label))
     };
 
     let mut output = [0; 32];
-    let ciphertext = hex(vectors::OAEP_CIPHERTEXT);
+    let ciphertext = hex(ams_crypto_vectors::OAEP_CIPHERTEXT);
     assert_eq!(decrypt(&ciphertext, b"label", &mut output), Some(7));
     assert_eq!(output[..7], *b"message");
     assert_eq!(decrypt(&ciphertext, b"other", &mut output), None);

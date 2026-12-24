@@ -6,6 +6,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ams_crypto::{Aes128, BlockCipher, Ctr};
+use ams_crypto_vectors as vectors;
 use ams_fssystem::*;
 use ams_os::set_target_firmware;
 use ams_os::thread::{ThreadOptions, ThreadStorage};
@@ -19,10 +20,6 @@ use ams_spl::{
     IGeneralInterface, IvCtr, KeySource, Spl,
 };
 use ams_svc_user::simulation;
-
-#[path = "../../ams-crypto/tests/vectors/mod.rs"]
-#[allow(dead_code, reason = "only the signature is used")]
-mod vectors;
 
 /// The last generation that the console knows.
 const KNOWN_GENERATION: u8 = 20;

@@ -42,6 +42,7 @@ bytemuck = { workspace = true, features = ["min_const_generics"] }
 
 [target.'cfg(not(any(target_os = "horizon", target_os = "none")))'.dev-dependencies]
 ams-exo-mock.workspace = true
+ams-fat-mock.workspace = true
 ams-exo-se-model.workspace = true
 ams-fusee-core = { workspace = true, features = ["testing"] }
 

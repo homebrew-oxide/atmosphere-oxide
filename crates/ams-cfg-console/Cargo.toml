@@ -20,10 +20,10 @@ ams-fssrv-adapters.workspace = true
 ams-fssrv-sf.workspace = true
 ams-os.workspace = true
 ams-sf.workspace = true
+ams-sm-mock.workspace = true
 ams-svc.workspace = true
 ams-svc-user.workspace = true
 bytemuck.workspace = true
-sm = { path = "../../stratosphere/sm" }
 
 [lints]
 workspace = true

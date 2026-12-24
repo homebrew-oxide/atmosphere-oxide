@@ -37,6 +37,7 @@ ams-util.workspace = true
 bytemuck = { workspace = true, features = ["min_const_generics"] }
 
 [target.'cfg(not(any(target_os = "horizon", target_os = "none")))'.dev-dependencies]
+ams-crypto-vectors.workspace = true
 ams-exo-mock.workspace = true
 ams-exo-se-model.workspace = true
 

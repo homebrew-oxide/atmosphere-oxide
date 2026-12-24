@@ -17,7 +17,7 @@ enum Node {
 
 type Nodes = BTreeMap<String, Node>;
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct State {
     nodes: Nodes,
     committed: Nodes,
@@ -69,7 +69,7 @@ impl State {
 }
 
 /// Clones have the same files.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct MemoryFileSystem(Arc<Mutex<State>>);
 
 fn text(path: Path<'_>) -> String {

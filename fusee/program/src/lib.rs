@@ -24,9 +24,6 @@ pub mod sd_card;
 pub mod secure_initialize;
 pub mod storage;
 #[cfg(test)]
-#[path = "../../../crates/ams-fat/tests/support/mod.rs"]
-mod test_images;
-#[cfg(test)]
 mod testing;
 pub mod training;
 

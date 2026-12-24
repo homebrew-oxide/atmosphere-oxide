@@ -33,7 +33,9 @@ ams-crypto-arm64.workspace = true
 
 [dev-dependencies]
 ams-fs-mock.workspace = true
+ams-fssystem-mock.workspace = true
 ams-mitm-mock.workspace = true
+ams-ncm-mock.workspace = true
 ams-sm-mock.workspace = true
 ams-svc-user.workspace = true
 

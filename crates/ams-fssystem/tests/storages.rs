@@ -3,8 +3,6 @@
 
 //! Reads and writes single storages, and compares with the same work on a whole buffer.
 
-mod common;
-
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 
@@ -12,9 +10,9 @@ use ams_crypto::Hmac;
 use ams_fs::{BufferManager, HashSalt, MemoryStorage, OperationId, Storage, SubStorage};
 use ams_fssystem::buffers::FileSystemBufferManager;
 use ams_fssystem::*;
+use ams_fssystem_mock::*;
 use ams_results::{Error, Result, fs};
 use ams_svc_user::simulation;
-use common::*;
 
 type Memory = Arc<MemoryStorage<Vec<u8>>>;
 

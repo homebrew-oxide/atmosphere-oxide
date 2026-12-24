@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-//! Builds archives with keys that only exist here, and reads them back.
+//! Builds archives for tests with keys that only exist here, and reads them back. The crate is empty
+//! on the console.
 
-#![allow(dead_code, reason = "no test uses all of it")]
+#![cfg_attr(any(target_os = "horizon", target_os = "none"), no_std)]
+#![cfg(not(any(target_os = "horizon", target_os = "none")))]
+#![forbid(unsafe_code)]
 
 use std::sync::{Arc, LazyLock};
 
@@ -36,10 +39,11 @@ pub fn buffer_manager() -> Arc<dyn BufferManager> {
 }
 
 /// Numbers that are the same in every run.
+#[derive(Debug)]
 pub struct Random(pub u64);
 
 impl Random {
-    pub fn next(&mut self) -> u64 {
+    pub fn next_u64(&mut self) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
@@ -47,11 +51,11 @@ impl Random {
     }
 
     pub fn below(&mut self, end: usize) -> usize {
-        (self.next() >> 16) as usize % end
+        (self.next_u64() >> 16) as usize % end
     }
 
     pub fn bytes(&mut self, size: usize) -> Vec<u8> {
-        (0..size).map(|_| self.next() as u8).collect()
+        (0..size).map(|_| self.next_u64() as u8).collect()
     }
 
     /// Returns data with parts that are easy to compress, and others that are not.
@@ -96,6 +100,7 @@ pub fn crypt_ctr(data: &mut [u8], key: &AesKey, upper_iv: NcaAesCtrUpperIv, offs
 }
 
 /// Decrypts keys in software. The key that has encrypted a key is the hash of its number.
+#[derive(Debug)]
 pub struct TestCrypto;
 
 impl TestCrypto {
@@ -163,12 +168,18 @@ pub fn configuration() -> NcaCryptoConfiguration {
 }
 
 /// An archive whose headers are not encrypted yet.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Archive {
     pub header: NcaHeader,
     pub fs_headers: [NcaFsHeader; 4],
     /// The whole file. The headers in it are zero.
     pub file: Vec<u8>,
+}
+
+impl Default for Archive {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Archive {

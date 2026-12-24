@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-//! Opens the SD card with a running service manager and a small `fsp-srv`. The service manager is a
-//! static, so there is only one test.
+//! Opens the SD card with a running service manager and a small `fsp-srv`.
 
 #[path = "../../ams-fssrv-adapters/tests/common/mod.rs"]
 mod common;
-mod services;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -19,10 +17,10 @@ use ams_fssrv_sf::{FILE_SYSTEM_PROXY_SERVICE_NAME, IFileSystem};
 use ams_results::{Result, fs};
 use ams_sf::{ClientProcessId, Object, ObjectPool, interface};
 use ams_sm::{ServiceManager, ServiceName};
+use ams_sm_mock::{MockServices, spawn};
 use ams_svc_user::OwnedHandle;
 use ams_svc_user::simulation;
 use common::{RunningServer, Tree, shared};
-use services::{spawn, start_service_manager};
 
 interface! {
     /// The commands of `fsp-srv` that the test needs.
@@ -32,6 +30,7 @@ interface! {
     }
 }
 
+static SERVICES: MockServices = MockServices::new();
 static POOLS: FileSystemObjectPools<8, 1> = FileSystemObjectPools::new();
 static FILE_SYSTEMS: ObjectPool<FileSystemInterfaceAdapter, 2> = ObjectPool::new();
 static OPENED: AtomicU32 = AtomicU32::new(0);
@@ -55,7 +54,8 @@ impl IProxy for Proxy {
 #[test]
 fn opens_when_the_services_are_there() {
     simulation::run(|| {
-        let services = start_service_manager();
+        SERVICES.start();
+        let services = shared(ServiceManager::open().unwrap());
         let register = |name: ServiceName| -> OwnedHandle {
             services.register_service(name, 1, false).unwrap()
         };

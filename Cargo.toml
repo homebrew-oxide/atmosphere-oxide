@@ -22,6 +22,7 @@ ams-creport = { path = "crates/ams-creport" }
 ams-cs = { path = "crates/ams-cs" }
 ams-crypto = { path = "crates/ams-crypto" }
 ams-crypto-arm64 = { path = "crates/ams-crypto-arm64" }
+ams-crypto-vectors = { path = "crates/ams-crypto-vectors" }
 ams-dd = { path = "crates/ams-dd" }
 ams-dd-user = { path = "crates/ams-dd-user" }
 ams-ddsf = { path = "crates/ams-ddsf" }
@@ -39,6 +40,7 @@ ams-exo-se = { path = "crates/ams-exo-se" }
 ams-exo-se-model = { path = "crates/ams-exo-se-model" }
 ams-exo-soc = { path = "crates/ams-exo-soc" }
 ams-fat = { path = "crates/ams-fat" }
+ams-fat-mock = { path = "crates/ams-fat-mock" }
 ams-fatal = { path = "crates/ams-fatal" }
 ams-fs = { path = "crates/ams-fs" }
 ams-fs-atmosphere = { path = "crates/ams-fs-atmosphere" }
@@ -50,6 +52,7 @@ ams-fssrv-adapters = { path = "crates/ams-fssrv-adapters" }
 ams-fssrv-sf = { path = "crates/ams-fssrv-sf" }
 ams-fssystem = { path = "crates/ams-fssystem" }
 ams-fssystem-fs = { path = "crates/ams-fssystem-fs" }
+ams-fssystem-mock = { path = "crates/ams-fssystem-mock" }
 ams-fusee-core = { path = "fusee/core" }
 ams-fusee-mtc = { path = "fusee/mtc" }
 ams-fusee-program = { path = "fusee/program" }
@@ -89,6 +92,7 @@ ams-mitm = { path = "crates/ams-mitm" }
 ams-mitm-core = { path = "crates/ams-mitm-core" }
 ams-mitm-mock = { path = "crates/ams-mitm-mock" }
 ams-ncm = { path = "crates/ams-ncm" }
+ams-ncm-mock = { path = "crates/ams-ncm-mock" }
 ams-ncm-types = { path = "crates/ams-ncm-types" }
 ams-nim = { path = "crates/ams-nim" }
 ams-ns-mitm = { path = "crates/ams-ns-mitm" }

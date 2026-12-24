@@ -133,10 +133,10 @@ dependencies = [
  "ams-results",
  "ams-sf",
  "ams-sm",
+ "ams-sm-mock",
  "ams-svc",
  "ams-svc-user",
  "bytemuck",
- "sm",
 ]
 
 [[package]]
@@ -201,6 +201,9 @@ dependencies = [
 [[package]]
 name = "ams-crypto"
 version = "0.1.0"
+dependencies = [
+ "ams-crypto-vectors",
+]
 
 [[package]]
 name = "ams-crypto-arm64"
@@ -208,6 +211,10 @@ version = "0.1.0"
 dependencies = [
  "ams-crypto",
 ]
+
+[[package]]
+name = "ams-crypto-vectors"
+version = "0.1.0"
 
 [[package]]
 name = "ams-cs"
@@ -456,8 +463,16 @@ dependencies = [
 name = "ams-fat"
 version = "0.1.0"
 dependencies = [
+ "ams-fat-mock",
  "bitflags",
  "bytemuck",
+]
+
+[[package]]
+name = "ams-fat-mock"
+version = "0.1.0"
+dependencies = [
+ "ams-fat",
 ]
 
 [[package]]
@@ -570,6 +585,7 @@ dependencies = [
  "ams-fssrv-sf",
  "ams-fssystem",
  "ams-fssystem-fs",
+ "ams-fssystem-mock",
  "ams-mem",
  "ams-ncm-types",
  "ams-os",
@@ -617,7 +633,9 @@ dependencies = [
  "ams-compression",
  "ams-crypto",
  "ams-crypto-arm64",
+ "ams-crypto-vectors",
  "ams-fs",
+ "ams-fssystem-mock",
  "ams-ncm-types",
  "ams-os",
  "ams-results",
@@ -645,6 +663,17 @@ dependencies = [
  "ams-sf",
  "ams-svc-user",
  "ams-util",
+ "bytemuck",
+]
+
+[[package]]
+name = "ams-fssystem-mock"
+version = "0.1.0"
+dependencies = [
+ "ams-crypto",
+ "ams-fs",
+ "ams-fssystem",
+ "ams-results",
  "bytemuck",
 ]
 
@@ -700,6 +729,7 @@ dependencies = [
  "ams-exo-se-model",
  "ams-exo-soc",
  "ams-fat",
+ "ams-fat-mock",
  "ams-fusee-core",
  "ams-fusee-mtc",
  "ams-fusee-sdram",
@@ -1231,6 +1261,7 @@ dependencies = [
  "ams-fssystem-fs",
  "ams-kvdb",
  "ams-mem",
+ "ams-ncm-mock",
  "ams-ncm-types",
  "ams-os",
  "ams-results",
@@ -1239,6 +1270,17 @@ dependencies = [
  "ams-svc-user",
  "ams-util",
  "bitflags",
+ "bytemuck",
+]
+
+[[package]]
+name = "ams-ncm-mock"
+version = "0.1.0"
+dependencies = [
+ "ams-fs",
+ "ams-ncm",
+ "ams-ncm-types",
+ "ams-results",
  "bytemuck",
 ]
 
@@ -1701,9 +1743,11 @@ dependencies = [
  "ams-fs-mock",
  "ams-fssrv",
  "ams-fssystem",
+ "ams-fssystem-mock",
  "ams-mitm-core",
  "ams-mitm-mock",
  "ams-ncm",
+ "ams-ncm-mock",
  "ams-ncm-types",
  "ams-nim",
  "ams-os",
@@ -2104,6 +2148,7 @@ dependencies = [
  "ams-exo-mock",
  "ams-exo-soc",
  "ams-fat",
+ "ams-fat-mock",
  "ams-reg",
  "ams-results",
  "ams-sdmmc",
@@ -2118,6 +2163,7 @@ version = "0.1.0"
 dependencies = [
  "ams-common",
  "ams-crypto",
+ "ams-crypto-vectors",
  "ams-dd",
  "ams-exo-arch",
  "ams-exo-boot",

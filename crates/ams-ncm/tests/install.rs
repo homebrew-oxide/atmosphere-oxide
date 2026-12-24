@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-mod common;
-
 use std::sync::Arc;
 
 use ams_crypto::sha256;
@@ -10,6 +8,9 @@ use ams_fs::{ContentStorageId, FileSystem};
 use ams_ncm::install::*;
 use ams_ncm::meta::*;
 use ams_ncm::*;
+use ams_ncm_mock::files::MemoryFileSystem;
+use ams_ncm_mock::platform::{META_MAGIC, TestPlatform, heap_state, rights_id_of, text};
+use ams_ncm_mock::{PackagedMeta, meta_heap};
 use ams_ncm_types::{
     ApplicationContentMetaKey, ApplicationId, ContentId, ContentMetaKey, ContentMetaType,
     ContentType, PatchId, StorageContentMetaKey, StorageId, SystemUpdateId,
@@ -18,9 +19,6 @@ use ams_os::set_target_firmware;
 use ams_results::{Error, Result, fs, ncm};
 use ams_sf::TargetFirmware;
 use bytemuck::{Zeroable, bytes_of};
-use common::files::MemoryFileSystem;
-use common::platform::{META_MAGIC, TestPlatform, heap_state, rights_id_of, text};
-use common::{PackagedMeta, meta_heap};
 
 const PACKAGE: &str = "/update";
 const CONTEXT: ams_fs::Path<'static> = ams_fs::Path::from_static("/context");

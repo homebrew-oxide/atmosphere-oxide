@@ -3,6 +3,9 @@
 
 //! Expected values from OpenSSL. The RSA key was generated for these tests.
 
+#![no_std]
+#![forbid(unsafe_code)]
+
 pub const CBC_192_SHA256: &str = "1e4b4247115e4a84c2c8624ba9dd2a7fc451baef58c2eae4fc0fc5f5a105bc7a";
 pub const CTR_256_SHA256: &str = "3a51530f4dfc1800719f75065ccc852fcd71a712940d9caac5c742259e86188e";
 pub const XTS_128_SHA256: &str = "c23b9ad8c69dcbf4e964e9cbeb855a32cd739d3a7b893873585143a3f191aac8";

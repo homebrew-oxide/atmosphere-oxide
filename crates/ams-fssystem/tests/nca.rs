@@ -3,16 +3,14 @@
 
 //! Archives with all kinds of sections.
 
-mod common;
-
 use std::sync::Arc;
 
 use ams_fs::{AesCtrKeyTypes, SpeedEmulationMode};
 use ams_fssystem::*;
+use ams_fssystem_mock::*;
 use ams_results::fs;
 use ams_svc_user::simulation;
 use bytemuck::Zeroable;
-use common::*;
 
 fn run(test: impl FnOnce()) {
     initialize_pool();
@@ -130,7 +128,7 @@ fn updates() {
                 external_original_storage: Some(shared(old_image)),
                 ..NcaStorageContext::default()
             };
-            let driver = common::driver(open(update.build()).unwrap());
+            let driver = ams_fssystem_mock::driver(open(update.build()).unwrap());
             let opened = driver.open_storage_with_context(0, &mut context).unwrap();
             check_content(&*opened.storage, &new_image, &mut random);
 
@@ -189,7 +187,7 @@ fn holes() {
             // Without entries everything is a hole.
             let bucket = &mut archive.fs_headers[1].sparse_info.bucket;
             bucket.header = BucketTreeHeader::new(0);
-            let driver = common::driver(open(archive.build()).unwrap());
+            let driver = ams_fssystem_mock::driver(open(archive.build()).unwrap());
             let mut context = NcaStorageContext::default();
             driver.open_storage_with_context(1, &mut context).unwrap();
             let sparse_storage = context.current_sparse_storage.unwrap();
@@ -470,7 +468,7 @@ fn unusual_section_headers() {
                 for _ in 0..1 + random.below(2) {
                     let word = &mut words[used[random.below(used.len())]];
                     *word = match random.below(4) {
-                        0 => random.next() as u32,
+                        0 => random.next_u64() as u32,
                         1 => word.wrapping_add(0x10),
                         2 => word.wrapping_sub(0x4000),
                         _ => numbers[random.below(numbers.len())],
@@ -493,7 +491,7 @@ fn damaged_sections() {
                 let start = 0xC00;
                 for _ in 0..1 + random.below(3) {
                     let offset = start + random.below(archive.file.len() - start);
-                    archive.file[offset] = random.next() as u8;
+                    archive.file[offset] = random.next_u64() as u8;
                 }
                 let _ = read_section(&archive, index);
             }

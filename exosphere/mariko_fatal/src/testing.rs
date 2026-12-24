@@ -11,7 +11,6 @@ use ams_util::Timer;
 
 use crate::platform::{Location, Platform};
 use crate::report::{BufferedDevice, Sectors};
-use crate::test_images;
 
 const NAMES: [(u64, &str); 12] = [
     (0x5420_0000, "dc"),
@@ -94,7 +93,7 @@ impl TestCard {
     /// A card with these directories.
     pub fn new(directories: &[&str]) -> Self {
         let mut card = Self {
-            data: test_images::format(Format::Fat32, 0x1_0000, 1),
+            data: ams_fat_mock::format(Format::Fat32, 0x1_0000, 1),
             is_read_only: false,
         };
         card.with_device(|device| {

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-mod common;
-
 use std::sync::Arc;
 
 use ams_fs::Path;
@@ -15,6 +13,8 @@ use ams_ncm::{
     ContentInfo, ContentMetaAttributes, ContentMetaDatabase, ContentMetaHeap, ContentMetaInfo,
     ListCount,
 };
+use ams_ncm_mock::files::MemoryFileSystem;
+use ams_ncm_mock::{PackagedMeta, content_id, content_info, meta_heap, packaged_content};
 use ams_ncm_types::{
     ApplicationContentMetaKey, ApplicationId, ContentId, ContentInstallType, ContentMetaKey,
     ContentMetaPlatform, ContentMetaType, ContentType, DataPatchId, PatchId,
@@ -22,8 +22,6 @@ use ams_ncm_types::{
 use ams_os::set_target_firmware;
 use ams_results::{Result, fs, kvdb, ncm};
 use ams_sf::TargetFirmware;
-use common::files::MemoryFileSystem;
-use common::{PackagedMeta, content_id, content_info, meta_heap, packaged_content};
 
 const APPLICATION: ApplicationId = ApplicationId(0x0100_0000_0001_0000);
 const PATCH: PatchId = PatchId(0x0100_0000_0001_0800);

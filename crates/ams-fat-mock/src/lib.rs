@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-//! Images in memory, and a check of them that shares no code with the crate.
+//! Volumes in memory for tests, and a check of them that shares no code with `ams-fat`. The crate is
+//! empty on the console.
 
-#![allow(dead_code, reason = "not every test uses everything")]
+#![cfg_attr(any(target_os = "horizon", target_os = "none"), no_std)]
+#![cfg(not(any(target_os = "horizon", target_os = "none")))]
+#![forbid(unsafe_code)]
 
 use ams_fat::{BlockDevice, Format, SECTOR_SIZE};
 
@@ -17,7 +20,7 @@ pub enum DiskError {
 
 pub const ALIGNMENT: usize = 8;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Disk {
     pub data: Vec<u8>,
     pub accesses_left: u32,
@@ -254,6 +257,7 @@ fn format_exfat(clusters: u32, sectors_per_cluster: u32) -> Vec<u8> {
 
 /// Reads an image from its boot sector and checks that every cluster belongs to
 /// exactly one file and that the counts agree.
+#[derive(Debug)]
 pub struct Checker<'a> {
     data: &'a [u8],
     format: Format,
@@ -518,10 +522,11 @@ impl<'a> Checker<'a> {
 }
 
 /// A small generator of random numbers, so that failures repeat.
+#[derive(Debug)]
 pub struct Random(pub u64);
 
 impl Random {
-    pub fn next(&mut self) -> u64 {
+    pub fn next_u64(&mut self) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
@@ -529,6 +534,6 @@ impl Random {
     }
 
     pub fn below(&mut self, end: usize) -> usize {
-        (self.next() % end as u64) as usize
+        (self.next_u64() % end as u64) as usize
     }
 }
