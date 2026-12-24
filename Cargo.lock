@@ -1125,6 +1125,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "exosphere-loader-stub"
+version = "0.1.0"
+dependencies = [
+ "ams-compression",
+ "ams-exo-arch",
+ "ams-exo-boot",
+ "ams-exo-soc",
+ "ams-reg",
+]
+
+[[package]]
 name = "exosphere-program"
 version = "0.1.0"
 dependencies = [

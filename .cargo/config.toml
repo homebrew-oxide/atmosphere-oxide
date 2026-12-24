@@ -23,8 +23,9 @@ build-exosphere = [
     "--config=profile.release.lto='fat'",
     "--config=profile.release.codegen-units=1",
     "--config=target.aarch64-unknown-none-softfloat.rustflags=['-Cllvm-args=--enable-machine-outliner=always','-Cllvm-args=--inline-threshold=5']",
-    "--features=exosphere-program/programs",
+    "--features=exosphere-loader-stub/program,exosphere-program/programs",
     "-pams-exo-arch",
+    "-pexosphere-loader-stub",
     "-pexosphere-program",
 ]
 # For the programs of the secure monitor that run on the boot processor. Their
