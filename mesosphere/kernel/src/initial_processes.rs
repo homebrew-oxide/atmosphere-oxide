@@ -166,12 +166,6 @@ impl Header {
                 && variables.range().end <= self.bss().start,
             "the segments are not in order"
         );
-        assert!(
-            self.segments
-                .iter()
-                .all(|segment| segment.packed_size as usize <= segment.page_size()),
-            "a segment has more data than memory"
-        );
         let flags = self.flags();
         assert!(
             flags.contains(Flags::IS_64_BIT) || !flags.contains(Flags::HAS_64_BIT_ADDRESS_SPACE),
@@ -233,7 +227,8 @@ impl Header {
         for (segment, flag) in self.segments.iter().zip(packed) {
             let packed_size = segment.packed_size as usize;
             let start = start + segment.address as usize;
-            memory.copy(start, data, packed_size);
+            // Some processes have more data than memory. The rest is not used.
+            memory.copy(start, data, packed_size.min(segment.page_size()));
             data += packed_size;
             if self.flags().contains(flag) {
                 let bytes = bytes_of(memory, start, segment.page_size());
@@ -471,12 +466,14 @@ mod tests {
         bytes.collect()
     }
 
-    /// Adds a process to an archive, with segments that are packed if it says so.
+    /// Adds a process to an archive, with segments that are packed if it says so. The
+    /// others have as much data as the header says.
     fn add(archive: &mut Vec<u8>, mut header: Header) {
         let flags = [1, 2, 4].map(|bit| header.flags & bit != 0);
         let mut data = Vec::new();
         for (segment, is_packed) in header.segments.iter_mut().zip(flags) {
             let mut bytes = content(segment);
+            bytes.resize(segment.packed_size as usize, 0xEE);
             if is_packed {
                 bytes = ams_pack::blz::compress(&bytes);
             }
@@ -644,6 +641,25 @@ mod tests {
     }
 
     #[test]
+    fn data_without_memory_is_ignored() {
+        let simulation = Simulation::new(&NO_CALLS);
+        simulation.test(|| {
+            let mut first = header();
+            first.segments[2].packed_size += 0x10;
+            let second = Header {
+                program_id: 0x43,
+                ..header()
+            };
+            place(&archive(&[first, second])).start();
+            for header in [first, second] {
+                let process = find(header.program_id);
+                check_memory(&process, &header);
+                end(&process);
+            }
+        });
+    }
+
+    #[test]
     fn processes_choose_their_core() {
         let simulation = Simulation::new(&NO_CALLS);
         simulation.test(|| {
@@ -690,14 +706,13 @@ mod tests {
 
     #[test]
     fn mistakes_in_a_process_stop_the_kernel() {
-        let changes: [fn(&mut Header); 9] = [
+        let changes: [fn(&mut Header); 8] = [
             |header| header.segments[0].address = 0x1000,
             |header| header.segments[1].address = 0x2800,
             |header| header.segments[1].address = 0x1000,
             |header| header.segments[1].size = 0x2001,
             |header| header.segments[2].address = 0x2000,
             |header| header.bss_address = 0x4FFF,
-            |header| header.segments[1].packed_size = 0x1001,
             |header| header.segments[2].size = u32::MAX,
             |header| header.flags &= !Flags::IS_64_BIT.bits(),
         ];
