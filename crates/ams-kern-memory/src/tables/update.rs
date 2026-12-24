@@ -194,6 +194,20 @@ impl TableMemory for Entries {
         self.linear.word(entry).store(value.to_raw(), Relaxed);
     }
 
+    #[inline(always)]
+    fn read_all(&self, first: PhysicalAddress, count: usize) -> impl Iterator<Item = Entry> {
+        let words = self.linear.long_words(first, count);
+        words.iter().map(|word| Entry::from_raw(word.load(Relaxed)))
+    }
+
+    #[inline(always)]
+    fn write_all(&mut self, first: PhysicalAddress, entries: impl ExactSizeIterator<Item = Entry>) {
+        let words = self.linear.long_words(first, entries.len());
+        for (word, entry) in words.iter().zip(entries) {
+            word.store(entry.to_raw(), Relaxed);
+        }
+    }
+
     fn order_writes(&mut self) {
         cpu::synchronize_writes_shareable();
     }
@@ -325,10 +339,8 @@ impl<'a> Updater<'a> {
         } else {
             (cursor.entry(), 1)
         };
-        for index in 0..count {
-            self.entries
-                .write(first + index * size_of::<Entry>(), Entry::EMPTY);
-        }
+        let empty = (0..count).map(|_| Entry::EMPTY);
+        self.entries.write_all(first, empty);
         cursor.is_contiguous = false;
         cursor.entries[cursor.level as usize] = first + (count - 1) * size_of::<Entry>();
 
@@ -530,13 +542,13 @@ impl<'a> Updater<'a> {
             let num_mapped = remaining.min(num_left * pages_per_entry);
             let count = num_mapped / pages_per_entry;
             let is_contiguous = size >= BLOCKS_PER_CONTIGUOUS_BLOCK * entry_size;
-            for index in 0..count {
+            let blocks = (0..count).map(|index| {
                 let page = physical + index * entry_size;
                 let entry = Entry::block(page, level, attributes, disable_merge, is_contiguous);
-                self.entries
-                    .write(first + index * size_of::<Entry>(), entry);
                 disable_merge.remove(DisableMerge::HEAD);
-            }
+                entry
+            });
+            self.entries.write_all(first, blocks);
             if let Some(parent) = cursor.parent() {
                 self.entries.add_references(parent, count);
             }
@@ -944,13 +956,14 @@ impl<'a> Updater<'a> {
                 1
             };
             let level = cursor.level;
-            for index in 0..count {
+            let is_contiguous = cursor.is_contiguous;
+            let blocks = (0..count).map(|index| {
                 let page = physical + index * level.block_size();
-                let entry = Entry::block(page, level, attributes, new, cursor.is_contiguous);
-                self.entries
-                    .write(cursor.entry() + index * size_of::<Entry>(), entry);
+                let entry = Entry::block(page, level, attributes, new, is_contiguous);
                 new.remove(DisableMerge::HEAD);
-            }
+                entry
+            });
+            self.entries.write_all(cursor.entry(), blocks);
 
             let can_merge =
                 (should_merge || has_enabled_merge) && block.size < Level::L1.block_size() && {

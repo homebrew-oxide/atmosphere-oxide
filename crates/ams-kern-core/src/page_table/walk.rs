@@ -13,6 +13,18 @@ pub trait TableMemory {
 
     fn write(&mut self, entry: PhysicalAddress, value: Entry);
 
+    /// Reads entries of one table that are next to each other.
+    fn read_all(&self, first: PhysicalAddress, count: usize) -> impl Iterator<Item = Entry> {
+        (0..count).map(move |index| self.read(entry_at(first, index)))
+    }
+
+    /// Writes entries of one table that are next to each other.
+    fn write_all(&mut self, first: PhysicalAddress, entries: impl ExactSizeIterator<Item = Entry>) {
+        for (index, entry) in entries.enumerate() {
+            self.write(entry_at(first, index), entry);
+        }
+    }
+
     /// Makes earlier writes visible to the MMUs of all cores before later ones.
     /// This is needed before a new table is linked.
     fn order_writes(&mut self);
@@ -320,10 +332,12 @@ impl PageTable {
             cursor.is_contiguous,
         );
         let mut disable_merge = DisableMerge::empty();
-        for index in 0..count {
-            let entry = memory.read(entry_at(first, index));
-            let flags = entry.disable_merge();
+        for (index, entry) in memory.read_all(first, count).enumerate() {
             let expected = first_entry.to_raw() + (index * level.block_size()) as u64;
+            if entry.to_raw() == expected {
+                continue;
+            }
+            let flags = entry.disable_merge();
             let heads = flags.difference(DisableMerge::TAIL);
             if entry.without_disable_merge().to_raw() != expected
                 || (index > 0 && !heads.is_empty())
@@ -335,11 +349,11 @@ impl PageTable {
         }
 
         if target == level {
-            for index in 0..count {
+            let parts = (0..count).map(|index| {
                 let address = block + index * level.block_size();
-                let entry = Entry::block(address, level, attributes, disable_merge, true);
-                memory.write(entry_at(first, index), entry);
-            }
+                Entry::block(address, level, attributes, disable_merge, true)
+            });
+            memory.write_all(first, parts);
             memory.note_updated();
             cursor.entries[level as usize] = first;
             cursor.is_contiguous = true;
@@ -375,10 +389,11 @@ impl PageTable {
             let level = cursor.level;
             let first = cursor.first_contiguous();
             let head = memory.read(first);
-            for index in 0..BLOCKS_PER_CONTIGUOUS_BLOCK {
-                let entry = head.separate_contiguous(index, level);
-                memory.write(entry_at(first, index), entry);
-            }
+            let parts = 0..BLOCKS_PER_CONTIGUOUS_BLOCK;
+            memory.write_all(
+                first,
+                parts.map(|index| head.separate_contiguous(index, level)),
+            );
             memory.note_updated();
             let index = level.index_of(address.get()) % BLOCKS_PER_CONTIGUOUS_BLOCK;
             cursor.entries[level as usize] = entry_at(first, index);
@@ -386,7 +401,12 @@ impl PageTable {
             let level = cursor.level.child().expect("a page has no parts");
             let table = new_table.expect("splitting a block needs a table");
             let block = memory.read(cursor.entry());
-            for index in 0..BLOCKS_PER_TABLE {
+            // Only the first parts and the last one can have flags. Without a decision
+            // for each of the others, this takes half as long.
+            let plain = block.without_disable_merge();
+            let parts = 0..BLOCKS_PER_TABLE;
+            memory.write_all(table, parts.map(|index| plain.separate(index, level)));
+            for index in (0..BLOCKS_PER_CONTIGUOUS_BLOCK).chain([BLOCKS_PER_TABLE - 1]) {
                 memory.write(entry_at(table, index), block.separate(index, level));
             }
             memory.order_writes();

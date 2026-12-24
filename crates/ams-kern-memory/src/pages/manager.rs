@@ -195,9 +195,11 @@ impl Manager {
     fn references<'a>(
         &self,
         memory: &'a LinearMap,
-        index: usize,
-    ) -> &'a core::sync::atomic::AtomicU16 {
-        memory.half_word(self.references + index * size_of::<u16>())
+        start: PhysicalAddress,
+        num_pages: usize,
+    ) -> &'a [core::sync::atomic::AtomicU16] {
+        let first = self.heap.page_index(start) * size_of::<u16>();
+        memory.half_words(self.references + first, num_pages)
     }
 
     /// Adds a reference to pages, which must have no other one if `is_first` is set
@@ -209,9 +211,7 @@ impl Manager {
         num_pages: usize,
         is_first: bool,
     ) {
-        let first = self.heap.page_index(start);
-        for index in first..first + num_pages {
-            let references = self.references(memory, index);
+        for references in self.references(memory, start, num_pages) {
             let old = references.load(Relaxed);
             assert_eq!(old == 0, is_first, "the page has {old} references");
             references.store(
@@ -222,18 +222,16 @@ impl Manager {
     }
 
     fn close(&mut self, memory: &LinearMap, start: PhysicalAddress, num_pages: usize) {
-        let first = self.heap.page_index(start);
         // Neighboring pages become free together, because that is faster.
         let mut num_free = 0;
-        for index in first..first + num_pages {
-            let references = self.references(memory, index);
+        for (index, references) in self.references(memory, start, num_pages).iter().enumerate() {
             let new = references.load(Relaxed).checked_sub(1);
             let new = new.expect("the page has references");
             references.store(new, Relaxed);
             if new == 0 {
                 num_free += 1;
-            } else {
-                let end = start + (index - first) * PAGE_SIZE;
+            } else if num_free > 0 {
+                let end = start + index * PAGE_SIZE;
                 self.heap.free(memory, end - num_free * PAGE_SIZE, num_free);
                 num_free = 0;
             }

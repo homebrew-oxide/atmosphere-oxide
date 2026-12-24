@@ -168,16 +168,17 @@ impl DynamicSlab {
         memory: &LinearMap,
         pages: Option<&DynamicPages>,
     ) -> Option<PhysicalAddress> {
-        let object = self.state.lock().pop(memory);
-        let object = match object {
+        let mut state = self.state.lock();
+        let object = match state.pop(memory) {
             Some(object) => object,
             None => {
+                drop(state);
                 let page = pages?.allocate(memory)?;
                 self.add_page(memory, page, 1);
+                state = self.state.lock();
                 page
             }
         };
-        let mut state = self.state.lock();
         state.used += 1;
         state.peak = state.peak.max(state.used);
         Some(object)

@@ -148,26 +148,22 @@ impl BlockManager {
     }
 
     fn node_at(&self, address: ProcessAddress) -> (Node, MemoryBlock) {
-        let node = self.tree.find(self.memory, address);
-        let node = node.filter(|_| address < self.end);
-        let node = node.unwrap_or_else(|| panic!("there is no block at {address:?}"));
-        (node, node.block(self.memory))
+        Walk::new(address)
+            .next(self)
+            .unwrap_or_else(|| panic!("there is no block at {address:?}"))
     }
 
     /// Returns the block that an address is in.
     #[doc(alias = "FindBlock")]
     pub fn find(&self, address: ProcessAddress) -> Option<MemoryBlock> {
-        if address >= self.end {
-            return None;
-        }
-        let node = self.tree.find(self.memory, address)?;
-        Some(node.block(self.memory))
+        self.blocks_from(address).next()
     }
 
     /// Returns the block at an address and all blocks after it.
     #[doc(alias = "FindIterator")]
     pub fn blocks_from(&self, address: ProcessAddress) -> impl Iterator<Item = MemoryBlock> {
-        core::iter::successors(self.find(address), |block| self.find(block.end_address()))
+        let mut walk = Walk::new(address);
+        core::iter::from_fn(move || walk.next(self).map(|(_, block)| block))
     }
 
     /// Returns the first free range in a region.
@@ -189,15 +185,15 @@ impl BlockManager {
             })
     }
 
-    /// Cuts the blocks at the ends of a range, and returns the block that starts at
-    /// `start` and does not go beyond `end`.
+    /// Cuts the block that contains `start` at the ends of a range, and returns the
+    /// part that starts at `start` and does not go beyond `end`.
     fn isolate(
         &mut self,
         spare: &mut SpareBlocks<'_>,
+        (node, mut block): (Node, MemoryBlock),
         start: ProcessAddress,
         end: ProcessAddress,
     ) -> (Node, MemoryBlock) {
-        let (node, mut block) = self.node_at(start);
         if block.address != start {
             let before = block.split(start);
             node.set_block(self.memory, &block);
@@ -226,15 +222,13 @@ impl BlockManager {
         let end = address + num_pages * PAGE_SIZE;
         let mut next = address;
         while next < end {
-            let (_, block) = self.node_at(next);
+            let (mut node, mut block) = self.node_at(next);
             if needs_change(&block) {
-                let (node, mut block) = self.isolate(spare, next, end);
+                (node, block) = self.isolate(spare, (node, block), next, end);
                 change(&mut block);
                 node.set_block(self.memory, &block);
-                next = block.end_address();
-            } else {
-                next = block.end_address();
             }
+            next = block.end_address();
         }
         self.merge(spare, address, end);
     }
@@ -242,12 +236,14 @@ impl BlockManager {
     /// Merges the blocks in a range, also with the ones around it.
     #[doc(alias = "CoalesceForUpdate")]
     fn merge(&mut self, spare: &mut SpareBlocks<'_>, start: ProcessAddress, end: ProcessAddress) {
-        let (mut node, mut block) = self.node_at(start);
-        if block.address != self.start {
-            (node, block) = self.node_at(block.address - 1);
-        }
-        while block.end_address() < self.end {
-            let (next_node, next) = self.node_at(block.end_address());
+        let first = if start == self.start {
+            start
+        } else {
+            start - 1
+        };
+        let mut walk = Walk::new(first);
+        let (mut node, mut block) = walk.next(self).expect("the range has blocks");
+        while let Some((next_node, next)) = walk.next(self) {
             if block.can_merge_with(&next) {
                 let removed = self.tree.remove(self.memory, next.address);
                 block.append(&next);
@@ -384,6 +380,38 @@ impl BlockManager {
             previous = Some(block);
         }
         end == self.end
+    }
+}
+
+/// A way through the blocks in their order. It stays correct when blocks that it has
+/// returned are removed.
+struct Walk {
+    next: ProcessAddress,
+    /// The block at `next`, if the last search has found it too.
+    node: Option<Node>,
+}
+
+impl Walk {
+    fn new(start: ProcessAddress) -> Self {
+        Self {
+            next: start,
+            node: None,
+        }
+    }
+
+    fn next(&mut self, blocks: &BlockManager) -> Option<(Node, MemoryBlock)> {
+        let node = match self.node.take() {
+            Some(node) => node,
+            None if self.next >= blocks.end => return None,
+            None => {
+                let (node, after) = blocks.tree.find(blocks.memory, self.next);
+                self.node = after;
+                node?
+            }
+        };
+        let block = node.block(blocks.memory);
+        self.next = block.end_address();
+        Some((node, block))
     }
 }
 

@@ -92,9 +92,9 @@ impl LinearMap {
     /// Returns whether a range is completely in this memory.
     #[inline(always)]
     pub fn contains(&self, address: PhysicalAddress, size: usize) -> bool {
-        address >= self.start
-            && address - self.start <= self.size
-            && size <= self.size - (address - self.start)
+        // The distance is too large if the address is before the start.
+        let offset = address - self.start;
+        offset <= self.size && size <= self.size - offset
     }
 
     // Every access to an entry of a page table goes through this, and a build for
@@ -138,12 +138,28 @@ impl LinearMap {
         unsafe { AtomicU64::from_ptr(word) }
     }
 
+    /// Returns words of 64 bits, for example a part of a page table.
+    #[inline(always)]
+    #[track_caller]
+    pub fn long_words(&self, address: PhysicalAddress, count: usize) -> &[AtomicU64] {
+        assert!(address.is_aligned(size_of::<u64>()));
+        let words = self.pointer(address, count * size_of::<u64>()).cast();
+        // SAFETY: As above.
+        unsafe { slice::from_raw_parts(words, count) }
+    }
+
     #[track_caller]
     pub fn half_word(&self, address: PhysicalAddress) -> &AtomicU16 {
+        &self.half_words(address, 1)[0]
+    }
+
+    /// Returns words of 16 bits, for example the references to pages.
+    #[track_caller]
+    pub fn half_words(&self, address: PhysicalAddress, count: usize) -> &[AtomicU16] {
         assert!(address.is_aligned(size_of::<u16>()));
-        let half_word = self.pointer(address, size_of::<u16>()).cast();
+        let words = self.pointer(address, count * size_of::<u16>()).cast();
         // SAFETY: As above.
-        unsafe { AtomicU16::from_ptr(half_word) }
+        unsafe { slice::from_raw_parts(words, count) }
     }
 
     /// Returns words of 32 bits, for example those of a message.

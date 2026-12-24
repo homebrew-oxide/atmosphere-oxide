@@ -7,6 +7,7 @@
 //! the tree looks like one whose nodes were added in a random order, whatever a
 //! process does. Upstream uses a red-black tree.
 
+use core::sync::atomic::AtomicU64;
 use core::sync::atomic::Ordering::Relaxed;
 
 use ams_kern_core::address::{PAGE_SIZE, PhysicalAddress, ProcessAddress};
@@ -32,7 +33,8 @@ pub(super) struct Node(pub PhysicalAddress);
 const NUM_VALUES: usize = 4;
 const WEIGHT: usize = 4;
 const CHILDREN: [usize; 2] = [5, 6];
-const _: () = assert!(CHILDREN[1] * size_of::<u64>() < MemoryBlock::NODE_SIZE);
+const NUM_WORDS: usize = 7;
+const _: () = assert!(NUM_WORDS * size_of::<u64>() <= MemoryBlock::NODE_SIZE);
 
 fn pack16(values: [u16; 4]) -> u64 {
     values
@@ -93,18 +95,21 @@ fn from_words(words: [u64; NUM_VALUES]) -> MemoryBlock {
     })
 }
 
-// A build for the size would call `load` and `store` for each word.
 impl Node {
+    // Everything here is small when the number of words is known.
+    #[inline(always)]
+    fn words(self, memory: &LinearMap) -> &[AtomicU64] {
+        memory.long_words(self.0, NUM_WORDS)
+    }
+
     #[inline(always)]
     fn load(self, memory: &LinearMap, word: usize) -> u64 {
-        memory.word(self.0 + word * size_of::<u64>()).load(Relaxed)
+        self.words(memory)[word].load(Relaxed)
     }
 
     #[inline(always)]
     fn store(self, memory: &LinearMap, word: usize, value: u64) {
-        memory
-            .word(self.0 + word * size_of::<u64>())
-            .store(value, Relaxed);
+        self.words(memory)[word].store(value, Relaxed);
     }
 
     fn address(self, memory: &LinearMap) -> ProcessAddress {
@@ -116,12 +121,13 @@ impl Node {
     }
 
     pub fn block(self, memory: &LinearMap) -> MemoryBlock {
-        from_words(core::array::from_fn(|word| self.load(memory, word)))
+        let words = self.words(memory);
+        from_words(core::array::from_fn(|word| words[word].load(Relaxed)))
     }
 
     pub fn set_block(self, memory: &LinearMap, block: &MemoryBlock) {
-        for (word, value) in to_words(block).into_iter().enumerate() {
-            self.store(memory, word, value);
+        for (word, value) in self.words(memory).iter().zip(to_words(block)) {
+            word.store(value, Relaxed);
         }
     }
 }
@@ -174,20 +180,27 @@ impl Tree {
         }
     }
 
-    /// Returns the last block that starts at or before an address.
-    pub fn find(&self, memory: &LinearMap, address: ProcessAddress) -> Option<Node> {
+    /// Returns the last block that starts at or before an address, and the one after
+    /// it.
+    pub fn find(
+        &self,
+        memory: &LinearMap,
+        address: ProcessAddress,
+    ) -> (Option<Node>, Option<Node>) {
         let mut found = None;
+        let mut after = None;
         let mut next = self.root;
         while let Some(node) = next {
             let side = if node.address(memory) <= address {
                 found = Some(node);
                 Side::After
             } else {
+                after = Some(node);
                 Side::Before
             };
             next = self.get(memory, Link::Child(node, side));
         }
-        found
+        (found, after)
     }
 
     /// Adds a block. No other one may have the same address.
@@ -320,7 +333,8 @@ mod tests {
             let key = ProcessAddress::new(address);
             let found = tree.find(&memory, key);
             let expected = model.range(..=address).next_back().map(|(_, &node)| node);
-            assert_eq!(found, expected);
+            let after = model.range(address + 1..).next().map(|(_, &node)| node);
+            assert_eq!(found, (expected, after));
             let is_growing = step % 4000 < 2000;
             if let Some(&node) = model.get(&address) {
                 if !is_growing {
