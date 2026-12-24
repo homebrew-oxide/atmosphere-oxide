@@ -18,19 +18,19 @@ const SALT_SIZE: usize = 0x20;
 const DATA_SIZE: usize = RSA_SIZE - HASH_SIZE - 1;
 const TAIL: u8 = 0xBC;
 
-/// Checks a PSS signature with SHA-256 and a salt of 32 bytes.
+/// Checks a PSS signature with SHA-256 and a salt of 32 bytes. This uses the
+/// memory of the signature for the result, because the stack is small.
 #[doc(alias = "VerifySignature")]
 pub(super) fn verify_signature<R: Registers<SecurityEngineBlock>, M: DmaMemory>(
     engine: &mut SecurityEngine<R, M>,
     modulus: &[u8; RSA_SIZE],
-    signature: &[u8; RSA_SIZE],
+    signature: &mut [u8; RSA_SIZE],
     message: &[u8],
 ) -> bool {
     let slot = key_slots::RSA_TEMPORARY;
     engine.set_rsa_key(slot, modulus, &RSA_PUBLIC_EXPONENT);
-    let mut encoded = [0; RSA_SIZE];
-    engine.modular_exponentiate(slot, &mut encoded, signature);
-    verify_padding(engine, &mut encoded, message)
+    engine.modular_exponentiate(slot, signature);
+    verify_padding(engine, signature, message)
 }
 
 #[doc(alias = "VerifyRsaPssSha256")]
@@ -123,7 +123,7 @@ mod tests {
         assert!(!verify_signature(
             engine,
             &[0xFF; RSA_SIZE],
-            &[1; RSA_SIZE],
+            &mut [1; RSA_SIZE],
             b""
         ));
         let (exponent, modulus) = setup.engine.rsa_slot(0);

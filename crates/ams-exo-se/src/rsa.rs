@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
+use core::iter;
+
 use ams_exo_soc::DmaMemory;
 use ams_reg::Registers;
 use ams_tegra::Switch;
 
-use crate::execute::{Aligned, Buffers, Engine};
+use crate::execute::{Buffers, Engine};
 use crate::registers::{
     self as regs, DecryptAlgorithm, Destination, EncryptAlgorithm, Operation, RsaInputMode,
     RsaKeyPart, SecurityEngineBlock,
@@ -96,10 +98,9 @@ fn big_endian_words(number: &[u8]) -> impl Iterator<Item = u32> {
 }
 
 /// Copies a number and puts its lowest byte first.
-fn reverse(number: &[u8]) -> Aligned<[u8; RSA_SIZE]> {
-    assert!(number.len() <= RSA_SIZE, "RSA input is too long");
-    let mut reversed = Aligned([0; RSA_SIZE]);
-    for (output, input) in reversed.0.iter_mut().zip(number.iter().rev()) {
+fn reverse<'a>(number: &[u8], work: &'a mut [u8; RSA_SIZE]) -> &'a [u8] {
+    let reversed = &mut work[..number.len()];
+    for (output, input) in reversed.iter_mut().zip(number.iter().rev()) {
         *output = *input;
     }
     reversed
@@ -110,9 +111,9 @@ impl<R: Registers<SecurityEngineBlock>, M: DmaMemory> SecurityEngine<R, M> {
     #[doc(alias = "ClearRsaKeySlot")]
     pub fn clear_rsa_key_slot(&mut self, slot: RsaKeySlot) {
         self.rsa_key_sizes[slot.index()] = RsaKeySizes::EMPTY;
-        let zeros = [0; RSA_SIZE / 4];
         for part in [RsaKeyPart::Modulus, RsaKeyPart::Exponent] {
-            self.engine().write_rsa_key(slot, part, zeros);
+            self.engine()
+                .write_rsa_key(slot, part, iter::repeat_n(0, RSA_SIZE / 4));
         }
     }
 
@@ -154,30 +155,35 @@ impl<R: Registers<SecurityEngineBlock>, M: DmaMemory> SecurityEngine<R, M> {
         engine.write_rsa_key(slot, RsaKeyPart::Exponent, big_endian_words(exponent));
     }
 
+    /// The result takes the place of the base.
+    ///
     /// # Panics
     ///
-    /// Panics if a number is longer than 256 bytes.
+    /// Panics if the number is longer than 256 bytes.
+    // The stack of the caller is small, so the copy must not live longer than this.
     #[doc(alias = "ModularExponentiate")]
-    pub fn modular_exponentiate(&mut self, slot: RsaKeySlot, output: &mut [u8], base: &[u8]) {
-        let mut work = reverse(base);
+    #[inline(never)]
+    pub fn modular_exponentiate(&mut self, slot: RsaKeySlot, number: &mut [u8]) {
+        let mut work = [0; RSA_SIZE];
+        let input = reverse(number, &mut work);
         let engine = self.engine();
         engine.configure_rsa(slot, self.rsa_key_sizes[slot.index()]);
-        let input = Buffers::Input(&work.0[..base.len()]);
-        engine.execute(Operation::Start, input);
-        ams_crypto::clear(&mut work.0);
-        self.rsa_result(output);
+        engine.execute(Operation::Start, Buffers::Input(input));
+        ams_crypto::clear(&mut work);
+        self.rsa_result(number);
     }
 
     /// Starts an operation. The engine raises an interrupt when it is done, and
     /// [`SecurityEngine::rsa_result`] returns the result.
     #[doc(alias = "ModularExponentiateAsync")]
     pub fn start_modular_exponentiate(&mut self, slot: RsaKeySlot, base: &[u8]) {
-        let mut work = reverse(base);
+        let mut work = [0; RSA_SIZE];
+        let input = reverse(base, &mut work);
         self.engine()
             .configure_rsa(slot, self.rsa_key_sizes[slot.index()]);
         self.enable_interrupt();
-        self.engine().start_and_read_input(&work.0[..base.len()]);
-        ams_crypto::clear(&mut work.0);
+        self.engine().start_and_read_input(input);
+        ams_crypto::clear(&mut work);
     }
 
     /// # Panics

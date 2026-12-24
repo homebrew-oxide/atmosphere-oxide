@@ -16,10 +16,11 @@ use ams_exo_boot::{
 };
 use ams_exo_soc::fuse::SocType;
 use bytemuck::Zeroable;
+use exosphere_program::Monitor;
 use exosphere_program::boot::BootMemory;
 
 use crate::inputs::HAS_KEYS;
-use crate::platform::{engine, page_tables};
+use crate::platform::{Processor, engine, page_tables};
 use crate::{MONITOR, memory};
 
 /// Starts the monitor and brings the kernel into memory.
@@ -33,8 +34,14 @@ pub extern "C" fn boot() {
         // SAFETY: This replaces the driver for Erista, which nothing has used yet.
         monitor.devices.engine = unsafe { engine(true) };
     }
-    monitor.setup_first(&storage_configuration());
+    set_up(&mut monitor);
     monitor.boot(&mut Memory);
+}
+
+// The stack is small, so the configuration must be gone before the other steps.
+#[inline(never)]
+fn set_up(monitor: &mut Monitor<Processor>) {
+    monitor.setup_first(&storage_configuration());
 }
 
 /// Returns the configuration that the boot loader has left in DRAM.

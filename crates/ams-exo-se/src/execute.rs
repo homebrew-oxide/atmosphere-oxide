@@ -61,15 +61,15 @@ impl<R: Registers<SecurityEngineBlock>, M: DmaMemory> Engine<'_, R, M> {
     /// # Panics
     ///
     /// Panics if the buffer is above 4 GiB, where the engine cannot reach it.
-    fn list(&self, buffer: *const [u8]) -> Aligned<LinkedListEntry> {
-        Aligned(match buffer.len() {
+    fn list(&self, buffer: *const [u8]) -> LinkedListEntry {
+        match buffer.len() {
             0 => bytemuck::Zeroable::zeroed(),
             size => LinkedListEntry {
                 zero: 0,
                 address: self.address(buffer),
                 size: size as u32,
             },
-        })
+        }
     }
 
     fn address(&self, buffer: *const [u8]) -> u32 {
@@ -106,8 +106,8 @@ impl<R: Registers<SecurityEngineBlock>, M: DmaMemory> Engine<'_, R, M> {
         };
         let input_list = self.list(input);
         let output_list = self.list(output);
-        let input_list = bytemuck::bytes_of(&input_list.0);
-        let output_list = bytemuck::bytes_of(&output_list.0);
+        let input_list = bytemuck::bytes_of(&input_list);
+        let output_list = bytemuck::bytes_of(&output_list);
         self.memory.flush(input_list);
         self.memory.flush(output_list);
         self.memory.synchronize();
@@ -159,7 +159,7 @@ impl<R: Registers<SecurityEngineBlock>, M: DmaMemory> Engine<'_, R, M> {
     #[doc(alias = "WaitForInputReadComplete")]
     pub fn start_and_read_input(&self, input: &[u8]) {
         let list = self.list(input);
-        let list = bytemuck::bytes_of(&list.0);
+        let list = bytemuck::bytes_of(&list);
         self.memory.flush(input);
         self.memory.flush(list);
         self.memory.synchronize();

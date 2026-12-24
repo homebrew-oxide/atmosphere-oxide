@@ -150,7 +150,9 @@ fn do_not_return(exit: Exit) -> ! {
         // SAFETY: The lock is open, and this stack has nothing that is still of
         // use.
         Exit::PowerOffCore => unsafe { entry::power_off() },
-        Exit::Suspend => suspend(),
+        // SAFETY: The lock is open. All other cores are off, and they do not need
+        // their stacks any more. What follows does not fit below the call.
+        Exit::Suspend => unsafe { entry::restart_on_common_stack(suspend) },
         Exit::RunFatalProgram => run_fatal_program(),
         Exit::Halt => cpu::halt(),
     }
@@ -158,7 +160,7 @@ fn do_not_return(exit: Exit) -> ! {
 
 /// Stores the monitor in DRAM and turns this core off, which is the last one.
 #[doc(alias = "SaveSecureContextAndSuspend")]
-fn suspend() -> ! {
+extern "C" fn suspend() -> ! {
     // The core that wakes first finds the locks as they are now.
     //
     // SAFETY: No other core runs that could use the stack.

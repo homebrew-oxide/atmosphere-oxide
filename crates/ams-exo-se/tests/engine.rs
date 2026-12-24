@@ -37,8 +37,8 @@ fn exponentiates() {
         key.apply(&mut expected);
 
         setup.driver.set_rsa_key(SLOT, &modulus(), exponent);
-        let mut output = [0; RSA_SIZE];
-        setup.driver.modular_exponentiate(SLOT, &mut output, &base);
+        let mut output = base;
+        setup.driver.modular_exponentiate(SLOT, &mut output);
         assert_eq!(output, expected);
 
         let mut output = [0; RSA_SIZE];
@@ -62,8 +62,8 @@ fn the_secure_world_can_use_locked_rsa_slots() {
     assert_eq!(setup.model.registers().peek(regs::RSA_SECURITY_PERKEY), 1);
     let mut one = [0; RSA_SIZE];
     one[RSA_SIZE - 1] = 1;
-    let mut output = [0; RSA_SIZE];
-    setup.driver.modular_exponentiate(SLOT, &mut output, &one);
+    let mut output = one;
+    setup.driver.modular_exponentiate(SLOT, &mut output);
     assert_eq!(output, one);
 }
 

@@ -219,7 +219,7 @@ impl<P: Platform> Monitor<P> {
             verify_signature(
                 &mut self.devices.engine,
                 &memory.keys().boot_config_rsa_modulus,
-                &config.signature,
+                &mut config.signature,
                 bytemuck::bytes_of(&config.signed_data),
             ) && constant_time_eq(bytemuck::cast_slice(&ecid.0), &config.signed_data.ecid);
         if !is_valid {
@@ -276,7 +276,7 @@ impl<P: Platform> Monitor<P> {
             let is_valid = verify_signature(
                 &mut self.devices.engine,
                 memory.keys().package2_rsa_modulus(is_production),
-                &header.signature,
+                &mut header.signature,
                 bytemuck::bytes_of(&header.meta),
             );
             self.check(

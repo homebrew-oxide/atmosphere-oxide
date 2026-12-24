@@ -258,6 +258,24 @@ pub unsafe extern "C" fn power_off() -> ! {
     )
 }
 
+/// Continues with `function` on the empty common stack.
+///
+/// # Safety
+///
+/// No other core may run, and nobody may need what is on the common stack or on
+/// the one of this core.
+#[doc(alias = "PivotStackAndInvoke")]
+#[unsafe(naked)]
+pub unsafe extern "C" fn restart_on_common_stack(function: extern "C" fn() -> !) -> ! {
+    naked_asm!(
+        "ldr x1, ={common_stack}",
+        "mov sp, x1",
+        "br x0",
+        ".ltorg",
+        common_stack = const stack::CORE012_SMC,
+    )
+}
+
 /// Lets the other cores use the common stack, if this core has it. This changes
 /// only `x0`.
 ///
