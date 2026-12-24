@@ -27,8 +27,8 @@ mod mount;
 mod offsets;
 mod patch;
 mod patrol;
-mod version;
 
+pub use ams_common::FsVersion;
 pub use config::{Config, ConfigPaths, NintendoPaths, PATH_SIZE, Storage};
 pub use dma::{DmaWindow, WINDOW_COUNT, find_bounce_space, find_window};
 pub use fatal::{FatalReason, ReportBuffer};
@@ -39,4 +39,3 @@ pub use image::{
 pub use mount::{FILE_PATH_SIZE, ImageMemory, MAX_EXTENTS, MAX_FILES, MountError};
 pub use offsets::{FsOffsets, PathReference};
 pub use patch::{HookAddresses, MAX_PATCHES, NOP, Patch, PatchError, PatchPlan};
-pub use version::FsVersion;

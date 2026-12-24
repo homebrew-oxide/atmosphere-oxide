@@ -11,7 +11,6 @@ ams-common.workspace = true
 ams-compression.workspace = true
 ams-crypto.workspace = true
 ams-dd.workspace = true
-ams-emummc.workspace = true
 ams-exo-boot.workspace = true
 ams-exo-se.workspace = true
 ams-exo-soc.workspace = true

@@ -649,7 +649,6 @@ dependencies = [
  "ams-compression",
  "ams-crypto",
  "ams-dd",
- "ams-emummc",
  "ams-exo-boot",
  "ams-exo-mock",
  "ams-exo-se",

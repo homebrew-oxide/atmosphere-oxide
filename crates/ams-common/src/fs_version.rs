@@ -2,7 +2,7 @@
 // Copyright (c) 2019 m4xw <m4x@m4xw.net>
 // Copyright (c) 2019 Atmosphere-NX
 
-use ams_common::TargetFirmware;
+use crate::TargetFirmware;
 
 /// The versions of the file system process.
 ///

@@ -3,7 +3,7 @@
 
 //! Recognizes the file system process and knows what to change in it.
 
-use ams_emummc::FsVersion;
+use ams_common::FsVersion;
 use ams_exo_se::Sha256Hash;
 
 use crate::process::Patch;

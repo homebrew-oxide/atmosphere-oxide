@@ -1,6 +1,6 @@
 [package]
 name = "ams-common"
-description = "Release and system versions and the crash report layout"
+description = "Versions of the release, the system and its file system process, and the crash report layout"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

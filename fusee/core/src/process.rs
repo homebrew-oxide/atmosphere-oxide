@@ -5,9 +5,8 @@
 
 use core::ops::Range;
 
-use ams_common::TargetFirmware;
+use ams_common::{FsVersion, TargetFirmware};
 use ams_compression::blz;
-use ams_emummc::FsVersion;
 use ams_exo_boot::{BOOTLOADER_VERSION, Package2Header, Package2Meta, key_generation};
 use ams_exo_se::Sha256Hash;
 use bytemuck::{Pod, Zeroable};
