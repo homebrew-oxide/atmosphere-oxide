@@ -497,6 +497,11 @@ impl<E: Entry, S: Storage + Clone> BucketTree<E, SubStorage<S>> {
         header.verify()?;
 
         let entry_count = header.entry_count;
+        Self::check_node_size(node_size);
+        let offset_count = Self::offset_count(node_size);
+        if Self::entry_set_count(node_size, entry_count) > offset_count * offset_count {
+            return Err(fs::INVALID_BUCKET_TREE_ENTRY_COUNT);
+        }
         let node_offset = size_of::<BucketTreeHeader>() as i64;
         let node_size_total = Self::node_storage_size(node_size, entry_count);
         let entry_offset = node_offset + node_size_total;

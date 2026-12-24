@@ -102,8 +102,8 @@ impl<S: Storage> BlockCacheBufferedStorage<S> {
 
     /// # Panics
     ///
-    /// Panics if the size of a block is not a power of two, if the size of the data is negative, or if
-    /// there are no cache entries.
+    /// Panics if the size of a block is not a power of two, if the size of the data is negative or does
+    /// not fit into an `i64` as whole blocks, or if there are no cache entries.
     #[doc(alias = "Initialize")]
     pub fn new(
         data: S,
@@ -112,6 +112,7 @@ impl<S: Storage> BlockCacheBufferedStorage<S> {
     ) -> Result<Self> {
         assert!(settings.block_size.is_power_of_two());
         assert!(settings.data_size >= 0 && settings.max_cache_count > 0);
+        assert!(align_up(settings.data_size, settings.block_size as i64) >= 0);
         Ok(Self {
             cache: Mutex::new(BlockCache::new(settings.max_cache_count)?),
             manager,
