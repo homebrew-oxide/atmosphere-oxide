@@ -294,6 +294,9 @@ fn losing_the_core_moves_a_thread() {
     // Without an ideal core, the last one of the mask is used.
     m.with(a, |s| s.set_core_mask(a, -1, 0b0011).unwrap());
     assert_eq!(m.running(1), Some(a));
+    // There is no ideal core to keep.
+    let error = m.with(a, |s| s.set_core_mask(a, -3, 0b0011));
+    assert_eq!(error, Err(svc::INVALID_COMBINATION));
     let error = m.with(a, |s| {
         s.set_core_mask(a, 1, 0b0011).unwrap();
         s.set_core_mask(a, -3, 0b0001)

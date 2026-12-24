@@ -209,9 +209,10 @@ impl Scheduler {
         let entry = self.threads.at_mut(index);
         if ideal_core != IDEAL_CORE_NO_UPDATE {
             entry.virtual_ideal_core = ideal_core;
-        } else if usize::try_from(entry.virtual_ideal_core)
-            .is_ok_and(|core| affinity & 1 << core == 0)
+        } else if !usize::try_from(entry.virtual_ideal_core)
+            .is_ok_and(|core| affinity & 1 << core != 0)
         {
+            // This includes threads without an ideal core.
             return Err(svc::INVALID_COMBINATION);
         }
         entry.virtual_affinity = affinity;
