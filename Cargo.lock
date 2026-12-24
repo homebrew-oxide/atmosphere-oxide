@@ -1312,6 +1312,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "spl"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-key-input",
+ "ams-mem",
+ "ams-os",
+ "ams-results",
+ "ams-runtime",
+ "ams-sf",
+ "ams-sm",
+ "ams-spl",
+ "ams-spl-server",
+]
+
+[[package]]
 name = "syn"
 version = "3.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"

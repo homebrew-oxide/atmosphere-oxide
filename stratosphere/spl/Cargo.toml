@@ -1,0 +1,24 @@
+[package]
+name = "spl"
+description = "The secure platform services, which give programs keys and access to the secure monitor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-common.workspace = true
+ams-mem.workspace = true
+ams-os.workspace = true
+ams-results.workspace = true
+ams-runtime.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-spl.workspace = true
+ams-spl-server.workspace = true
+
+[build-dependencies]
+ams-key-input.workspace = true
+
+[lints]
+workspace = true
