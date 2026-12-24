@@ -262,9 +262,8 @@ impl Directory for PartitionDirectory {
         let count = entries.len().min(indices.len());
         for (entry, index) in entries.iter_mut().zip(indices) {
             let size = meta.entry(index).map(|entry| entry.size.cast_signed());
-            let name = meta
-                .entry_name(index)
-                .ok_or(fs::INVALID_PARTITION_ENTRY_OFFSET)?;
+            // Upstream reads whatever is behind the names. The other files must stay visible.
+            let name = meta.entry_name(index).unwrap_or_default();
             *entry = DirectoryEntry::new(name, DirectoryEntryType::FILE, size.unwrap_or_default());
         }
         *next_index += count;

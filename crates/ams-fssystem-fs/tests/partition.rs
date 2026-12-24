@@ -332,7 +332,10 @@ fn damaged_metadata_has_result_codes() {
     );
     let mut negative = image.clone();
     negative[7] = 0x80;
-    assert_eq!(error(negative, PartitionFormat::Plain), fs::INVALID_SIZE);
+    assert_eq!(
+        error(negative, PartitionFormat::Plain),
+        fs::ALLOCATION_MEMORY_FAILED_IN_PARTITION_FILE_SYSTEM_META_A
+    );
 
     // The name of the last file ends with the metadata. A path that goes on finds it too.
     let file_system = open(image.clone(), PartitionFormat::Plain).unwrap();
@@ -349,11 +352,9 @@ fn damaged_metadata_has_result_codes() {
         .open_directory(Path::ROOT, OpenDirectoryMode::ALL)
         .unwrap();
     let mut entries = [DirectoryEntry::default(); 2];
-    assert_eq!(directory.read(&mut entries[..1]), Ok(1));
-    assert_eq!(
-        directory.read(&mut entries[1..]),
-        Err(fs::INVALID_PARTITION_ENTRY_OFFSET)
-    );
+    assert_eq!(directory.read(&mut entries), Ok(2));
+    assert_eq!(entries[0].name(), b"namelast");
+    assert_eq!(entries[1].name(), b"");
 }
 
 #[test]

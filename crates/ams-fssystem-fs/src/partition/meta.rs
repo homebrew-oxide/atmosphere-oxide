@@ -72,9 +72,10 @@ impl Header {
         if self.signature != format.signature() {
             return Err(format.signature_error());
         }
-        // Upstream has no check here. It then reads outside of the metadata, or it takes the image
-        // for an empty one, depending on the size of the names.
-        let entry_count = usize::try_from(self.entry_count).map_err(|_| fs::INVALID_SIZE)?;
+        // Upstream has no check here. The size wraps around then, and nearly always it is more than
+        // any heap has.
+        let entry_count = usize::try_from(self.entry_count)
+            .map_err(|_| fs::ALLOCATION_MEMORY_FAILED_IN_PARTITION_FILE_SYSTEM_META_A)?;
         let names = size_of::<Self>() + entry_count * format.entry_size();
         Ok((names, names + self.name_table_size as usize))
     }
