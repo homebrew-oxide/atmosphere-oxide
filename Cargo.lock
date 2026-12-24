@@ -1115,6 +1115,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "exosphere-warmboot"
+version = "0.1.0"
+dependencies = [
+ "ams-common",
+ "ams-crypto",
+ "ams-exo-boot",
+ "ams-exo-mock",
+ "ams-exo-se",
+ "ams-exo-se-model",
+ "ams-exo-soc",
+ "ams-reg",
+ "ams-tegra",
+ "ams-util",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"

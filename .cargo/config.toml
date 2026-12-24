@@ -27,8 +27,9 @@ build-exosphere = [
     "-pams-exo-arch",
     "-pexosphere-program",
 ]
-# For the programs of the secure monitor that run on the boot processor. They are
-# parts of the monitor, so they need the same options.
+# For the programs of the secure monitor that run on the boot processor. Their
+# memory is small as well, so they need the same options. Add each of them to
+# the list.
 build-exosphere-bpmp = [
     "build",
     "--target",
@@ -40,9 +41,10 @@ build-exosphere-bpmp = [
     "--config=profile.release.opt-level='s'",
     "--config=profile.release.lto='fat'",
     "--config=profile.release.codegen-units=1",
-    "--features=exosphere-rebootstub/program,exosphere-sc7fw/program",
+    "--features=exosphere-rebootstub/program,exosphere-sc7fw/program,exosphere-warmboot/program",
     "-pexosphere-rebootstub",
     "-pexosphere-sc7fw",
+    "-pexosphere-warmboot",
 ]
 
 # Crash reports follow the frame pointers to find the callers.

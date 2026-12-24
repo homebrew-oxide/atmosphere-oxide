@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (c) Atmosphère-NX
 
-use core::sync::atomic::{Ordering, compiler_fence};
+use core::arch::asm;
 
 use ams_dd::DataCache;
 
@@ -77,8 +77,10 @@ unsafe impl<C: DataCache> DmaMemory for IdentityMemory<C> {
     }
 
     /// The boot processor does not reorder accesses, so only the compiler has
-    /// to be stopped from doing so.
+    /// to be stopped from doing so. A compiler fence would do the same, but on
+    /// ARMv4T it becomes a call of a function that does not exist.
     fn synchronize(&self) {
-        compiler_fence(Ordering::SeqCst);
+        // SAFETY: There is no instruction in it.
+        unsafe { asm!("", options(nostack, preserves_flags)) };
     }
 }
