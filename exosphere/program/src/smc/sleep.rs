@@ -255,7 +255,9 @@ impl<P: Platform> Monitor<P> {
         let (input, output) = memory.secure_memory();
         let data = Output::To { output, input };
         engine.encrypt_aes_cbc(key_slots::TZRAM_SAVE_KEY, KeySize::Bits256, data, &[0; 16]);
-        let mac = engine.aes_cmac(key_slots::TZRAM_SAVE_KEY, KeySize::Bits256, input);
+        // With the key of the encryption, as upstream does it, the MAC would only
+        // depend on the last encrypted block.
+        let mac = engine.aes_cmac(key_slots::TZRAM_SAVE_KEK, KeySize::Bits256, input);
         memory.store_work_memory();
         self.hide_block(
             &CMAC,
@@ -340,6 +342,7 @@ impl<P: Platform> Monitor<P> {
 #[cfg(test)]
 mod tests {
     use ams_crypto::{Aes256, CbcDecryptor, Cmac};
+    use ams_exo_se::AesKeySlot;
     use ams_exo_soc::fuse::HardwareType;
     use bytemuck::Zeroable;
 
@@ -471,12 +474,12 @@ mod tests {
             let words = registers.map(|register| setup.pmc.peek(register).to_le_bytes());
             words.concat().try_into().unwrap()
         };
-        let slot = key_slots::TZRAM_SAVE_KEY.index();
-        let key: [u8; 32] = setup.engine.aes_slot(slot).key;
+        let key = |slot: AesKeySlot| Aes256::new(&setup.engine.aes_slot(slot.index()).key);
         assert_ne!(block(&KEY_SOURCE), [0; 16]);
-        assert_eq!(block(&CMAC), Cmac::mac(Aes256::new(&key), &memory.secure));
+        let mac = Cmac::mac(key(key_slots::TZRAM_SAVE_KEK), &memory.secure);
+        assert_eq!(block(&CMAC), mac);
         let mut data = memory.stored;
-        let mut cbc = CbcDecryptor::new(Aes256::new(&key), &[0; 16]);
+        let mut cbc = CbcDecryptor::new(key(key_slots::TZRAM_SAVE_KEY), &[0; 16]);
         cbc.decrypt_blocks(data.as_chunks_mut().0);
         assert_eq!(data, memory.secure);
 
