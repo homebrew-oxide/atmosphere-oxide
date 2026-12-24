@@ -69,6 +69,7 @@ ams-fusee-mtc = { path = "fusee/mtc" }
 ams-fusee-sdram = { path = "fusee/sdram" }
 ams-gdb-server = { path = "crates/ams-gdb-server" }
 ams-gpio = { path = "crates/ams-gpio" }
+ams-htc = { path = "crates/ams-htc" }
 ams-htclow = { path = "crates/ams-htclow" }
 ams-htclow-mock = { path = "crates/ams-htclow-mock" }
 ams-i2c = { path = "crates/ams-i2c" }

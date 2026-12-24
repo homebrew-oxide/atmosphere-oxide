@@ -4,9 +4,9 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
-use ams_htclow::ChannelKey;
+use ams_htclow::{ChannelKey, Manager};
 
-use crate::host::{DATA, ERROR, Host, MAX_DATA, Packet};
+use crate::host::{DATA, ERROR, Host, MAX_DATA, Packet, connect_services};
 
 /// The computer lets the console send as much as it wants.
 const SHARE: u64 = u64::MAX / 2;
@@ -85,10 +85,19 @@ pub struct Computer {
 }
 
 impl Computer {
-    /// Plugs in and does the handshake, for which all service channels must connect.
-    pub fn connect(host: &'static Host) -> Self {
+    /// Plugs in and does the handshake.
+    ///
+    /// This needs all service channels. The ones in `others` are not part of the test.
+    pub fn connect(manager: &'static Manager, host: &'static Host, others: &[ChannelKey]) -> Self {
+        for key in others {
+            manager.channel(*key).close();
+        }
         host.start();
+        let threads = connect_services(manager, others);
         host.ready();
+        for thread in threads {
+            thread.join();
+        }
         Self {
             host,
             streams: HashMap::new(),

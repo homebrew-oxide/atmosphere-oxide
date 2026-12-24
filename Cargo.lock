@@ -526,6 +526,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-htc"
+version = "0.1.0"
+dependencies = [
+ "ams-htclow",
+ "ams-htclow-mock",
+ "ams-mem",
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-svc",
+ "ams-svc-user",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-htclow"
 version = "0.1.0"
 dependencies = [
