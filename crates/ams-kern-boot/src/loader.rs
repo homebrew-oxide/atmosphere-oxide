@@ -31,9 +31,9 @@ const INITIAL_PROCESSES_MAGIC: u32 = u32::from_le_bytes(*b"INI1");
 const INITIAL_PROCESSES_HEADER_SIZE: usize = 0x10;
 
 const CODE_AND_DATA: Attributes = normal(Access::KernelReadWriteExecute);
-const CODE: Attributes = normal(Access::KernelReadExecute);
+pub(crate) const CODE: Attributes = normal(Access::KernelReadExecute);
 const CONSTANTS: Attributes = normal(Access::KernelRead);
-const DATA: Attributes = normal(Access::KernelReadWrite);
+pub(crate) const DATA: Attributes = normal(Access::KernelReadWrite);
 
 const fn normal(access: Access) -> Attributes {
     Attributes::new(access, MemoryType::Normal, Shareability::Inner, true)
@@ -91,7 +91,7 @@ pub struct Input {
 /// A kernel that can run.
 #[derive(Debug)]
 pub struct Loaded {
-    tables: Tables,
+    pub(crate) tables: Tables,
     /// Where the kernel was at first.
     original: PhysicalAddress,
     /// Where the kernel is for itself.

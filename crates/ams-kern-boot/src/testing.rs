@@ -23,8 +23,10 @@ pub struct Simulated {
     pages: Vec<Option<Box<Page>>>,
     seed: u64,
     /// These are set after the memory management unit is on. Then only memory
-    /// can be used that has the same virtual address.
+    /// can be used whose virtual address has the right [distance](Self::distance).
     pub registers: Option<SystemRegisters>,
+    /// The distance to the virtual addresses, if they are not the same anymore.
+    pub distance: u64,
     /// Ranges whose instructions the processor can see.
     pub instructions: Vec<(PhysicalAddress, usize)>,
 }
@@ -40,6 +42,7 @@ impl Simulated {
             pages: (0..size / PAGE_SIZE).map(|_| None).collect(),
             seed: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15),
             registers: None,
+            distance: 0,
             instructions: Vec::new(),
         }
     }
@@ -62,10 +65,17 @@ impl Simulated {
         let Some(registers) = self.registers else {
             return;
         };
-        let mut table = PhysicalAddress::new(registers.ttbr0);
+        let virtual_address = address.get().wrapping_add(self.distance);
+        let is_high = virtual_address >> 63 != 0;
+        let root = if is_high {
+            registers.ttbr1
+        } else {
+            registers.ttbr0
+        };
+        let mut table = PhysicalAddress::new(root);
         let mut level = Level::L1;
         let entry = loop {
-            let index = level.index_of(address.get());
+            let index = level.index_of(virtual_address);
             let entry = Entry::from_raw(self.load(table + index * WORD_SIZE));
             match level.child() {
                 Some(child) if entry.is_mapped_table() => {

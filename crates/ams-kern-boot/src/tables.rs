@@ -349,6 +349,28 @@ impl Tables {
     /// All of the memory must also be mapped where it is.
     #[doc(alias = "PhysicallyRandomize")]
     pub fn shuffle(&mut self, machine: &mut impl Machine, address: VirtualAddress, size: usize) {
+        self.swap_blocks(machine, address, size, true);
+        let start = self.physical_start(machine, address, size);
+        machine.store_instructions(start, size);
+    }
+
+    /// Swaps blocks of the same size at random in memory that nothing uses yet.
+    pub fn shuffle_unused(
+        &mut self,
+        machine: &mut impl Machine,
+        address: VirtualAddress,
+        size: usize,
+    ) {
+        self.swap_blocks(machine, address, size, false);
+    }
+
+    fn swap_blocks(
+        &mut self,
+        machine: &mut impl Machine,
+        address: VirtualAddress,
+        size: usize,
+        with_content: bool,
+    ) {
         for kind in KINDS {
             let nth = |machine: &_, index| {
                 self.blocks(machine, address, size)
@@ -364,12 +386,10 @@ impl Tables {
                 let other = random_between(machine, index as u64, count as u64 - 1) as usize;
                 if index != other {
                     let blocks = [nth(machine, index), nth(machine, other)];
-                    swap(machine, blocks);
+                    swap(machine, blocks, with_content);
                 }
             }
         }
-        let start = self.physical_start(machine, address, size);
-        machine.store_instructions(start, size);
     }
 
     /// Removes everything from the lower half except device memory.
@@ -382,12 +402,13 @@ impl Tables {
 }
 
 #[doc(alias = "SwapBlocks")]
-fn swap(machine: &mut impl Machine, [first, second]: [Block; 2]) {
+fn swap(machine: &mut impl Machine, [first, second]: [Block; 2], with_content: bool) {
     let kind = first.kind;
     first.slot.store(machine, kind, None);
     second.slot.store(machine, kind, None);
     machine.invalidate_tlb();
-    for offset in (0..kind.size()).step_by(WORD_SIZE) {
+    let content_size = if with_content { kind.size() } else { 0 };
+    for offset in (0..content_size).step_by(WORD_SIZE) {
         let (one, other) = (first.physical + offset, second.physical + offset);
         let word = machine.read(one);
         let other_word = machine.read(other);
@@ -644,6 +665,22 @@ mod tests {
         }
         orders.dedup();
         assert!(orders.len() > 1);
+    }
+
+    #[test]
+    fn unused_memory_is_shuffled_without_its_content() {
+        let mut fixture = Fixture::new();
+        let size = 0x2_0000;
+        fixture.map(BASE + 0x1000, START + 0x3000, size, DATA);
+        fixture.machine.write(START + 0x5008, 7);
+        let address = VirtualAddress::new(BASE + 0x1000);
+        let tables = &mut fixture.tables;
+        tables.shuffle_unused(&mut fixture.machine, address, size);
+        let start = tables.physical_start(&fixture.machine, address, size);
+        assert_eq!(start, START + 0x3000);
+        assert_eq!(fixture.machine.read(START + 0x5008), 7);
+        assert_ne!(fixture.physical(address.get()), start);
+        assert!(fixture.machine.instructions.is_empty());
     }
 
     #[test]

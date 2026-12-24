@@ -870,8 +870,11 @@ dependencies = [
 name = "ams-kern-boot"
 version = "0.1.0"
 dependencies = [
+ "ams-common",
  "ams-kern-arch",
  "ams-kern-core",
+ "ams-kern-memory",
+ "ams-util",
  "bytemuck",
 ]
 
