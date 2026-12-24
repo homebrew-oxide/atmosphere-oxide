@@ -845,6 +845,7 @@ dependencies = [
 name = "ams-mem"
 version = "0.1.0"
 dependencies = [
+ "ams-crypto",
  "ams-lmem",
  "ams-os",
  "ams-svc-user",

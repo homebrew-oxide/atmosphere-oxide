@@ -20,7 +20,9 @@ mod standard_allocator;
 mod static_heap;
 #[allow(unsafe_code)]
 mod static_memory;
+#[allow(unsafe_code)]
+mod thread_cache;
 
-pub use standard_allocator::StandardAllocator;
+pub use standard_allocator::{AllocatorSummary, StandardAllocator};
 pub use static_heap::{NoHeap, StaticHeap};
 pub use static_memory::StaticMemory;

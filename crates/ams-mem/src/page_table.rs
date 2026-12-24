@@ -7,6 +7,8 @@
 //! divided into chunks of the same size. The first page of a span says which, and the last page of a
 //! free span says where it starts, so a span finds both of its neighbors.
 
+use core::sync::atomic::{AtomicU8, Ordering::Relaxed};
+
 /// The size of a page of the allocator.
 pub const PAGE_SIZE: usize = 0x1000;
 
@@ -34,9 +36,19 @@ macro_rules! classes {
     };
 }
 
-/// The sizes of chunks, and how many pages waste little space with them.
+/// The number of classes for blocks.
+pub const CLASS_COUNT: usize = CLASSES.len() - 1;
+
+/// The class for blocks that the allocator needs itself.
+const SYSTEM_CLASS: usize = CLASS_COUNT;
+
+/// The size of the blocks of [`PageTable::allocate_system_block`].
+pub const MAX_SYSTEM_BLOCK_SIZE: usize = CLASSES[SYSTEM_CLASS].chunk_size;
+
+/// The sizes of chunks, and how many pages waste little space with them. The last one is for the
+/// allocator itself.
 #[doc(alias = "ClassInfos")]
-const CLASSES: [Class; 56] = classes! {
+const CLASSES: [Class; 57] = classes! {
     1, 0x010; 1, 0x020; 3, 0x030; 1, 0x040; 1, 0x050; 3, 0x060; 2, 0x070; 1, 0x080;
     3, 0x090; 2, 0x0A0; 1, 0x0B0; 3, 0x0C0; 3, 0x0D0; 1, 0x0E0; 1, 0x0F0; 1, 0x100;
     1, 0x110; 1, 0x120; 3, 0x130; 3, 0x140; 1, 0x150; 2, 0x160; 1, 0x170; 3, 0x180;
@@ -44,9 +56,16 @@ const CLASSES: [Class; 56] = classes! {
     2, 0x220; 1, 0x240; 3, 0x260; 2, 0x270; 3, 0x280; 1, 0x2A0; 3, 0x2D0; 2, 0x2E0;
     3, 0x300; 1, 0x330; 3, 0x360; 2, 0x380; 3, 0x3B0; 1, 0x400; 3, 0x450; 2, 0x490;
     3, 0x4C0; 1, 0x550; 3, 0x600; 2, 0x660; 3, 0x6D0; 1, 0x800; 3, 0x990; 2, 0xAA0;
+    1, 0x400;
 };
 
-const MAX_CHUNK_SIZE: usize = CLASSES[CLASSES.len() - 1].chunk_size;
+const MAX_CHUNK_SIZE: usize = CLASSES[CLASS_COUNT - 1].chunk_size;
+
+/// Returns the size of the chunks of a class.
+#[doc(alias = "GetChunkSize")]
+pub fn chunk_size(class: usize) -> usize {
+    CLASSES[class].chunk_size
+}
 
 /// The first class with chunks of at least a multiple of the granularity.
 #[doc(alias = "SizeToClass")]
@@ -66,12 +85,12 @@ const FIRST_CLASS: [u8; MAX_CHUNK_SIZE / CHUNK_GRANULARITY + 1] = {
 
 /// Returns the classes for blocks of the given layout. The first one is the best.
 #[doc(alias = "GetClassFromSize")]
-fn classes(size: usize, align: usize) -> impl Iterator<Item = usize> {
+pub fn classes(size: usize, align: usize) -> impl Iterator<Item = usize> {
     let index = size.div_ceil(CHUNK_GRANULARITY);
     let first = FIRST_CLASS
         .get(index)
-        .map_or(CLASSES.len(), |class| usize::from(*class));
-    (first..CLASSES.len()).filter(move |class| CLASSES[*class].chunk_size.is_multiple_of(align))
+        .map_or(CLASS_COUNT, |class| usize::from(*class));
+    (first..CLASS_COUNT).filter(move |class| CLASSES[*class].chunk_size.is_multiple_of(align))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,6 +199,9 @@ fn free_list(count: usize) -> usize {
 #[derive(Debug)]
 pub struct PageTable<'a> {
     pages: &'a mut [Page],
+    /// One more than the class of the chunks in a page, or zero if it has none for blocks. This can
+    /// be read without the table.
+    page_classes: &'a [AtomicU8],
     /// The number of the first page if they are counted from the address zero.
     first_number: usize,
     free: [List; FREE_LISTS],
@@ -208,6 +230,7 @@ impl<'a> PageTable<'a> {
     pub const fn empty() -> PageTable<'static> {
         PageTable {
             pages: &mut [],
+            page_classes: &[],
             first_number: 0,
             free: [List::EMPTY; FREE_LISTS],
             has_free: [0; FREE_LISTS / 64],
@@ -215,13 +238,16 @@ impl<'a> PageTable<'a> {
         }
     }
 
-    /// Manages pages of which all are free. The first one starts at `address`.
-    pub fn new(pages: &'a mut [Page], address: usize) -> Self {
+    /// Manages pages of which all are free. The first one starts at `address`. There must be a zero
+    /// in `page_classes` for each of them.
+    pub fn new(pages: &'a mut [Page], page_classes: &'a [AtomicU8], address: usize) -> Self {
         let count = pages.len();
         assert!(address.is_multiple_of(PAGE_SIZE) && (1..NONE as usize).contains(&count));
+        assert_eq!(count, page_classes.len());
         pages.fill(Page::EMPTY);
         let mut table = Self {
             pages,
+            page_classes,
             first_number: address / PAGE_SIZE,
             ..PageTable::empty()
         };
@@ -233,20 +259,40 @@ impl<'a> PageTable<'a> {
         self.pages.is_empty()
     }
 
+    pub fn page_classes(&self) -> &'a [AtomicU8] {
+        self.page_classes
+    }
+
+    /// Allocates a block of a class, and of no other one.
+    pub fn allocate_from(&mut self, class: usize) -> Option<usize> {
+        let index = self.partly_used[class].first();
+        let index = index.or_else(|| self.add_chunks(class))?;
+        Some(self.allocate_chunk(index))
+    }
+
+    /// Allocates a block for the allocator itself, which all other functions ignore.
+    #[doc(alias = "CacheSmallMemoryForSystem")]
+    pub fn allocate_system_block(&mut self) -> Option<usize> {
+        self.allocate_from(SYSTEM_CLASS)
+    }
+
+    pub fn free_system_block(&mut self, offset: usize) {
+        let index = offset / PAGE_SIZE;
+        assert_eq!(usize::from(self.pages[index].class), SYSTEM_CLASS);
+        self.free_chunk(index, offset % PAGE_SIZE / MAX_SYSTEM_BLOCK_SIZE);
+    }
+
     /// Allocates a block and returns its offset. The alignment is the one of the address.
     ///
     /// Blocks up to a few kilobytes are chunks, and others are whole pages.
     pub fn allocate(&mut self, size: usize, align: usize) -> Option<usize> {
         if let Some(best) = classes(size, align).next() {
-            // Without room for new spans, larger chunks are better than nothing.
-            let index = self.partly_used[best]
-                .first()
-                .or_else(|| self.add_chunks(best))
-                .or_else(|| {
-                    let mut usable = classes(size, align);
-                    usable.find_map(|class| self.partly_used[class].first())
-                })?;
-            return Some(self.allocate_chunk(index));
+            return self.allocate_from(best).or_else(|| {
+                // Without room for new spans, larger chunks are better than nothing.
+                let mut usable = classes(size, align);
+                let index = usable.find_map(|class| self.partly_used[class].first())?;
+                Some(self.allocate_chunk(index))
+            });
         }
         let count = size.div_ceil(PAGE_SIZE).max(1);
         let index = self.allocate_pages(count, align.div_ceil(PAGE_SIZE))?;
@@ -307,7 +353,7 @@ impl<'a> PageTable<'a> {
             let start = index * PAGE_SIZE;
             match page.kind {
                 Kind::Large => f(start, page.span as usize * PAGE_SIZE),
-                Kind::Chunks => {
+                Kind::Chunks if usize::from(page.class) != SYSTEM_CLASS => {
                     let Class { chunk_size, .. } = self.class(index);
                     for chunk in (0..self.class(index).chunks()).filter(|chunk| page.has(*chunk)) {
                         f(start + chunk * chunk_size, chunk_size);
@@ -329,7 +375,7 @@ impl<'a> PageTable<'a> {
                     statistics.total_free_size += size;
                     statistics.largest_free_size = statistics.largest_free_size.max(size);
                 }
-                Kind::Chunks => {
+                Kind::Chunks if usize::from(page.class) != SYSTEM_CLASS => {
                     let class = self.class(index);
                     let used = usize::from(page.used_chunks);
                     if used < class.chunks() {
@@ -366,7 +412,8 @@ impl<'a> PageTable<'a> {
         let Class { chunk_size, .. } = self.class(index);
         let offset = offset - index * PAGE_SIZE;
         let chunk = offset / chunk_size;
-        let is_block = offset.is_multiple_of(chunk_size)
+        let is_block = usize::from(self.pages[index].class) != SYSTEM_CLASS
+            && offset.is_multiple_of(chunk_size)
             && chunk < self.class(index).chunks()
             && self.pages[index].has(chunk);
         is_block.then_some(Place::Chunk { index, chunk })
@@ -387,7 +434,16 @@ impl<'a> PageTable<'a> {
         page.used_chunks = 0;
         page.chunks = [0; WORDS];
         self.partly_used[class].add(self.pages, index);
+        if class != SYSTEM_CLASS {
+            self.set_page_classes(index, count, class as u8 + 1);
+        }
         Some(index)
+    }
+
+    fn set_page_classes(&self, index: usize, count: usize, value: u8) {
+        for class in &self.page_classes[index..index + count] {
+            class.store(value, Relaxed);
+        }
     }
 
     /// Takes the first free chunk of a span that has one.
@@ -430,6 +486,7 @@ impl<'a> PageTable<'a> {
             for page in &mut self.pages[index..index + count] {
                 page.kind = Kind::Inside;
             }
+            self.set_page_classes(index, count, 0);
             self.add_free(index, count);
         }
     }
@@ -594,6 +651,12 @@ mod tests {
                     }
                     kind => panic!("{kind:?} is not the start of a span"),
                 }
+                let class = match page.kind {
+                    Kind::Chunks if usize::from(page.class) != SYSTEM_CLASS => page.class + 1,
+                    _ => 0,
+                };
+                let mut classes = self.page_classes[index..index + count].iter();
+                assert!(classes.all(|value| value.load(Relaxed) == class));
             }
             assert_eq!(expected, self.pages.len());
 
@@ -625,6 +688,10 @@ mod tests {
         }
     }
 
+    fn page_classes(count: usize) -> Vec<AtomicU8> {
+        (0..count).map(|_| AtomicU8::new(0)).collect()
+    }
+
     #[test]
     fn classes_match_their_sizes() {
         for size in 0..=MAX_CHUNK_SIZE {
@@ -641,8 +708,9 @@ mod tests {
     /// Random operations against a model of the blocks.
     fn stress(page_count: usize, first_number: usize, seed: u32, sizes: fn(u64) -> usize) {
         let mut pages = vec![Page::EMPTY; page_count];
+        let page_classes = page_classes(page_count);
         let base = first_number * PAGE_SIZE;
-        let mut table = PageTable::new(&mut pages, base);
+        let mut table = PageTable::new(&mut pages, &page_classes, base);
         let mut generator = TinyMt::from_seed(seed);
         let mut model: BTreeMap<usize, usize> = BTreeMap::new();
         let is_free = |model: &BTreeMap<usize, usize>, offset: usize, size: usize| {
@@ -731,7 +799,8 @@ mod tests {
     #[test]
     fn takes_the_smallest_gap() {
         let mut pages = [Page::EMPTY; 20];
-        let mut table = PageTable::new(&mut pages, PAGE_SIZE);
+        let page_classes = page_classes(20);
+        let mut table = PageTable::new(&mut pages, &page_classes, PAGE_SIZE);
         let offsets =
             [4, 1, 2, 1, 2, 1].map(|count| table.allocate(count * PAGE_SIZE, 16).unwrap());
         for index in [0, 2, 4] {
@@ -755,13 +824,39 @@ mod tests {
     #[test]
     fn uses_larger_chunks_if_nothing_else_is_left() {
         let mut pages = [Page::EMPTY; 1];
-        let mut table = PageTable::new(&mut pages, 0);
+        let page_classes = page_classes(1);
+        let mut table = PageTable::new(&mut pages, &page_classes, 0);
         assert_eq!(table.allocate(0x100, 16), Some(0));
         assert_eq!(table.allocate(0x20, 0x20), Some(0x100));
         assert_eq!(table.size(0x100), Some(0x100));
         assert_eq!(table.allocate(0x101, 16), None);
         assert_eq!(table.statistics().total_free_size, 0xE00);
         assert_eq!(table.statistics().largest_free_size, 0);
+    }
+
+    #[test]
+    fn system_blocks_are_invisible() {
+        let mut pages = [Page::EMPTY; 3];
+        let page_classes = page_classes(3);
+        let mut table = PageTable::new(&mut pages, &page_classes, PAGE_SIZE);
+        let system: Vec<_> = std::iter::from_fn(|| table.allocate_system_block())
+            .take(5)
+            .collect();
+        let block = table.allocate(MAX_SYSTEM_BLOCK_SIZE, 16).unwrap();
+        table.check();
+        assert_eq!(
+            table.blocks().into_iter().collect::<Vec<_>>(),
+            [(block, 0x400)]
+        );
+        assert_eq!(table.statistics().total_free_size, 3 * 0x400);
+        for offset in system {
+            assert_eq!(table.size(offset), None);
+            assert!(!table.free(offset));
+            table.free_system_block(offset);
+            table.check();
+        }
+        assert!(table.free(block));
+        assert_eq!(table.statistics().largest_free_size, 3 * PAGE_SIZE);
     }
 
     #[test]
