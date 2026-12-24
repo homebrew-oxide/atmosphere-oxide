@@ -404,7 +404,6 @@ extern "C-unwind" fn choose_next() -> *const ThreadContext {
         if status.needs_scheduling() {
             continue;
         }
-        status.switch_to(idle.key(), None);
         // SAFETY: Interrupts are only disabled for the switch, which is in a
         // state here in which an interrupt can change everything.
         if let Some(context) = unsafe { cpu::idle(idle.context_pointer()) } {
@@ -445,7 +444,9 @@ fn enter(core: CoreId, next: &'static ThreadControl) {
     let kept = match old_process {
         Some(process) => {
             process.cpu_time.fetch_add(elapsed, Relaxed);
-            (!previous.status().is_termination_requested()).then(|| previous.key())
+            let status = previous.status();
+            (!status.is_termination_requested() && status.is_active_on(core))
+                .then(|| previous.key())
         }
         None => status.previous_thread(),
     };

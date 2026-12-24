@@ -329,3 +329,22 @@ fn threads_know_what_ran_before() {
         run_to_end(&process);
     });
 }
+
+#[test]
+fn idle_time_is_not_what_ran_before() {
+    let kernel = Kernel::new();
+    let log = Log::default();
+    let written = log.clone();
+    kernel.run(move || {
+        let process = new_process(BITS_64, &CALLS, move |_| {
+            thread::sleep(Timeout::At(timer::tick() + 1000));
+            let own = control::current().user_region_address();
+            let last = thread::last_thread().map(|last| last.local_region == own);
+            log.add(format!("{last:?}"));
+        });
+        run_process(&process);
+    });
+    kernel.simulation.base.advance(2000);
+    kernel.run(|| ());
+    assert_eq!(written.take(), ["Ok(true)"]);
+}

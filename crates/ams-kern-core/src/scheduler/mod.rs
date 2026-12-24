@@ -129,11 +129,15 @@ pub struct ThreadStatus {
     termination_requested: AtomicBool,
     raw_state: AtomicU16,
     is_pinned: AtomicBool,
+    /// The core on which the thread is scheduled, or [`NO_CORE`].
+    active_core: AtomicU8,
     current_core: AtomicU32,
     wait_result: AtomicU32,
     synced_index: AtomicI32,
     yield_count: AtomicI64,
 }
+
+const NO_CORE: u8 = u8::MAX;
 
 impl ThreadStatus {
     /// The offset of the [`Dpc`] byte, for the code that returns to user mode.
@@ -144,6 +148,7 @@ impl ThreadStatus {
             dpc: AtomicU8::new(0),
             termination_requested: AtomicBool::new(false),
             is_pinned: AtomicBool::new(false),
+            active_core: AtomicU8::new(core.index() as u8),
             raw_state: AtomicU16::new(RunState::Initialized as u16),
             current_core: AtomicU32::new(core.index() as u32),
             wait_result: AtomicU32::new(ams_results::svc::NO_SYNCHRONIZATION_OBJECT.raw()),
@@ -159,6 +164,7 @@ impl ThreadStatus {
             termination_requested,
             raw_state,
             is_pinned,
+            active_core,
             current_core,
             wait_result,
             synced_index,
@@ -169,6 +175,7 @@ impl ThreadStatus {
             .store(termination_requested.into_inner(), Relaxed);
         self.raw_state.store(raw_state.into_inner(), Relaxed);
         self.is_pinned.store(is_pinned.into_inner(), Relaxed);
+        self.active_core.store(active_core.into_inner(), Relaxed);
         self.current_core.store(current_core.into_inner(), Relaxed);
         self.wait_result.store(wait_result.into_inner(), Relaxed);
         self.synced_index.store(synced_index.into_inner(), Relaxed);
@@ -193,6 +200,12 @@ impl ThreadStatus {
     #[doc(alias = "GetCurrentCore")]
     pub fn current_core(&self) -> CoreId {
         CoreId::new(self.current_core.load(Relaxed) as usize).unwrap_or(CoreId::FIRST)
+    }
+
+    /// Returns whether the thread is scheduled on a core.
+    #[doc(alias = "GetActiveCore")]
+    pub fn is_active_on(&self, core: CoreId) -> bool {
+        self.active_core.load(Relaxed) == core.index() as u8
     }
 
     /// The scheduler of a core calls this before it switches to the thread.
@@ -295,8 +308,8 @@ impl CoreStatus {
         ThreadKey::from_raw(self.current_thread.load(SeqCst))
     }
 
-    /// Publishes a switch. `previous` is the old thread, if it can continue on
-    /// this core and the values in its registers are still there.
+    /// Publishes a switch. `previous` is the last thread of a process on this
+    /// core, if it can continue here.
     pub fn switch_to(&self, thread: ThreadKey, previous: Option<ThreadKey>) {
         let previous = previous.map_or(0, ThreadKey::to_raw);
         self.previous_thread.store(previous, Relaxed);
@@ -401,6 +414,13 @@ impl ThreadEntry {
 
     fn suspension(&self) -> Suspension {
         self.suspend_requested & self.suspend_allowed
+    }
+
+    #[doc(alias = "SetActiveCore")]
+    fn set_core(&mut self, core: Option<CoreId>) {
+        self.core = core;
+        let raw = core.map_or(NO_CORE, |core| core.index() as u8);
+        self.status.active_core.store(raw, Relaxed);
     }
 }
 
@@ -761,9 +781,9 @@ impl Scheduler {
         )
     }
 
-    /// Returns the thread that `core` ran before the current one, if its registers
-    /// are still the last ones of the core. The result does not run before the lock
-    /// is released.
+    /// Returns the last thread of a process that `core` ran before the current one,
+    /// which must run on that core. This is the current thread if the core was only
+    /// idle in between. Any other result does not run before the lock is released.
     pub fn last_thread(&self, process: ProcessKey, core: CoreId) -> Result<ThreadKey> {
         let last = self.core_status[core.index()].previous_thread();
         let last = last.and_then(|key| Some((key, self.threads.get(key)?)));
@@ -772,8 +792,8 @@ impl Scheduler {
             return Err(svc::UNKNOWN_THREAD);
         }
         match self.core_running(key.position()) {
-            Some(_) => Err(svc::NO_THREAD),
-            None => Ok(key),
+            Some(other) if other != core => Err(svc::NO_THREAD),
+            _ => Ok(key),
         }
     }
 
@@ -847,7 +867,9 @@ impl Scheduler {
 
     /// Makes a queued thread move to a core.
     fn migrate(&mut self, index: Index, core: Option<CoreId>, to_front: bool) {
-        let old = core::mem::replace(&mut self.threads.at_mut(index).core, core);
+        let thread = self.threads.at_mut(index);
+        let old = thread.core;
+        thread.set_core(core);
         self.queue
             .change_core(&mut self.threads, index, old, to_front);
     }

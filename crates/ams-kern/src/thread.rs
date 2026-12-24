@@ -516,8 +516,8 @@ pub fn last_thread() -> Result<LastThread> {
     let key = guard.last_thread(process.key(), cpu::current_core())?;
     let last = thread::at(key.index());
     Ok(LastThread {
-        // SAFETY: The thread belongs to a process. It does not run while the
-        // scheduler is locked.
+        // SAFETY: The thread belongs to a process. It is the current one or does not
+        // run while the scheduler is locked.
         context: unsafe { last.last_context() },
         local_region: last.user_region_address(),
         is_in_call: last.current_call().is_some(),

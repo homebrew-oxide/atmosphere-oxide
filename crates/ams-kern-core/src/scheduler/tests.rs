@@ -155,6 +155,7 @@ impl Machine {
                 let thread = s.threads.at(index);
                 assert_eq!(thread.raw_state, RawState::RUNNABLE);
                 assert_eq!(thread.core, Some(core));
+                assert!(thread.status.is_active_on(core));
                 assert!(previous <= Some(thread.priority));
                 previous = Some(thread.priority);
                 next = s.queue.scheduled_next(&s.threads, core, index);

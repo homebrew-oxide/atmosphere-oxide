@@ -241,7 +241,7 @@ impl Scheduler {
         }
         let old_core = thread.core;
         if old_core.is_some_and(|core| !cores.affinity.contains(core)) {
-            thread.core = cores.fallback();
+            thread.set_core(cores.fallback());
         }
         self.affinity_changed(index, old.affinity, old_core);
     }
@@ -289,7 +289,8 @@ impl Scheduler {
         thread.status.is_pinned.store(true, Relaxed);
         thread.migration_disables += 1;
         thread.original_cores = thread.cores;
-        let old_core = thread.core.replace(core);
+        let old_core = thread.core;
+        thread.set_core(Some(core));
         thread.cores = Cores {
             ideal: Some(core),
             affinity: CoreMask::only(core),
