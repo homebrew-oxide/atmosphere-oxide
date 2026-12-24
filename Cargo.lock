@@ -764,6 +764,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-htc-server"
+version = "0.1.0"
+dependencies = [
+ "ams-htc",
+ "ams-htcfs",
+ "ams-htclow",
+ "ams-htclow-mock",
+ "ams-os",
+ "ams-psc",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+ "ams-tma",
+]
+
+[[package]]
+name = "ams-htc-tenv"
+version = "0.1.0"
+dependencies = [
+ "ams-os",
+ "ams-results",
+ "ams-sf",
+ "ams-sm",
+ "ams-svc-user",
+ "bytemuck",
+]
+
+[[package]]
 name = "ams-htcfs"
 version = "0.1.0"
 dependencies = [

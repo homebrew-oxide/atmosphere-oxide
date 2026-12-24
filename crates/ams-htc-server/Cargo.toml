@@ -1,0 +1,25 @@
+[package]
+name = "ams-htc-server"
+description = "Server of the service for a development computer, and its preparation for sleep"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-htc.workspace = true
+ams-htcfs.workspace = true
+ams-htclow.workspace = true
+ams-os.workspace = true
+ams-psc.workspace = true
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+ams-tma.workspace = true
+
+[dev-dependencies]
+ams-htclow-mock.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true

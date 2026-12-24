@@ -1,0 +1,20 @@
+[package]
+name = "ams-htc-tenv"
+description = "The service for variables of programs that a development computer starts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-results.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+bytemuck.workspace = true
+
+[dev-dependencies]
+ams-os.workspace = true
+ams-svc-user.workspace = true
+
+[lints]
+workspace = true

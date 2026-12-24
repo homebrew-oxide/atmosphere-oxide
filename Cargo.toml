@@ -74,6 +74,8 @@ ams-gpio = { path = "crates/ams-gpio" }
 ams-hid = { path = "crates/ams-hid" }
 ams-host-socket = { path = "crates/ams-host-socket" }
 ams-htc = { path = "crates/ams-htc" }
+ams-htc-server = { path = "crates/ams-htc-server" }
+ams-htc-tenv = { path = "crates/ams-htc-tenv" }
 ams-htcfs = { path = "crates/ams-htcfs" }
 ams-htclow = { path = "crates/ams-htclow" }
 ams-htclow-mock = { path = "crates/ams-htclow-mock" }
