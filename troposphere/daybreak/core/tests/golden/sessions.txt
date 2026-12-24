@@ -1,0 +1,2066 @@
+session error
+config 65000 !2e8
+launch
+frame 500000000 0
+= 3e64157b0e503ca2 0
+
+session outdated
+config 65000 000d000000000000
+launch
+frame 500000000 0
+= 1b619fbc3f8554fc 0
+
+session patched
+config 65000 010b000000000000
+config 65011 14000000
+folder / atmosphere|bootloader|switch|updates|Nintendo|emuMMC|games|backup|config|warmboot_mariko|homebrew|themes|screenshots|movies
+folder /updates/ 17.0.1|18.1.0
+information 00001048010000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 00000000000000000000000000000000000000000000000000000000000000000000000000000000
+config 65004 1
+launch
+frame 500000000 0
+= 499e951c9105c4b7 0
+frame 1000000000 1
+= 97a72305420b13b0 0
+frame 1500000000 0
+= 9ad62bf5ad067457 0
+
+session flow
+config 65000 010b000000000000
+config 65011 14000000
+folder / atmosphere|bootloader|switch|updates|Nintendo|emuMMC|games|backup|config|warmboot_mariko|homebrew|themes|screenshots|movies
+folder /updates/ 17.0.1|18.1.0
+information 00001048010000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 00000000000000000000000000000000000000000000000000000000000000000000000000000000
+launch
+frame 500000000 0
+= 499e951c9105c4b7 0
+frame 1000000000 1
+= ef9082db2b8631e4 0
+frame 1500000000 8000
+= 5c276135ce75263b 0
+frame 2000000000 8000
+= a9b39e0108504a76 0
+frame 2500000000 8000
+= a33c0d8d829255d2 0
+frame 3000000000 8000
+= 8074428d7507e9da 0
+frame 3500000000 8000
+= ca082a4b9635482e 0
+frame 4000000000 8000
+= 995511e741663661 0
+frame 4500000000 8000
+= 3ab90b1e5676ddf2 0
+frame 5000000000 8000
+= 0238f0aeab99255a 0
+frame 5500000000 8000
+= 5ff6d64f706c6c20 0
+frame 6000000000 8000
+= 08d6eb08df84c19f 0
+frame 6500000000 8000
+= 4c1757a270e13f79 0
+frame 7000000000 8000
+= c275af8a0fae3c17 0
+frame 7500000000 1
+= b7472fa01e733ddb 0
+frame 8000000000 8000
+= eaaa425b00f177c2 0
+frame 8500000000 1
+> information /updates/18.1.0/
+= d49527cc160d0bbd 0
+frame 9000000000 0
+> validate /updates/18.1.0/
+= 25332b18bb181005 0
+frame 9500000000 0
+= 41d1f8d452a8f6a1 0
+frame 10000000000 1
+= 52164092f67fb2ba 0
+frame 10500000000 1
+= 214ddd48703fa216 0
+frame 11000000000 0
+= 4f7fcd096de568d4 0
+frame 11500000000 1
+> home
+= c65be0e3833793a3 0
+frame 12000000000 0
+= d20c4d7e61151ce9 0
+rc wait ea01
+progress 420 1000
+frame 12500000000 0
+= 53657a97727cc8b6 0
+frame 13000000000 0
+= 7f72743eea12ba0f 0
+frame 13500000000 0
+= 77a4e4ee03824f7e 0
+frame 14000000000 0
+= 1663f4b6e10a272f 0
+rc wait 0
+prepared 1
+progress 1000 1000
+frame 14500000000 0
+= 76a683205b8d9ad0 0
+frame 15000000000 0
+= b3932d7364f41b72 0
+frame 15500000000 0
+= c238259af1231e9c 0
+frame 16000000000 1000
+= f69c3038024ae0b4 0
+frame 16500000000 1
+= 006f7649200be448 0
+
+session factory
+config 65000 010b000000000000
+config 65011 14000000
+folder / atmosphere|bootloader|switch|updates|Nintendo|emuMMC|games|backup|config|warmboot_mariko|homebrew|themes|screenshots|movies
+folder /updates/ 17.0.1|18.1.0
+information 00001048010000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 00000000000000000000000000000000000000000000000000000000000000000000000000000000
+exfat 1
+rc refurbishment 4b59
+launch /updates/18.1.0/
+> information /updates/18.1.0/
+frame 500000000 0
+= 496aae1da0b08086 0
+frame 1000000000 0
+> validate /updates/18.1.0/
+= 2c1bd2444932966c 0
+frame 1500000000 1
+= b1a117f726cfd552 0
+frame 2000000000 1000
+= 2faca310bc2c97c3 0
+frame 2500000000 1
+= 89780219790a0bb5 0
+frame 3000000000 0
+= 4804ad5153d7e35d 0
+frame 3500000000 1
+= 4d1d1bcc94f49bd2 0
+frame 4000000000 0
+= 87ee50543f8d4d78 0
+frame 4500000000 1
+> home
+= f28895c7980b30c0 0
+frame 5000000000 1
+= b7680571974dc3f2 0
+rc wait 0
+prepared 1
+frame 5500000000 0
+> setup 100000 /updates/18.1.0/ 1
+= 07779e29c9370634 0
+frame 6000000000 0
+> prepare
+= bc8e146153df7b10 0
+frame 6500000000 0
+= 1af4a7d80ebe6277 0
+frame 7000000000 0
+> apply
+> refurbishment
+> factory
+= c3d36e2c43e4ed8c 0
+frame 7500000000 0
+= 223acaf25a658d33 0
+frame 8000000000 0
+= b8d79339e419b6d4 0
+frame 8500000000 1
+> reboot
+= 6cf4b3e229131df0 0
+
+session none
+config 65000 010b000000000000
+config 65011 14000000
+folder / atmosphere|bootloader|switch|updates|Nintendo|emuMMC|games|backup|config|warmboot_mariko|homebrew|themes|screenshots|movies
+folder /updates/ 17.0.1|18.1.0
+information 00001048010000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 00000000000000000000000000000000000000000000000000000000000000000000000000000000
+rc information 1a405
+launch /updates/
+> information /updates/
+frame 500000000 0
+= 01d1dccc8e222ba3 0
+frame 1000000000 1
+= bc642b951db656c5 0
+frame 1500000000 0
+= b05cc4cc7470729f 0
+
+session invalid
+config 65000 010b000000000000
+config 65011 14000000
+folder / atmosphere|bootloader|switch|updates|Nintendo|emuMMC|games|backup|config|warmboot_mariko|homebrew|themes|screenshots|movies
+folder /updates/ 17.0.1|18.1.0
+information 00001048010000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 05a401000000000019080000000000010000104801000000a0a1a2a3a4a5a6a7a8a9aaabacadaeaf
+launch /updates/18.1.0/
+> information /updates/18.1.0/
+frame 500000000 0
+= 496aae1da0b08086 0
+frame 1000000000 0
+> validate /updates/18.1.0/
+= 5ad7211e04d9f243 0
+frame 1500000000 0
+= 1a399197b724f73b 0
+frame 2000000000 1
+= 4b4b8c9d0257c156 0
+
+session exfatbad
+config 65000 010b000000000000
+config 65011 14000000
+folder / atmosphere|bootloader|switch|updates|Nintendo|emuMMC|games|backup|config|warmboot_mariko|homebrew|themes|screenshots|movies
+folder /updates/ 17.0.1|18.1.0
+information 00001048010000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 0000000005a4010019080000000000010000105401000000a0a1a2a3a4a5a6a7a8a9aaabacadaeaf
+launch /updates/21.1.0/
+> information /updates/21.1.0/
+frame 500000000 0
+= ff147983c8e71f35 0
+frame 1000000000 0
+> validate /updates/21.1.0/
+= 7139f049912da33b 0
+frame 1500000000 1
+= 0987f22d8ae96dc0 0
+frame 2000000000 1
+= 82432bbfd0c97b4c 0
+frame 2500000000 1
+= e114cf4aa9249442 0
+frame 3000000000 0
+= 9ebec175e13c92b9 0
+
+session 0053
+config 65000 000d000000000000
+nso 0
+config 5 2
+config 65004 0
+config 65007 0
+config 65011 7f000000
+folder / B|firmware 18.1.01
+folder /B/
+exfat 0
+information 00001048010000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 050800000000000098703a67e17b62fb00000000010200001ad4105591644047be793927f6a02b17
+rc apply 295e64
+rc wait ea01
+progress 0 0
+launch
+frame 27768784 0 750,370 407,548
+= d8ad2c7b04e2fbcf 0
+frame 282411976 1 761,436 381,597
+= b629c4943f69fee1 1
+progress 83 100
+frame 485187843 1
+= 590da6a50cc841e7 1
+frame 652207807 1 500,620
+= 50a7e653e198ea53 1
+prepared 1
+frame 888060900 1
+= a41e13544faca57c 1
+frame 931704586 0
+= 516446ea5c629b8c 1
+frame 1069832916 4000
+= 98c5f4a04fff265e 1
+rc wait 0
+frame 1154753142 1
+= 98c5f4a04fff265e 1
+frame 1358070801 2
+= 55e842cd3bc311fa 1
+frame 1615808816 1
+= 590da6a50cc841e7 1
+
+session 0077
+config 65000 000e000000000000
+nso 0
+config 5 1
+config 65004 0
+config 65007 0
+config 65011 7f000000
+folder / 日本語0|..1
+folder /日本語0/
+folder /..1/
+exfat 1
+information f024b288000000000700000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 000000000000000039d93b3393b17db2d6fc628f0102000058f066984c724ab46130eb89b0518813
+rc wait 401
+progress 0 100
+launch
+frame 216934507 0 787,13
+= fff792bd3e4cf78b 0
+frame 235777058 1 789,151
+= 8f6fe68f197b418f 0
+rc wait 0
+frame 498239603 1
+> information /..1/
+= 9032c4a19c0c1b41 0
+frame 547537757 1 400,360
+> validate /..1/
+= 588de4c208f8ab0f 0
+frame 676336249 1 400,360
+> home
+= 762e9b5139c0f169 0
+progress 107 0
+frame 749149246 1
+= 881b9ee520c3cc1d 0
+frame 874426758 0
+> setup 100000 /..1/ 0
+= f27a971ecf7feeb3 0
+frame 1098472035 1000 589,464
+> prepare
+= 1de47f91522e7af2 0
+progress 94 100
+prepared 1
+frame 1108297593 8000
+= af497a56f1212640 0
+frame 1217834514 0 1000,545 823,198
+> apply
+= 383c59b14c524083 0
+
+session 0098
+config 65000 000e000000000000
+nso 0
+config 5 0
+config 65004 0
+config 65007 1
+config 65011 !123
+folder / ..
+folder /../
+exfat 1
+information 00001048010000000500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 00000000341200008de8bf44b7a76c9e0000104801020000d54b9f36cf5d738a764137328ab9edb0
+rc refurbishment 4b59
+rc wait 0
+progress 5 77
+launch
+frame 6781080 2000 956,438
+= 45c8bee6ccb1702e 0
+frame 199575872 2
+= ce0b1c82f0039580 1
+frame 207201564 1 435,694 857,100
+= ffdfce838ac68421 1
+frame 268798801 2 433,691 852,198
+= 54447136cbeae2b2 1
+frame 526175576 2 405,629 879,72
+= f4be695f80baa0a3 1
+progress 95 100
+frame 606541161 0
+= 26c1d125c963fb72 1
+frame 774226526 1000
+= 390d23a3964e6fe5 1
+progress 0 100
+rc wait 0
+frame 946641060 2000
+= bd0c68dd0bd37f32 1
+progress 110 0
+frame 1012085975 1 400,370
+= fdf043dbf0e9df6d 1
+frame 1297128621 0 382,283
+= ed77c45116484558 1
+frame 1582859004 0 396,366
+= cec0c37222e47878 1
+frame 1807191963 0 420,231
+= 9ab06f0b86e707b5 1
+progress 58 100
+frame 2022920900 0 407,132
+= a2d26e062687e28c 1
+frame 2079911111 1 407,132
+> information /../
+= 7c84b0f6a173e069 1
+progress 40 0
+frame 2128477549 0 412,5
+> validate /../
+= 19989d4b73d582a7 1
+frame 2288183657 1 412,5
+= c9d66d4e0c671d05 1
+progress 70 0
+prepared 1
+frame 2518517530 4000
+= 2fc0448d05ea04d1 1
+frame 2747777932 1 800,620
+= 506546de4c10f469 1
+frame 2967343196 1000 829,472
+= 00fbad9ac87cde3c 1
+frame 3141732989 1 829,472
+> home
+= 1536def97b8ea387 1
+frame 3237739955 0 826,526
+= ba7f3c68141564d7 1
+frame 3361186399 0 820,560
+= 530b81bc20289a84 1
+progress 102 100
+prepared 1
+frame 3571420344 1000
+= b100e8efd1695efe 1
+progress 107 0
+frame 3756042025 0 750,430
+= 74c438a7ee85992b 1
+frame 4019452253 0 743,384
+= f78ed745d70c274c 1
+frame 4240205697 0 743,384
+= 36ef1b4bd98cf77e 1
+rc wait 0
+frame 4317004764 1 763,273
+= b64c9b04d80693d1 1
+rc wait 0
+frame 4568991686 1
+= 2a2f53c9c2ba2e07 1
+frame 4733909651 1
+> setup 100000 /../ 0
+= 119e5822bdfdc43d 1
+frame 4944648771 2000 370,232
+> prepare
+= 61b4817090498604 1
+frame 5002046974 0 398,158
+= 688adfb5f92174da 1
+frame 5167292625 1 376,59
+> apply
+> refurbishment
+> factory
+> reboot
+= 63941d1899e5549b 1
+progress 64 100
+frame 5336796534 1
+> reboot
+= 63941d1899e5549b 1
+frame 5392930112 1 400,240 1015,411
+> reboot
+= ac257ce36bb91431 1
+progress 51 100
+frame 5634435893 2000 429,95 1036,543
+= 7cc70d9480bca758 1
+progress 86 0
+frame 5738366475 1
+> reboot
+= 22a1fcec01645d3b 1
+frame 5870697641 1
+> reboot
+= 670c031c0b8c95ad 1
+progress 25 100
+frame 5945530796 1
+> reboot
+= 9854f2a8faa19cf6 1
+frame 6041437005 1
+> reboot
+= b691bbe540e70c1f 1
+progress 0 100
+frame 6172758177 1 500,360
+> reboot
+= f9ccfec450c94d0a 1
+
+session 0133
+config 65000 0100000000000000
+nso 0
+config 5 0
+config 65004 1
+config 65007 1
+config 65011 12000000
+folder / ..0
+folder /..0/
+exfat 1
+information 00001048000000000d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 0000000034120000905eb9e733c3622e0000000001020000c4a7da9378fa91f5d1d5e020bc921b9f
+rc refurbishment 99
+rc wait ea01
+progress 5 77
+launch /pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp
+> information /pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp
+frame 294809626 0
+= c8ccac10acc7cdab 0
+frame 531347398 1 1088,30
+> validate /pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp
+= 701963cb3c92941c 0
+progress 12 100
+prepared 1
+frame 658250930 0 1106,49
+= 0d4459094c63313c 0
+rc wait 0
+frame 788940913 2000 1136,118
+= 97047c2af3f6e4d7 0
+progress 70 0
+prepared 1
+frame 826834929 0
+= 421e0af5d8524ccb 0
+progress 119 100
+frame 872177025 0
+= d3a0eb34be6a1e5d 0
+frame 1097398500 2
+= af6b685d6e85f173 0
+progress 1 100
+frame 1151118855 0 500,370
+= af6b685d6e85f173 0
+progress 111 100
+frame 1326023230 1
+= b0c8e2fc1c80af11 0
+progress 50 100
+frame 1432030567 1000 750,240
+= 2337d89d4a6cd61d 0
+prepared 1
+frame 1563913535 4000
+= 701963cb3c92941c 0
+frame 1756954388 1
+> home
+= 11b826f7c5a52fcc 0
+frame 2045859653 1000 331,209
+= 73a82d0bbf781df1 0
+frame 2209718025 1 356,237
+= 999c3e9f5cab2541 0
+frame 2377583983 2 364,243
+= aa3d23ee941a6a36 0
+progress 15 100
+frame 2500189206 0 343,224
+= 779781700c275d6f 0
+frame 2513173290 4000 324,93
+= d404f94167cf5639 0
+progress 112 100
+frame 2547869044 1000
+= 746bf851d199b5e4 0
+progress 7 0
+frame 2818869575 1 796,308
+= 5952b993b9d26dfd 0
+rc wait 0
+frame 2900052010 1 767,348
+= 5f39f0caf8b0ee59 0
+progress 105 100
+frame 2957025646 0 748,484
+= fdca0ce4a47bb7ba 0
+progress 32 100
+prepared 1
+frame 3026320642 0 752,561
+= 3b52b86d67a938d8 0
+progress 68 0
+rc wait 0
+frame 3269697203 0
+= 7dc8581b92e0b12b 0
+progress 61 100
+frame 3291534218 0 400,430 801,476
+= 7dc8581b92e0b12b 0
+frame 3297506868 2 415,335 816,443
+= b4158c84ed82468d 0
+progress 48 0
+rc wait 0
+frame 3596688089 0
+= 7c289d5265ed03c0 0
+progress 40 0
+frame 3809113179 0 232,253
+= 465382bba668ff13 0
+frame 4052342354 1 232,253
+= 4f8421f030c6feff 0
+rc wait 0
+frame 4305467765 1
+> information /..0/
+= f75b1df2822eb53c 0
+frame 4525903904 2000 400,360
+> validate /..0/
+= 5eca7b7a98bc5f19 0
+rc wait 0
+frame 4789204593 1
+= a913a0585142dcb5 0
+frame 5054986520 1 157,312
+> home
+= ab0275a3c69bfefd 0
+frame 5101899943 1 171,306
+= b3348dfcc978e56d 0
+prepared 1
+frame 5397778181 4000 153,210
+> setup 100000 /..0/ 0
+= 4e33622fdff7672c 0
+frame 5618087685 0 166,171
+> prepare
+= e4e02f97758804c6 0
+frame 5621266835 0
+= 09e73703d472bd81 0
+progress 26 100
+frame 5632668861 1
+> apply
+> reboot
+= 6c6c331a85ea2e25 0
+frame 5821434124 4000
+= 79cd3e1bdb4e0243 0
+prepared 1
+frame 6097236352 1 500,430
+> reboot
+= f705fab711ff5cca 0
+progress 1 100
+frame 6183743774 0
+= 260f8c2b49182493 0
+progress 33 100
+frame 6411486174 8000 555,345
+= 260f8c2b49182493 0
+progress 77 100
+frame 6590105235 0 557,345
+= 90be4728f73f0ff3 0
+rc wait 0
+frame 6811257995 1 570,236
+> reboot
+= 01bef49f43eb5181 0
+progress 103 100
+frame 6977012469 0
+= ce8ce4b484b3fc6c 0
+progress 46 100
+frame 7062274960 1
+> reboot
+= 18e2b603452c3ef0 0
+frame 7106943193 1 500,140 824,195
+> reboot
+= d9e31eb0886c2a46 0
+frame 7110682709 0 513,132 796,146
+= d9e31eb0886c2a46 0
+progress 6 100
+frame 7253536807 0
+= 21907e642d1aa286 0
+progress 33 100
+frame 7267845368 0 500,430
+= 21907e642d1aa286 0
+frame 7268788059 1 500,430
+> reboot
+= 21907e642d1aa286 0
+prepared 1
+frame 7288791327 0
+= 21907e642d1aa286 0
+frame 7369901054 1
+> reboot
+= 21907e642d1aa286 0
+frame 7436869824 1
+> reboot
+= 21907e642d1aa286 0
+progress 92 100
+frame 7665683495 0
+= b67e309d3b1215d7 0
+frame 7709217501 4000 500,370
+= 28c2c7a961eef401 0
+frame 7940950555 1 473,402
+> reboot
+= 4173bd6c98978234 0
+frame 8184839853 1
+> reboot
+= 0f21b52f431b8143 0
+prepared 1
+frame 8428177152 0 895,33
+= 056437a3e1326b68 0
+frame 8441015416 2 879,166
+= 056437a3e1326b68 0
+frame 8576307395 4000 879,166
+= 0f21b52f431b8143 0
+frame 8728935994 1 899,188
+> reboot
+= edf3f98e125364bf 0
+frame 8792084312 0
+= 5f0a648b284c1f44 0
+frame 8804499957 0
+= fb0a4d40fe404f8e 0
+progress 62 100
+frame 9060747607 1
+> reboot
+= ad2a32b92748ecec 0
+frame 9311413050 0
+= 703512082d3e9887 0
+progress 7 100
+frame 9387334050 0
+= 21907e642d1aa286 0
+frame 9630001432 1
+> reboot
+= 8eb217af98b447c8 0
+frame 9682968212 1
+> reboot
+= 18e2b603452c3ef0 0
+rc wait 0
+frame 9712328841 1
+> reboot
+= 14a6cecfd6dcfdef 0
+frame 9985282180 1 500,360
+> reboot
+= e840823f513bcdf4 0
+prepared 1
+frame 10011807297 0 506,338
+= 79cd3e1bdb4e0243 0
+frame 10185572432 0 481,393
+= 86aee5b2879334a7 0
+progress 43 100
+frame 10197746066 0 508,246
+= e81354c92cbda77d 0
+rc wait 0
+frame 10406604873 1 521,223
+> reboot
+= 056437a3e1326b68 0
+rc wait 0
+frame 10446117744 0
+= 056437a3e1326b68 0
+prepared 1
+frame 10682077726 1
+> reboot
+= 0c0f9f482f6802aa 0
+frame 10813434140 1
+> reboot
+= 077bd543d232c5ee 0
+progress 87 0
+frame 10927879999 0
+= 0a5f0528d6ff64f2 0
+frame 10974209828 1
+> reboot
+= 727cd6b6d25f6f54 0
+progress 31 0
+frame 11161133225 1
+> reboot
+= ad2a32b92748ecec 0
+
+session 0287
+config 65000 000e000000000000
+nso 0
+config 5 1
+config 65004 !0034da5c
+config 65007 1
+config 65011 7f000000
+folder / firmware 18.1.0
+exfat 0
+information 00002114010000000d00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 0000000000000000b56f3269ac7544c70000211401020000ed09d68b36b2e4b8e6830df5cc6b179c
+rc setup 80f8b
+rc refurbishment 99
+rc wait 0
+progress 0 100
+launch /update/
+> information /update/
+frame 200730508 1 1110,30
+= 5a567f7afda69ecf 0
+frame 353013837 2 1110,30
+> validate /update/
+= f6674efb4064daaa 0
+progress 86 100
+frame 536364141 1 1117,25
+= 5f2c560efbfaff16 0
+prepared 1
+rc wait 0
+frame 816210911 0
+= 54471dcf4106e032 0
+frame 1076378548 0
+= cc2cc7cedd46c77b 0
+progress 62 100
+rc wait 0
+frame 1088139811 0
+= cc2cc7cedd46c77b 0
+frame 1190444583 1 849,231 1082,525
+= eee8c7f71df11a17 1
+progress 47 100
+frame 1415531760 8000 871,269 1109,673
+= 33d4377fc8c6d20c 1
+frame 1559938502 1
+= 5f2c560efbfaff16 1
+frame 1757650266 1
+= c1f9fce886ab441a 1
+
+session 0405
+config 65000 0100000000000000
+nso 0
+config 5 0
+config 65004 1
+config 65007 0
+config 65011 12000000
+folder / Tj.0|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx1|Ünïcode ß2|long long long long long long long long long long long long long long long long long long long long 3|update4|95|a6|AV To Wa|.hidden8|9|a10|10
+folder /Tj.0/
+folder /xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx1/ "q"0
+folder /xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx1/"q"0/
+folder /update4/ 90|"q"1|update2|firmware 18.1.03|AV To Wa4|long long long long long long long long long long long long long long long long long long long long 5|switch6|Tj.|update8|日本語9|B10|zz%d
+folder /update4/90/
+folder /update4/"q"1/ atmosphere0|zz%d1|B2|switch|Tj.|日本語5|Ünïcode ß|..7|B|update9|update|"q"|.hidden12|switch13|..|B15|.hidden16|.hidden19|9|firmware 18.1.021|..22|925|B27|a|long long long long long long long long long long long long long long long long long long long long 29
+folder /update4/"q"1/atmosphere0/
+folder /update4/"q"1/zz%d1/
+folder /update4/"q"1/B2/
+folder /update4/"q"1/switch/
+folder /update4/"q"1/Tj./
+folder /update4/"q"1/日本語5/
+folder /update4/update2/
+folder /95/
+exfat 0
+information 1f272130000000000400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 000000000000000079bff2c5e2d15cd3000021140102000093eeea86473dc6274756acf6cb2e15e9
+rc get 18cd7d
+rc wait ea01
+progress 77 77
+launch
+frame 262411188 1
+= 98823ba0e95cdfde 0
+frame 503420625 1
+= b2618c029203b169 0
+frame 762375147 1
+> information /.hidden8/
+= 48c0546115131985 0
+frame 1046197245 0
+> validate /.hidden8/
+= b46f227fc11e17ff 0
+progress 59 100
+frame 1163510295 2000 1214,606
+= 87d1572805ea6f8a 0
+frame 1302854923 1
+= 0ba4b7e6b910933b 0
+frame 1351383248 1
+> home
+= ebfefe4a9bebaacc 0
+frame 1461114755 2
+= c3759718b07469f7 0
+frame 1509577036 0
+= d6e39897a24ccb24 0
+prepared 1
+frame 1665808094 0
+= cf8f584f582bc777 0
+
+session 0446
+config 65000 0100000000000000
+nso 0
+config 5 1
+config 65004 0
+config 65007 0
+config 65011 7f000000
+folder / Ünïcode ß
+exfat 0
+information 9dd4e9a2010000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 00000000000000008c1e74bf0c7babdf000000000102000009587a40c19aba51c5aa555ea7e66ec3
+rc refurbishment 99
+rc wait ea01
+progress 77 100
+launch
+frame 84735207 1
+= 1b726de25309e687 0
+frame 335604236 2
+= 67389329d8fbf371 0
+frame 597479101 4000 800,370
+= 05cb81c450177ac4 0
+frame 803765296 1
+> information /Ünïcode ß/
+= c6eaf35d5f6b7e06 0
+frame 905896597 2
+> validate /Ünïcode ß/
+= e8970bcb674adbdd 0
+frame 1136506469 1 679,186
+> information /Ünïcode ß/
+= c6eaf35d5f6b7e06 0
+frame 1365318121 1 679,186
+> validate /Ünïcode ß/
+= 411896dc23b6fb12 0
+frame 1645626757 0 668,325
+= 1434024464986c61 0
+progress 18 0
+frame 1799426731 1 646,318
+= e24caf71af870bc5 0
+frame 1972114593 0
+= f9ff2025adef22cf 0
+
+session 0448
+config 65000 000e000000000000
+nso 0
+config 5 3
+config 65004 0
+config 65007 0
+config 65011 5010000
+folder / long long long long long long long long long long long long long long long long long long long long |9|"q"3|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx4
+folder /9/ firmware 18.1.0|update1|日本語|Tj.3|日本語4|"q"5|.hidden|.hidden7|..8|update9|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx10|..|a|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx14|日本語15|Tj.|update17|919|Ünïcode ß20|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx21|B|.hidden23|firmware 18.1.024|atmosphere25|927|switch|zz%d29
+folder /9/update1/
+folder /9/日本語/ 日本語0|atmosphere|Ünïcode ß|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|B4
+folder /9/日本語/日本語0/
+folder /9/日本語/atmosphere/
+folder /9/日本語/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/
+folder /9/日本語/B4/
+folder /9/Tj.3/ 10|"q"1|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx2|Ünïcode ß
+folder /9/Tj.3/10/
+folder /9/Tj.3/"q"1/
+folder /9/Tj.3/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx2/
+folder /9/日本語4/ B0|atmosphere1
+folder /9/日本語4/B0/
+folder /9/日本語4/atmosphere1/
+folder /9/"q"5/ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx0|atmosphere1|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx2|"q"3|..
+folder /9/"q"5/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx0/
+folder /9/"q"5/atmosphere1/
+folder /9/"q"5/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx2/
+folder /9/"q"5/"q"3/
+folder /9/"q"5/../
+folder /"q"3/
+folder /xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx4/
+exfat 1
+information 00002114010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 000000003412000006cd2e32d811bf820000000001020000485555f5c218f09ff4104d2ed10fcb05
+rc wait 401
+progress 0 0
+launch
+frame 193606781 1
+= 90426a992c521591 0
+rc wait 0
+frame 320958458 1 166,691
+> information /"q"3/
+= 7c54045712fb8557 0
+prepared 1
+frame 541173842 1 140,693
+> validate /"q"3/
+= 4333bdd4c3f8e189 0
+frame 620686347 8000
+= fd4c1e3cd2470573 0
+prepared 1
+frame 725803775 0
+= 8c735ffc10a98599 0
+progress 26 100
+frame 940030268 1 750,390
+= 80b45ed5ba41ed6f 0
+frame 1178650206 1
+> home
+= 374c931e8c52796f 0
+frame 1442856051 0
+= 87354d21abee6f26 0
+frame 1493317245 1
+= e0841d280f7e8984 0
+progress 40 100
+rc wait 0
+frame 1729964807 0
+> setup 100000 /"q"3/ 0
+= 68b12dc30534d45a 0
+
+session 0454
+config 65000 0100000000000000
+nso 0
+config 5 1
+config 65004 1
+config 65007 0
+config 65011 12000000
+folder / long long long long long long long long long long long long long long long long long long long long |日本語|Ünïcode ß2|9
+folder /日本語/ .hidden|日本語|..|zz%d4|Ünïcode ß5|a|Tj.7|long long long long long long long long long long long long long long long long long long long long 8|firmware 18.1.0|日本語10|update|long long long long long long long long long long long long long long long long long long long long 12|日本語13|B|atmosphere|Ünïcode ß16|Tj.17|918|10|"q"|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx24|long long long long long long long long long long long long long long long long long long long long |xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|.hidden28|1029
+folder /日本語/.hidden/ "q"|Tj.1
+folder /日本語/.hidden/"q"/
+folder /日本語/.hidden/Tj.1/
+folder /日本語/日本語/ switch
+folder /日本語/日本語/switch/
+folder /日本語/../ zz%d|..
+folder /日本語/../zz%d/
+folder /日本語/../../
+folder /日本語/zz%d4/
+folder /日本語/a/
+folder /9/ "q"|.hidden1|..2|zz%d3|AV To Wa4
+folder /9/"q"/ zz%d|"q"1|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx2|10|"q"4|Tj.5|zz%d6|atmosphere7|a|B|..10|日本語|日本語12|913|update15|switch16|Tj.17|AV To Wa18|.hidden20|update21|Tj.22|a23|Tj.|a25|switch|日本語27|a28|update
+folder /9/"q"/zz%d/
+folder /9/"q"/"q"1/
+folder /9/"q"/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx2/
+folder /9/"q"/10/
+folder /9/"q"/"q"4/
+folder /9/"q"/Tj.5/
+folder /9/.hidden1/
+folder /9/..2/ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx0|B1|日本語|switch3|a
+folder /9/..2/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx0/
+folder /9/..2/B1/
+folder /9/..2/日本語/
+folder /9/..2/switch3/
+folder /9/..2/a/
+folder /9/zz%d3/
+exfat 1
+information 00000000010000000600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 00000000341200005beb170381d4a723cbcda0930102000009de75b8aa2785478085e2383caa9258
+rc refurbishment 99
+rc wait ea01
+progress 0 100
+launch
+progress 86 100
+frame 236302841 0 578,146
+= f3bf6a296fb6b5ca 0
+progress 54 0
+frame 496722992 1
+= 6cf50855e9c1062f 0
+prepared 1
+frame 561095984 0
+= 56bf065fa4d1d3f0 0
+frame 625879464 0
+= b15ef220254925d6 0
+frame 788258764 1 750,620
+= f77da83a9b7d118d 0
+progress 4 100
+frame 842383089 7e74a97e
+= a36fe0d222a46a2e 0
+frame 1073833634 4000 750,360 15,578
+= 97a72305420b13b0 0
+progress 53 100
+prepared 1
+rc wait 0
+frame 1301092446 1 750,360 15,578
+= f77da83a9b7d118d 0
+progress 102 100
+frame 1426951755 0 749,293 30,521
+= e8e8ba4262f6d9ee 0
+frame 1721555695 0 749,293 30,521
+= b5f0fac436299b6a 0
+progress 34 0
+frame 1792615888 1 760,306 47,548
+= 83b8f1fb78a35511 0
+frame 1860574524 1 769,269 54,643
+= dfa319e55c102b6b 0
+frame 2157637256 1
+> information /9/"q"/"q"1/
+= 6f7e0a0560aae0f7 0
+frame 2262898562 0 829,410
+> validate /9/"q"/"q"1/
+= bae64b730e7adcec 0
+progress 101 100
+frame 2272917860 0
+= 061c571e6f62deda 0
+progress 86 100
+prepared 1
+frame 2375810023 1000
+= 3d66c692ab6268e2 0
+progress 110 0
+frame 2647145318 0
+= a8e89a6b21027641 0
+frame 2888723955 0
+= f93e8e441a86a91d 0
+progress 79 100
+prepared 1
+rc wait 0
+frame 2987321376 0 418,311
+= 13aa6c40434910cd 0
+frame 3141908314 1
+= ef7851c3d47a7e03 0
+progress 32 100
+rc wait 0
+frame 3228067826 1 1046,331
+> information /9/"q"/"q"1/
+= 6f7e0a0560aae0f7 0
+progress 92 100
+frame 3484060334 0 1054,390
+> validate /9/"q"/"q"1/
+= c1d59fc0b59bc022 0
+prepared 1
+frame 3626424411 1 1042,464
+= 96bb217df48cc515 0
+frame 3657475076 1 1052,606
+= 09e4f963f90c768d 0
+frame 3705445191 0 1046,661
+= 5c3a4135f3c01ce8 0
+prepared 1
+frame 3717861700 2000 1046,661
+= 138a39fb2858a520 0
+progress 52 0
+frame 3753973075 0 1046,589
+= 59262a7d5a8175b2 0
+frame 4035238527 1 1046,588
+> home
+= ab891ed2599f86e8 0
+prepared 1
+rc wait 0
+frame 4176366479 0 1069,661
+= dd1f37e6179753f2 0
+frame 4416832499 1 1059,685
+= e358edc8d98b64b7 0
+prepared 1
+frame 4684936550 1
+> setup 100000 /9/"q"/"q"1/ 0
+= 3f9c9c529cd22423 0
+progress 77 0
+frame 4693298540 1000 148,635 0,384
+> prepare
+= c375f7af3f8553da 0
+frame 4728232883 0
+= 3e6405652a99d50a 0
+frame 4987729218 4000
+> apply
+= dfc0a1dd5cf5145a 0
+rc wait 0
+frame 5162220049 1
+> reboot
+= c41de7ed95e04cfc 0
+frame 5287328533 0
+= c41de7ed95e04cfc 0
+prepared 1
+frame 5562646770 1
+> reboot
+= bc6cb7f8a5ada057 0
+frame 5682176777 1 400,430
+> reboot
+= 40b06f227bff8a08 0
+progress 60 100
+frame 5713814393 1000 409,449
+= 91ef23031f96a331 0
+frame 5717823365 0 414,422
+= 91ef23031f96a331 0
+
+session 0598
+config 65000 0100000000000000
+nso 0
+config 5 0
+config 65004 1
+config 65007 1
+config 65011 !123
+folder / 10|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|Tj.|AV To Wa3|9
+folder /10/
+folder /xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/
+folder /Tj./ a
+folder /Tj./a/ .hidden0
+folder /Tj./a/.hidden0/
+folder /9/
+exfat 1
+information 00001048010000000600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 05a40100000000002fb8e824a584e9ef0000211401020000361c05d3287ef11d85368b304e12b450
+rc information 805
+rc apply 28467f
+rc refurbishment 4b59
+rc wait ea01
+progress 77 77
+launch
+progress 14 100
+frame 215624154 1 914,568 1271,24
+= dad32d65db9e46e7 0
+frame 461129576 0
+= cd89e2c47dd77910 0
+progress 37 100
+frame 617193139 0 500,620 191,291
+= ffb578cd6e0bd68f 0
+progress 75 100
+rc wait 0
+frame 830670977 1 500,620 191,291
+> information /10/
+= 796454d88b1069cb 0
+frame 891266256 1
+= 9a88e94e72efebf3 0
+frame 1111505261 86ee3c7d 1055,136
+> information /10/
+= 013e7ebd4a2df581 0
+frame 1145568373 0 1049,153
+= 013e7ebd4a2df581 0
+frame 1353495911 1
+= 1a23b73ba24d3b95 0
+frame 1495439066 0
+= 2a94f98df74fd6b0 0
+rc wait 0
+frame 1546299426 1 500,190
+> information /9/
+= a25722448a0f13b0 0
+
+session 0618
+config 65000 0013000000000000
+nso 0
+config 5 0
+config 65004 1
+config 65007 0
+config 65011 12000000
+folder / zz%d|..1
+folder /zz%d/
+folder /..1/
+exfat 1
+information 00000000010000000400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 05a40100341200001e47ca3852b5037b00002114010200004b6a782f681638e25ae73033136877cf
+rc wait 0
+progress 77 100
+launch
+frame 159688750 8000 750,360 710,208
+= 186167415218d1ca 0
+progress 90 100
+frame 455879877 1 750,360 710,208
+= dcd35dfa03909cb8 1
+frame 632616760 8000 760,214 696,109
+= e9730adb8b73d1a6 1
+frame 680707836 1
+= 296b57c3393970ef 1
+progress 42 100
+frame 841010908 0
+= ceecb54ba171f3f0 1
+frame 1060577583 0
+= 488fc23811a2b1e0 1
+frame 1358745217 0 657,331 207,205
+= 0b042e2db7ad2b2d 1
+frame 1633018515 0
+= 301876a9989c1775 1
+frame 1779809761 1
+= a6d7acf2e77accba 1
+frame 2075723942 0
+= 78b99194e19854b9 1
+
+session 0634
+config 65000 0013000000000000
+nso 0
+config 5 1
+config 65004 1
+config 65007 0
+config 65011 7f000000
+folder / a
+folder /a/
+exfat 0
+information 631c243a010000000600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 0000000000000000a1145f0bc7ae9ce2ac17874a01020000310f80ddc9e4c5bc7eab875897a89ff3
+rc wait 0
+progress 0 0
+launch
+progress 95 0
+frame 268006257 1000
+= 54447136cbeae2b2 0
+frame 428343824 1 1136,308
+= f7a167012adb5cfe 0
+progress 24 100
+frame 558692274 8000 1134,372
+= 891601b94bcc19eb 0
+rc wait 0
+frame 797428102 2000 1111,362
+= 45797132af76fdd4 0
+frame 822758919 0 1123,384
+= cd60d47f42e8d80f 0
+prepared 1
+frame 966499102 fd4ac26c 1104,519
+= 97a72305420b13b0 0
+progress 93 100
+frame 1139281238 1 1104,519
+= be578babf9cf4336 0
+frame 1215994076 2000
+= 8667045fd40b08a6 0
+frame 1335833591 1
+> information /a/
+= 9fd830000457c208 0
+frame 1378411709 8000
+> validate /a/
+= da80cac326d7e7e6 0
+
+session 0677
+config 65000 0100000000000000
+nso 0
+config 5 3
+config 65004 0
+config 65007 1
+config 65011 5010000
+folder / firmware 18.1.0|long long long long long long long long long long long long long long long long long long long long |a|Tj.3|Tj.|firmware 18.1.05|long long long long long long long long long long long long long long long long long long long long 6|107|atmosphere|.hidden9|long long long long long long long long long long long long long long long long long long long long 10|zz%d11
+folder /a/
+folder /Tj.3/ AV To Wa0
+folder /Tj./ ..0|switch1
+folder /Tj./..0/
+folder /Tj./switch1/
+exfat 1
+information 00002114000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 05080000341200001205c818c70ca05700002114010200006fb96c3c0200b14f602723ccfa53fe5d
+rc wait ea01
+progress 0 77
+launch
+frame 140772423 1
+= 8ccbd1e45233db11 0
+progress 39 0
+frame 416216309 0 1257,329
+= 02fdf3f4b8285e30 0
+progress 68 100
+frame 629422082 1 1245,460
+> information /.hidden9/
+= 6d942c66a25e2b1b 0
+progress 28 100
+frame 875026103 1000 1245,460
+> validate /.hidden9/
+= 083bf769dfdc41cd 0
+frame 917249609 2
+= 7212a2ecb3dbadf5 0
+frame 961929826 1
+> information /.hidden9/
+= 6d942c66a25e2b1b 0
+progress 49 100
+frame 1068506634 1 800,620
+> validate /.hidden9/
+= acc513a3759b0ff5 0
+prepared 1
+frame 1279219534 0
+= 4bd0b4136932cbf7 0
+prepared 1
+rc wait 0
+frame 1480071334 1
+> information /.hidden9/
+= 6d942c66a25e2b1b 0
+progress 64 100
+frame 1575840063 0 580,599
+> validate /.hidden9/
+= f63977a2dde5e4ef 0
+frame 1736694416 1
+> information /.hidden9/
+= 6d942c66a25e2b1b 0
+frame 1899008893 0
+> validate /.hidden9/
+= e1981dc5184d6e28 0
+frame 1944994274 1
+= 015c99dfff54b851 0
+progress 9 100
+prepared 1
+frame 2011339662 1
+> information /.hidden9/
+= 6d942c66a25e2b1b 0
+progress 31 0
+rc wait 0
+frame 2160981205 1 800,370
+> validate /.hidden9/
+= b8d517fc3c630e4a 0
+frame 2348821355 2000
+= d3dfab341f02c619 0
+frame 2421316081 1 578,520
+> information /zz%d11/
+= cb2bc3cc8c0b2c5b 0
+frame 2580581051 0 560,436
+> validate /zz%d11/
+= d55e41629eac074d 0
+frame 2878872117 1
+= 38b14015986a64cc 0
+frame 3127765846 0 397,702
+= 20d88779c4047378 0
+frame 3363029450 1 377,841
+> information /long long long long long long long long long long long long long long long long long long long long 10/
+= 872e53cb63ca7282 0
+progress 53 100
+frame 3636294525 2105f032
+> validate /long long long long long long long long long long long long long long long long long long long long 10/
+= 66b6d29b9fc0b973 0
+frame 3805795144 0
+= f25d41e8f6848dff 0
+progress 25 100
+frame 3936138850 1 576,185
+> information /long long long long long long long long long long long long long long long long long long long long 10/
+= 872e53cb63ca7282 0
+frame 4080841923 1 552,78
+> validate /long long long long long long long long long long long long long long long long long long long long 10/
+= 396bf4af566ca21a 0
+frame 4331622228 0 553,197
+= 57be003ea388ce5c 0
+progress 2 100
+frame 4629926405 1 553,197
+> information /107/
+= 6f7e4591dd66747f 0
+progress 20 100
+prepared 1
+frame 4813541950 1 580,49
+> validate /107/
+= e439bd4fe423890b 0
+frame 5029568539 1
+> information /107/
+= 6f7e4591dd66747f 0
+progress 2 100
+frame 5208926360 0 750,360
+> validate /107/
+= 5804a5253360a47b 0
+prepared 1
+frame 5447741743 1 779,485
+= b816a9ab403fd43d 0
+rc wait 0
+frame 5492149670 4000 779,485
+= 557ef1f181e0970a 0
+frame 5535368663 1
+> information /107/
+= 6f7e4591dd66747f 0
+frame 5688636987 0
+> validate /107/
+= 1c5203c6f3646263 0
+frame 5776988340 0 400,390
+= 2ffbdd154fbb639d 0
+progress 8 100
+frame 5865020762 1
+= b08d3788fd87cedb 0
+progress 37 100
+frame 6026847151 1000 500,620
+= af4819dc760b8a76 0
+rc wait 0
+frame 6194902171 1 490,723
+> information /long long long long long long long long long long long long long long long long long long long long 6/
+= c32dbfcefd0575a5 0
+frame 6463895717 0 513,642
+> validate /long long long long long long long long long long long long long long long long long long long long 6/
+= 49a3944ae503e077 0
+frame 6593195544 1 513,642
+= 4ba0e774c86ebb09 0
+frame 6633354970 1 509,519
+> information /long long long long long long long long long long long long long long long long long long long long 6/
+= c32dbfcefd0575a5 0
+frame 6819517558 0
+> validate /long long long long long long long long long long long long long long long long long long long long 6/
+= 09e0ef4b5a052b09 0
+frame 7033400228 0
+= 4c4fe1ef0bc42bdb 0
+frame 7255190557 4000
+= f5a902b2ef9c1882 0
+frame 7394851444 0
+= f5a902b2ef9c1882 0
+prepared 1
+frame 7569188966 1 800,360 531,321
+= e29600b6ebbe034b 0
+frame 7678791567 2000
+= e0240abcc0479512 0
+frame 7835809513 1
+> information /long long long long long long long long long long long long long long long long long long long long 10/
+= 872e53cb63ca7282 0
+frame 8055653152 0
+> validate /long long long long long long long long long long long long long long long long long long long long 10/
+= fec77130aaed7861 0
+frame 8350366224 1
+= 780da13255fcf5c2 0
+frame 8640525821 1 800,620 1156,28
+> information /long long long long long long long long long long long long long long long long long long long long 10/
+= 872e53cb63ca7282 0
+frame 8750499848 1 815,572 1159,25
+> validate /long long long long long long long long long long long long long long long long long long long long 10/
+= 0c1ab7fbcff29199 0
+frame 8872929522 0
+= 9bec7eb8cca2eb32 0
+progress 77 100
+frame 9133924781 0
+= c39094446db37c7b 0
+progress 106 100
+frame 9164916154 1 500,370
+> information /zz%d11/
+= cb2bc3cc8c0b2c5b 0
+frame 9354597908 2000 488,378
+> validate /zz%d11/
+= 09eeda60081fd217 0
+progress 54 100
+rc wait 0
+frame 9520921957 1 502,366
+= 1ff93553dfd07190 0
+frame 9804183561 0 518,460
+= fe26afcfed32888b 0
+frame 10024149292 2 515,410
+= 477525ff619186da 0
+progress 54 100
+frame 10026248093 1
+= 3020384b83c8a76a 0
+frame 10083052685 0 500,620
+= 7140425119229f32 0
+prepared 1
+frame 10356731634 1
+> information /long long long long long long long long long long long long long long long long long long long long 6/
+= c32dbfcefd0575a5 0
+frame 10521182882 0
+> validate /long long long long long long long long long long long long long long long long long long long long 6/
+= 4c56f12d56edbcf1 0
+frame 10714363456 8000
+= e6592143fa5dda2b 0
+rc wait 0
+frame 10850995418 0 764,392 911,438
+= aa2faf9c0e8409ae 0
+progress 10 100
+frame 10940697447 0 740,538 927,576
+= cf0d20d211684198 0
+progress 37 100
+frame 11025501872 1 711,427 953,617
+= 05cee28abbb3d20f 0
+frame 11193520397 1 711,427 953,617
+> information /long long long long long long long long long long long long long long long long long long long long 6/
+= c32dbfcefd0575a5 0
+prepared 1
+frame 11400667048 2
+> validate /long long long long long long long long long long long long long long long long long long long long 6/
+= 108022ecc2a5eb4f 0
+rc wait 0
+frame 11680607658 1
+> information /long long long long long long long long long long long long long long long long long long long long 6/
+= c32dbfcefd0575a5 0
+progress 34 100
+frame 11879687571 1000 400,370
+> validate /long long long long long long long long long long long long long long long long long long long long 6/
+= 021ea1b4ba9174ae 0
+progress 96 100
+frame 12158384536 0 391,291
+= 30bd697e4d7df021 0
+frame 12197530400 0 409,406
+= aa2faf9c0e8409ae 0
+frame 12446794003 1 409,406
+= eaed1f29ee22d03b 0
+frame 12581662792 0 409,406
+= 4dd4d0726b2d645c 0
+frame 12689942673 1 409,406
+> information /long long long long long long long long long long long long long long long long long long long long 6/
+= c32dbfcefd0575a5 0
+frame 12701611157 0
+> validate /long long long long long long long long long long long long long long long long long long long long 6/
+= f9fe7aca823d5ab0 0
+frame 12935228953 1 400,430
+= d8654648c3bc5e76 0
+frame 13006592617 1
+> information /long long long long long long long long long long long long long long long long long long long long 6/
+= c32dbfcefd0575a5 0
+frame 13116122097 1
+> validate /long long long long long long long long long long long long long long long long long long long long 6/
+= 05cee28abbb3d20f 0
+
+session 0758
+config 65000 0100000000000000
+nso 0
+config 5 3
+config 65004 1
+config 65007 0
+config 65011 7f000000
+folder / B|Ünïcode ß1
+folder /B/ Ünïcode ß0
+exfat 1
+information ba4c8b9c010000000a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 0000000000000000df63c5a6c71793fa0000104801020000be7613045fcaf251f6cc3709254a693d
+rc apply 2400e2
+rc refurbishment 4b59
+rc validate 286300
+rc wait ea01
+progress 5 0
+launch
+prepared 1
+frame 296668293 1
+= 56e6d829b48f533b 0
+frame 559717014 1
+= c0b8fc47e94a723a 0
+progress 110 100
+frame 661277629 1
+> information /B/Ünïcode ß0/
+= 67b85d6777432af2 0
+progress 25 100
+prepared 1
+frame 731915354 1 323,484 876,695
+> validate /B/Ünïcode ß0/
+= 48bf67ea53896bb0 0
+frame 940404525 1 330,481 874,769
+> validate /B/Ünïcode ß0/
+= 7b8668ee61bd7974 0
+frame 1095626282 0 334,538 867,733
+> validate /B/Ünïcode ß0/
+= 8505ebad4e4b0d0b 0
+progress 100 100
+frame 1133735281 1 357,637 884,817
+> validate /B/Ünïcode ß0/
+= b8b5433e8e53db89 0
+frame 1226859666 1 361,762 880,925
+> validate /B/Ünïcode ß0/
+= 99504408d5b628da 0
+frame 1295007633 0 389,837 886,1028
+> validate /B/Ünïcode ß0/
+= bf1de5465370a3a6 0
+frame 1529858837 1 404,951 872,1011
+> validate /B/Ünïcode ß0/
+= 31a037b96f1b82cf 0
+
+session 0824
+config 65000 0013000000000000
+nso 0
+config 5 0
+config 65004 0
+config 65007 0
+config 65011 5010000
+folder / B0|.hidden1
+folder /B0/
+folder /.hidden1/
+exfat 1
+information 00000000000000000900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 0000000000000000caee92639431ffff0000104801020000d22e9de20b9c87ca30ce9d8bcc35ef9e
+rc wait 401
+progress 77 100
+launch /pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp
+> information /pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp
+progress 23 100
+frame 196910844 1
+= 8d51d765ef0b7dfd 0
+progress 4 0
+frame 294572184 1000
+> validate /pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp
+= 2afaadfaaed34ace 0
+progress 11 0
+prepared 1
+frame 434344875 1
+= ebe68c52bc8ea1fb 0
+frame 595821338 1
+= 42bbdf7fc8bded6d 0
+frame 852621751 1 400,190 357,34
+> information /.hidden1/
+= 5cd3fdc0c621f02f 0
+frame 1141310408 2000
+> validate /.hidden1/
+= 447ce9c0b58e1dc5 0
+progress 13 0
+frame 1258432222 1 800,430 197,12
+= ef90e74ab3349ad1 0
+progress 48 0
+frame 1274340229 2 802,352 175,125
+= c72f3ca3fe382bb5 0
+progress 115 0
+frame 1335553787 1 802,352 175,125
+= e69c12367eab1ff1 0
+frame 1547181980 1 815,380 184,24
+= 00954f77abb88e8e 0
+
+session 0877
+config 65000 0100000000000000
+nso 0
+config 5 0
+config 65004 1
+config 65007 0
+config 65011 12000000
+folder / zz%d0|Ünïcode ß1
+folder /zz%d0/
+exfat 1
+information 00001048000000000600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 0000000000000000bde8bc57429f9f010000104801020000d977eb6f1ddeccde2ad765022fc42807
+rc folders 25ad6d
+rc wait ea01
+progress 5 0
+launch
+progress 27 100
+frame 168923278 0 400,370
+= b5858ad144c96fdc 0
+rc wait 0
+frame 311752049 1 400,370
+! 0025ad6d
+
+session 0904
+config 65000 0013000000000000
+nso 0
+config 5 0
+config 65004 0
+config 65007 1
+config 65011 !123
+folder / long long long long long long long long long long long long long long long long long long long long 0|101
+folder /101/ firmware 18.1.00|a|AV To Wa|firmware 18.1.03|日本語
+folder /101/a/ B
+folder /101/a/B/
+folder /101/日本語/ zz%d|a1|AV To Wa|atmosphere3|long long long long long long long long long long long long long long long long long long long long
+folder /101/日本語/zz%d/
+folder /101/日本語/a1/
+folder /101/日本語/atmosphere3/
+exfat 1
+information a64739f6010000000f00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 000000003412000057350b5e8271141f0000000001020000e5ba5eadec1f73f842799473ff69c71c
+rc refurbishment 99
+rc wait ea01
+progress 5 0
+launch
+progress 107 0
+prepared 1
+frame 203627783 0
+= ce0b1c82f0039580 0
+frame 491059425 1
+= 8755ba897bef5ac3 0
+frame 691369862 0
+= e82b8e2d40fe0e4c 0
+frame 804387849 1000
+= 91d80b313cd33a2f 0
+frame 911374803 0
+= 25237f557d942325 0
+frame 1033580526 0 956,550
+= bcc269dd87084bf1 0
+frame 1133692137 0 934,637
+= bcc269dd87084bf1 0
+progress 64 100
+frame 1227200199 1 934,637
+= 681b6edaa5017e0b 0
+rc wait 0
+frame 1521051359 1 934,637
+> information /101/AV To Wa/
+= 517d36155cbfe5bc 0
+progress 65 100
+frame 1658915335 0 914,653
+> validate /101/AV To Wa/
+= f6a88b8bf52ca29f 0
+rc wait 0
+frame 1878695444 1 914,653
+= aa54151a1a0cc760 0
+frame 1925787997 2000
+= 1014f1edad1376ce 0
+frame 2089949701 0 400,140 301,399
+= d75fb62e735f66f0 0
+progress 89 100
+frame 2203487863 8000 407,99 327,466
+= 9717469da6517ea9 0
+frame 2370622719 0 393,140 326,434
+= eba9304f11ae9979 0
+progress 68 100
+frame 2494412019 ae23bdf1 419,246 333,398
+= 633e0166da793e06 0
+progress 13 100
+frame 2560981717 0 424,342 356,391
+= 0539aa2492f1ba36 0
+prepared 1
+frame 2588567052 0
+= cc805f66fdce0fab 0
+progress 65 0
+rc wait 0
+frame 2607122301 1000 151,378
+= 7242d354366ee422 0
+progress 98 0
+frame 2886705614 dde32dbc
+= 291d8956e6fd9331 0
+prepared 1
+frame 3161716359 1 886,162
+> home
+= b129d265e9516e50 0
+progress 68 100
+frame 3299656216 2 886,162
+= c2d02bef46bd140a 0
+frame 3301896607 1 911,181
+> home
+= a49c85672b631e59 0
+progress 24 100
+frame 3423212470 1 928,162
+= 508926bddf249645 0
+frame 3480118988 4000
+= 854d4dd72dc2746b 0
+progress 77 100
+frame 3752608577 0
+= 445fb352e6a81ccf 0
+frame 3822468696 1 1064,214 139,555
+= f1384135facd21a9 0
+frame 4074242336 0 1054,364 138,422
+> setup 100000 /101/AV To Wa/ 0
+= edf7eff2a1cee040 0
+frame 4372711696 0 1076,322 152,437
+> prepare
+= a4c47fd4f17c9717 0
+frame 4631972519 8000 1078,459 140,583
+= 4b1cf39555ba1530 0
+frame 4704593056 1
+> apply
+> refurbishment
+> reboot
+= 3320801102445f02 0
+progress 44 100
+rc wait 0
+frame 4842989874 1
+> reboot
+= 977666c31af58ab8 0
+frame 5007966083 0 500,620
+= 504fcf997aec3cee 0
+frame 5119320710 0 495,548
+= 3707e19959beee66 0
+progress 26 0
+rc wait 0
+frame 5330134141 e4f6ff9d 495,548
+> shutdown
+= 49f5a56542f7f498 0
+frame 5371974891 1 479,614
+> shutdown
+= a391897820c3e09b 0
+frame 5461289353 1
+> shutdown
+= 504fcf997aec3cee 0
+progress 7 100
+frame 5560679197 1
+> shutdown
+= 379775815dabaca3 0
+frame 5814581038 0 568,324
+= 6548229217d64486 0
+prepared 1
+rc wait 0
+frame 6006072459 1000
+= d3eb0722279dfc63 0
+
+session 0999
+config 65000 0100000000000000
+nso 0
+config 5 1
+config 65004 1
+config 65007 0
+config 65011 12000000
+folder / B|firmware 18.1.0
+folder /B/
+exfat 0
+information d762286f000000000e00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 00000000000000009895dd4c37c77e9d0000000001020000fa0d78c462df734e15e664f41e78c173
+rc information 1a405
+rc apply 1f4bf1
+rc factory 1a86f9
+rc wait ea01
+progress 0 0
+launch
+frame 129914318 1 400,140
+= 384f0ae91fb3a3c6 0
+frame 351265277 1
+= 69eb8d457fc41eaf 0
+prepared 1
+frame 377500861 0
+= 1492757d3fdf0fb1 0
+frame 673613541 1000 750,390
+= 0275e52a85d57624 0
+frame 845775820 1 757,333
+> information /B/
+= 6d45dd07454f4e4b 0
+progress 17 0
+frame 1026718488 0 785,385
+= 8da3cc710be2e95b 0
+prepared 1
+frame 1176649315 2 812,526
+= e3a2024249fc498d 0
+progress 110 0
+frame 1470301689 1
+> information /B/
+= 98abc3075b2ce9af 0
+frame 1541669467 0 241,59
+= 05673349c738bf97 0
+frame 1771413111 1 259,21
+= 7ca6477dc9bd01e8 0
+frame 1909103826 1 239,0
+> information /B/
+= 12fb0c5df93ec4ae 0
+prepared 1
+frame 1967154263 1 248,0
+= 3087e2522814bbb3 0
+frame 2130970941 8000
+= 41d40285d91debee 0
+frame 2283576059 1
+> information /firmware 18.1.0/
+= 924f331e50ca6695 0
+frame 2422362059 1 642,634
+= 1cb93194611efc35 0
+prepared 1
+frame 2685743299 0
+= 507df8ab0ad7715c 0
+progress 36 100
+frame 2816391187 0 750,620
+= 42e43a30fa3001ae 0
+frame 3056061728 1
+> information /firmware 18.1.0/
+= ee8f66f0fb1b586c 0
+frame 3272957803 1000
+= 14f9d06cb0978e5b 0
+frame 3401490336 1
+= 0d1f39c1fd6191f4 0
+frame 3438634067 8000
+= a1a74ec68dc9db8a 0
+progress 76 100
+frame 3713784160 1 400,620
+> information /B/
+= 88d0eabb4211cb79 0
+frame 4001377653 2000
+= 12fb0c5df93ec4ae 0
+frame 4292349016 1
+= 3087e2522814bbb3 0
+frame 4539559484 0 713,537
+= 69eb8d457fc41eaf 0
+prepared 1
+frame 4800577978 2 713,537
+= 69f5bea8d40c6400 0
+progress 66 100
+frame 4828875422 0
+= 52cc4ebf925e0eef 0
+frame 4995952880 1 400,360
+= 31aa3ad484a31e55 0
+progress 61 100
+frame 5145173158 8000
+= 74d75ea51375fa6a 0
+prepared 1
+frame 5272475768 2000
+= 74d75ea51375fa6a 0
+frame 5400105223 0 400,390 876,5
+= e0c3d5b06f02d619 0
+rc wait 0
+frame 5430039794 8000
+= a6a57a863fa51a80 0
+prepared 1
+frame 5488471880 1 227,701
+= ab365f7bf6be8572 0
+frame 5653599010 8000 204,610
+= 3d5d7ebb83d3040c 0
+frame 5891824160 0 179,478
+= 63192718fadc2ba9 0
+progress 102 100
+rc wait 0
+frame 5952586311 1 159,456
+= 4092d2a97550ba60 1
+frame 6189491806 1
+= ecc54b54a53fd25d 1
+progress 48 100
+frame 6232578784 1
+= a3ea3ed5e7c30242 1
+progress 105 100
+frame 6448763414 8000
+= a97d175d7d8cc214 1
+progress 81 100
+frame 6474828888 0 973,384
+= 5c4e8050d53b960b 1
+
+session 1060
+config 65000 !0001a405
+nso 0
+config 5 1
+config 65004 0
+config 65007 0
+config 65011 5010000
+folder / "q"0|atmosphere
+folder /"q"0/
+folder /atmosphere/
+exfat 1
+information 00001048010000000c00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 00000000341200005b977f5f3fa361820000211401020000d40c451c425e2b28914ee8cfe7c2301f
+rc wait ea01
+progress 77 77
+launch /update/
+progress 63 0
+frame 6383699 0 800,430 766,442
+= c58c50315d117938 0
+frame 252108719 1
+= 5767596be906b4bf 1
+progress 101 100
+frame 355455332 1000
+= 62373ace8c32bc1f 1
+frame 496574166 1
+= df731e0aedcc23da 1
+progress 13 100
+frame 594995459 8000 120,595 569,465
+= 5d6502c95782a473 1
+frame 700206829 1 128,596 585,492
+= 82a48be2ab04df72 1
+frame 736412637 2
+= 186fcc542f1d5dd7 1
+progress 44 100
+frame 774902895 0 48,63 306,558
+= 7d62c747bf50bd16 1
+frame 812720151 1
+= aa2af3cdce82ea5f 1
+frame 959845106 0 1032,539
+= a9b7996d97f3a9a6 1
+
+session 1061
+config 65000 0100000000000000
+nso 0
+config 5 3
+config 65004 1
+config 65007 1
+config 65011 5010000
+folder / long long long long long long long long long long long long long long long long long long long long |xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx|AV To Wa|10
+folder /xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/
+folder /10/
+exfat 1
+information 00002114000000000e00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 0000000000000000cc1cc05791f1c9d7db734af50102000054dc152d8df6bd4dc1a29a9b4af1a5e2
+rc refurbishment 4b59
+rc wait ea01
+progress 5 77
+launch
+frame 67712520 0 173,65
+= 45c8bee6ccb1702e 0
+progress 13 100
+frame 289604152 0 196,109
+= 327fa992594a2077 0
+rc wait 0
+frame 508526450 0
+= 499e951c9105c4b7 0
+rc wait 0
+frame 529778352 0 800,240
+= 2be588bc6cd86765 0
+progress 41 0
+frame 826994450 1
+= 5a06c6b3e24d265b 0
+rc wait 0
+frame 871488815 0
+= 04e7b06e48d2f05a 0
+progress 98 100
+frame 1004359431 4000
+= 144bbd721804a011 0
+frame 1179169100 1000
+= 3120d370e69175e5 0
+progress 76 100
+rc wait 0
+frame 1217907431 1
+> information /10/
+= 8c07c23208bdba86 0
+frame 1373344171 0
+> validate /10/
+= b497170cf9049c8e 0
+progress 67 0
+frame 1457063765 0 1216,592
+= 80dafb31c6d4ea45 0
+frame 1479802469 1
+= 6c8e68db3156808d 0
+frame 1597783565 0 159,370
+= dc5c56158442f88c 0
+frame 1832078983 2
+= 15f1465cd91f2a1a 0
+progress 91 100
+frame 1858590948 0 789,141
+= cdf6e51f71b153c9 0
+frame 1987872556 1 789,141
+= 018678c63068648f 0
+frame 2170139228 8000 814,179
+= 5c1dbf874c725e4a 0
+frame 2381810971 1
+= d700dac5938f490a 0
+progress 78 0
+frame 2511635764 8000
+= 061d1c639298e7b4 0
+progress 84 100
+frame 2710077349 2000 349,92
+= d8fcce06f52cf121 0
+frame 2940500484 4000 349,165
+= 0c21ae0db030cd15 0
+frame 3177609662 0
+= d88b0d200361d0d6 0
+prepared 1
+frame 3311837587 0 649,682 1082,56
+= acf370a1d9585db9 0
+progress 55 100
+prepared 1
+frame 3461618649 0
+= 5b9d3c6f5323cdde 0
+frame 3676262055 0 633,151
+= 42e601479cd4d78a 0
+frame 3812039140 1
+> home
+= 0b621164d411b366 0
+frame 3868937414 1
+= 9eab005e79e40033 0
+frame 4168271083 0 1061,598 774,184
+> setup 100000 /10/ 0
+= 296d2980aa60fe9e 0
+frame 4218680286 2000 1061,598 774,184
+> prepare
+= c3194b05351cf0f8 0
+frame 4223058559 1 1047,634 756,319
+= 92727e0bdbdf21e1 0
+frame 4243025649 0 1047,634 756,319
+> apply
+= 91474240d64098bc 0
+prepared 1
+rc wait 0
+frame 4277554657 0
+= c1e22acd3465bbd7 0
+progress 4 100
+frame 4557369283 0 400,240
+= 632b26e37b39f727 0
+frame 4605626337 1 400,240
+> reboot
+= ffa0c58bd1dd41c8 0
+progress 111 100
+frame 4759094460 0
+= 2114649d1780b760 0
+frame 4827012470 1
+> reboot
+= 9e2480274fce2b16 0
+progress 93 100
+frame 5102080565 0 1026,77 460,642
+= cd0d7103312f9e44 0
+progress 1 100
+frame 5256119814 0 1029,223 472,601
+= 32de1f59b6abe5ea 0
+frame 5392284763 1 1040,268 451,530
+> reboot
+= 477fb83b0df899e0 0
+progress 36 100
+frame 5432191134 1
+> reboot
+= 62df876f796eb8d4 0
+
+session 1082
+config 65000 0100000000000000
+nso 0
+config 5 2
+config 65004 !000519a4
+config 65007 1
+config 65011 12000000
+folder / 9|AV To Wa
+folder /9/
+exfat 0
+information 00002114010000000800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+validation 05a40100341200002794e2965f9c74c20000000001020000397f30ef42bc653a93240061ae17cb1b
+rc information 1a405
+rc refurbishment 4b59
+rc wait ea01
+progress 0 0
+launch /pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp
+> information /pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp
+rc wait 0
+frame 268600408 0 1185,350
+= f827385b1eee34c0 0
+progress 51 100
+frame 515539307 1 1185,350
+= 1fec23e6b6a4d874 0
+frame 641251705 0 1187,395
+= d6da10f2578cd7f1 0
+frame 687375481 1
+= 435eeb2ec559c312 0
+frame 902525919 1 992,288
+= bab36369498aa571 1
+progress 29 100
+frame 1145712547 8000 977,266
+= 1467cdf5329d7a25 1
+progress 53 100
+frame 1162361899 1 949,342
+= a77922b18a1b00cd 1
+frame 1332621723 0
+= 178d3c458af704ef 1
+progress 9 100
+frame 1361591653 1
+= d7b399e54976d47c 1
+frame 1495375355 1 1076,259 49,380
+= 916a04a67ac992b4 1

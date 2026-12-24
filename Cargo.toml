@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "emummc/*", "exosphere/*", "mesosphere/*", "fusee/*", "stratosphere/*", "examples/*", "troposphere/reboot_to_payload", "troposphere/haze/*"]
+members = ["crates/*", "emummc/*", "exosphere/*", "mesosphere/*", "fusee/*", "stratosphere/*", "examples/*", "troposphere/reboot_to_payload", "troposphere/haze/*", "troposphere/daybreak", "troposphere/daybreak/core", "troposphere/daybreak/nanovg"]
 # Folders that have the description of a program but no crate yet. Remove the
 # line of a folder when you add its crate.
 exclude = [

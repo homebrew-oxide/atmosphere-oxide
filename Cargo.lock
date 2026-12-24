@@ -187,6 +187,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-daybreak"
+version = "0.1.0"
+dependencies = [
+ "ams-nanovg",
+ "ams-truetype",
+ "bytemuck",
+ "libm",
+ "nx-mock",
+ "nx-services",
+ "nx-sf",
+]
+
+[[package]]
 name = "ams-dd"
 version = "0.1.0"
 dependencies = [
@@ -1028,6 +1041,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ams-nanovg"
+version = "0.1.0"
+dependencies = [
+ "ams-nanovg",
+ "ams-truetype",
+ "bytemuck",
+ "deko3d",
+ "libm",
+ "nx-sf",
+]
+
+[[package]]
 name = "ams-ncm"
 version = "0.1.0"
 dependencies = [
@@ -1590,6 +1615,39 @@ dependencies = [
  "ams-os",
  "ams-runtime",
  "ams-sm",
+]
+
+[[package]]
+name = "daybreak"
+version = "0.1.0"
+dependencies = [
+ "ams-daybreak",
+ "ams-nanovg",
+ "deko3d",
+ "nx",
+ "nx-display",
+]
+
+[[package]]
+name = "deko3d"
+version = "0.1.0"
+dependencies = [
+ "bitflags",
+ "bytemuck",
+ "deko3d-maxwell",
+ "libm",
+ "nx",
+ "nx-display",
+ "nx-nvidia",
+ "nx-services",
+ "nx-sf",
+]
+
+[[package]]
+name = "deko3d-maxwell"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
 ]
 
 [[package]]

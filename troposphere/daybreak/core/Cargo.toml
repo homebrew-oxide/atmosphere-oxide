@@ -1,0 +1,22 @@
+[package]
+name = "ams-daybreak"
+description = "The menus of daybreak and its client for ams:su"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-nanovg = { path = "../nanovg" }
+bytemuck.workspace = true
+libm.workspace = true
+nx-services = { path = "../../../../libnx-oxide/crates/nx-services" }
+nx-sf = { path = "../../../../libnx-oxide/crates/nx-sf" }
+
+[dev-dependencies]
+ams-nanovg = { path = "../nanovg", features = ["software"] }
+ams-truetype = { workspace = true, features = ["test-font"] }
+nx-mock = { path = "../../../../libnx-oxide/crates/nx-mock" }
+
+[lints]
+workspace = true

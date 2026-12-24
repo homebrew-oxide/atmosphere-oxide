@@ -1,0 +1,27 @@
+[package]
+name = "daybreak"
+description = "Installs system updates from the SD card"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "daybreak"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+# Writes a picture of the screen to the SD card, so that a test in an emulator can look at it.
+screenshot = []
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-daybreak = { path = "core" }
+ams-nanovg = { path = "nanovg" }
+deko3d = { path = "../../../deko3d-oxide/crates/deko3d" }
+nx = { path = "../../../libnx-oxide/crates/nx" }
+nx-display = { path = "../../../libnx-oxide/crates/nx-display" }
+
+[lints]
+workspace = true

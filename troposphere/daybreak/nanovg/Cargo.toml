@@ -1,0 +1,25 @@
+[package]
+name = "ams-nanovg"
+description = "The part of NanoVG that daybreak draws with, and its renderer for deko3d"
+version.workspace = true
+edition.workspace = true
+license = "Zlib"
+publish.workspace = true
+
+[features]
+# Draws frames into memory, so that tests can look at them.
+software = []
+
+[dependencies]
+ams-truetype.workspace = true
+bytemuck.workspace = true
+deko3d = { path = "../../../../deko3d-oxide/crates/deko3d" }
+libm.workspace = true
+nx-sf = { path = "../../../../libnx-oxide/crates/nx-sf" }
+
+[dev-dependencies]
+ams-nanovg = { path = ".", features = ["software"] }
+ams-truetype = { workspace = true, features = ["test-font"] }
+
+[lints]
+workspace = true
