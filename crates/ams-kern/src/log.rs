@@ -7,9 +7,12 @@ use core::fmt::{self, Write};
 use core::hint;
 
 use ams_kern_arch::cpu;
+use ams_kern_arch::user::ReadUser;
 use ams_kern_base::mutex::InterruptMutex;
 use ams_kern_memory::layout::region::RegionType;
 use ams_reg::{Mmio, Registers, registers};
+use ams_results::Result;
+use ams_svc::UserPointer;
 
 use crate::kernel::{self, Settings};
 use crate::memory;
@@ -41,20 +44,29 @@ impl<R: Registers<SerialPort>> Log<R> {
         self.0.write(DATA, u32::from(byte));
         cpu::synchronize_data();
     }
+
+    fn put_text(&self, byte: u8) {
+        if byte == b'\n' {
+            self.put(b'\r');
+        }
+        self.put(byte);
+    }
+
+    #[doc(alias = "Flush")]
+    fn flush(&self) {
+        while self.0.read(STATUS) & IS_EMPTY == 0 {
+            hint::spin_loop();
+        }
+    }
 }
 
 impl<R: Registers<SerialPort>> Write for Log<R> {
     #[doc(alias = "PutString")]
     fn write_str(&mut self, text: &str) -> fmt::Result {
         for byte in text.bytes() {
-            if byte == b'\n' {
-                self.put(b'\r');
-            }
-            self.put(byte);
+            self.put_text(byte);
         }
-        while self.0.read(STATUS) & IS_EMPTY == 0 {
-            hint::spin_loop();
-        }
+        self.flush();
         Ok(())
     }
 }
@@ -90,6 +102,21 @@ pub fn print(message: fmt::Arguments<'_>) {
         // The port itself never fails.
         let _ = log.write_fmt(message);
     }
+}
+
+/// Prints text of the current process. Only a kernel with debug assertions does
+/// this.
+#[doc(alias = "KDebugLog::PrintUserString")]
+pub fn print_user(text: UserPointer<u8>, size: usize) -> Result {
+    if cfg!(debug_assertions)
+        && let Some(log) = &*LOG.lock()
+    {
+        for index in 0..size {
+            log.put_text(text.read_at(index)?);
+        }
+        log.flush();
+    }
+    Ok(())
 }
 
 /// Prints a message about the end of a process.
