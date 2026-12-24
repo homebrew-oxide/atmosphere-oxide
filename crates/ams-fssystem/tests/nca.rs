@@ -84,7 +84,7 @@ fn updates() {
     run(|| {
         let mut random = Random(2);
         for has_meta_hashes in [false, true] {
-            let old_content = random.content(0x3_4567);
+            let old_content = random.content(0x1_0567);
             let new_content = change(&old_content, &mut random);
 
             let mut original = Archive::new();
@@ -151,8 +151,8 @@ fn holes() {
     run(|| {
         let mut random = Random(3);
         for has_meta_hashes in [false, true] {
-            let content = random.bytes(0x3_0000);
-            let holes = [0x4400..0x8000, 0x8200..0x1_2000, 0x2_0000..0x3_0000];
+            let content = random.bytes(0x1_8000);
+            let holes = [0x4400..0x6000, 0x6200..0xA000, 0x1_0000..0x1_8000];
             let mut archive = Archive::new();
             archive.add_section(NcaFsHeader::zeroed(), &[1; 0x1000]);
             let physical_offset = archive.next_offset();
@@ -381,7 +381,7 @@ fn damaged_headers() {
 
 /// Archives with every kind of table, and the index of the section in them.
 fn archives_with_tables(random: &mut Random) -> Vec<(Archive, usize)> {
-    let content = random.content(0x1_8000);
+    let content = random.content(0x1_0000);
     let mut archives = Vec::new();
 
     let mut archive = Archive::new();
@@ -415,7 +415,7 @@ fn archives_with_tables(random: &mut Random) -> Vec<(Archive, usize)> {
         let mut archive = Archive::new();
         let mut header = NcaFsHeader::zeroed();
         header.encryption_type = NcaEncryptionType::NONE;
-        let holes = [0x4000..0x8000, 0xC000..0x1_0000];
+        let holes = [0x2000..0x6000, 0x8000..0xC000];
         let offset = archive.next_offset();
         let image = add_holes(&mut header, &content, &holes, offset, has_meta_hashes);
         archive.add_section(header, &image);

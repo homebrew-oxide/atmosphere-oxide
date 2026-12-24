@@ -21,6 +21,7 @@ bytemuck.workspace = true
 ams-crypto-arm64.workspace = true
 
 [dev-dependencies]
+ams-sf.workspace = true
 ams-svc-user.workspace = true
 
 [lints]

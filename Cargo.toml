@@ -151,6 +151,11 @@ nx-services = { path = "../libnx-oxide/crates/nx-services" }
 nx-sf = { path = "../libnx-oxide/crates/nx-sf" }
 nx-sys = { path = "../libnx-oxide/crates/nx-sys" }
 
+# The tests of archives encrypt a lot. The ciphers are generic, so they are compiled with their users.
+[profile.dev.package]
+ams-crypto.opt-level = 1
+ams-fssystem.opt-level = 1
+
 [workspace.lints.rust]
 missing_debug_implementations = "warn"
 unsafe_op_in_unsafe_fn = "deny"
