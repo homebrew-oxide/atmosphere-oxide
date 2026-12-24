@@ -60,11 +60,15 @@ impl LinearMap {
     /// Creates memory for tests, which is zero at first and never freed.
     #[cfg(not(any(target_os = "none", target_os = "horizon")))]
     pub fn simulated(start: PhysicalAddress, size: usize) -> Self {
-        let layout = std::alloc::Layout::from_size_align(size, PAGE_SIZE).expect("the size fits");
         assert!(size != 0);
+        // An allocation with this alignment would be filled at once. Without it, the
+        // host only gives the pages that a test uses.
+        let layout = std::alloc::Layout::array::<u8>(size + PAGE_SIZE).expect("the size fits");
         // SAFETY: The size is not zero.
         let memory = unsafe { std::alloc::alloc_zeroed(layout) };
         assert!(!memory.is_null(), "there is not enough memory");
+        // SAFETY: The offset is less than a page.
+        let memory = unsafe { memory.add(memory.align_offset(PAGE_SIZE)) };
         // SAFETY: Nobody else has the address, and the memory is never freed.
         unsafe { Self::new(start, memory, size) }
     }
