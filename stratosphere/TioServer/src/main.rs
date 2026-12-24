@@ -7,18 +7,14 @@
 
 #[cfg(target_os = "horizon")]
 mod horizon {
-    use ams_fs::EventNotifier;
     use ams_fs_client::{
-        initialize_for_system, is_sd_card_inserted, mount_sd_card,
-        open_sd_card_detection_event_notifier, set_enabled_auto_abort,
+        initialize_for_system, is_sd_card_inserted, mount_sd_card, set_enabled_auto_abort,
     };
     use ams_htcs::{Config, Sockets};
     use ams_mem::StaticHeap;
-    use ams_os::thread::system::{
-        TIO_SERVER_FILE_SERVER_HTCS_SERVER, TIO_SERVER_MAIN, TIO_SERVER_SD_CARD_OBSERVER,
-    };
+    use ams_os::expect_success;
+    use ams_os::thread::system::{TIO_SERVER_FILE_SERVER_HTCS_SERVER, TIO_SERVER_MAIN};
     use ams_os::thread::{self, ThreadOptions, ThreadStorage};
-    use ams_os::{ClearMode, expect_success};
     use ams_runtime::exosphere::check_api_version;
     use ams_runtime::{SystemModule, system_module};
     use ams_sm::ServiceManager;
@@ -37,7 +33,6 @@ mod horizon {
 
     const STACK_SIZE: usize = 0x4000;
     static SERVER_THREAD: ThreadStorage<STACK_SIZE> = ThreadStorage::new();
-    static OBSERVER_THREAD: ThreadStorage<STACK_SIZE> = ThreadStorage::new();
     static DISPATCH_THREADS: [ThreadStorage<STACK_SIZE>; DISPATCH_THREAD_COUNT] =
         [const { ThreadStorage::new() }; _];
 
@@ -58,25 +53,14 @@ mod horizon {
             };
             expect_success(SOCKETS.open(&expect_success(ServiceManager::open()), &config));
 
+            // Without a card later on, requests get the errors of the file system.
             SERVER.set_inserted(is_sd_card_inserted());
-            let options = TIO_SERVER_SD_CARD_OBSERVER.options();
-            expect_success(OBSERVER_THREAD.spawn(&options, || observe_sd_card()));
             let options = ThreadOptions::new("dispatch", 21);
             for thread in &DISPATCH_THREADS {
                 expect_success(thread.spawn(&options, || SERVER.dispatch()));
             }
             let options = TIO_SERVER_FILE_SERVER_HTCS_SERVER.options();
             expect_success(SERVER_THREAD.spawn(&options, || SERVER.run(&&SOCKETS))).join();
-        }
-    }
-
-    #[doc(alias = "SdCardObserver")]
-    fn observe_sd_card() {
-        let notifier = expect_success(open_sd_card_detection_event_notifier());
-        let event = expect_success(notifier.bind_event(ClearMode::Auto));
-        loop {
-            SERVER.set_inserted(is_sd_card_inserted());
-            event.wait();
         }
     }
 
