@@ -66,6 +66,31 @@ pub fn content_storage_mount_name(id: ContentStorageId) -> &'static str {
     }
 }
 
+fn open_content_storage_client(
+    id: ContentStorageId,
+) -> Result<Option<FileSystemClient<ServiceObject>>> {
+    const TRIES: u32 = 10;
+    const RETRY_INTERVAL: TimeSpan = TimeSpan::from_secs(1);
+
+    let proxy = file_system_proxy();
+    for _ in 1..TRIES {
+        match proxy.open_content_storage_file_system(id) {
+            Err(error) if error.code() == fs::SYSTEM_PARTITION_NOT_READY => {
+                thread::sleep(RETRY_INTERVAL);
+            }
+            result => return result,
+        }
+    }
+    proxy.open_content_storage_file_system(id)
+}
+
+/// Opens a directory with contents without a name.
+///
+/// Waits up to nine seconds for a system partition that is on the SD card.
+pub fn open_content_storage(id: ContentStorageId) -> Result<RemoteFileSystem<ServiceObject>> {
+    Ok(check(open_content_storage_client(id).and_then(object))?.into())
+}
+
 /// Mounts a directory with contents, for example with the name from
 /// [`content_storage_mount_name`].
 ///
@@ -75,29 +100,13 @@ pub fn content_storage_mount_name(id: ContentStorageId) -> &'static str {
 ///
 /// Panics if the directory has no name.
 pub fn mount_content_storage(name: &str, id: ContentStorageId) -> Result {
-    const TRIES: u32 = 10;
-    const RETRY_INTERVAL: TimeSpan = TimeSpan::from_secs(1);
-
-    fn open(id: ContentStorageId) -> Result<Option<FileSystemClient<ServiceObject>>> {
-        let proxy = file_system_proxy();
-        for _ in 1..TRIES {
-            match proxy.open_content_storage_file_system(id) {
-                Err(error) if error.code() == fs::SYSTEM_PARTITION_NOT_READY => {
-                    thread::sleep(RETRY_INTERVAL);
-                }
-                result => return result,
-            }
-        }
-        proxy.open_content_storage_file_system(id)
-    }
-
     mount(
         "MountContentStorage",
         Target::SYSTEM,
         name,
         || {
             check_allowing_reserved(name)?;
-            let file_system = open(id)?;
+            let file_system = open_content_storage_client(id)?;
             let common_name = FixedName(content_storage_mount_name(id));
             let error = fs::ALLOCATION_MEMORY_FAILED_IN_CONTENT_STORAGE_B;
             let common_name = try_box(common_name, error)?;
@@ -132,6 +141,17 @@ fn mount_content_with_id(
     let file_system = open_file_system_with_id(&path, attributes, id, proxy_type)?;
     let error = fs::ALLOCATION_MEMORY_FAILED_IN_CONTENT_A;
     register_remote(name, file_system, error, None)
+}
+
+/// Opens the metadata of a content without a name. `path` is one that services understand.
+pub fn open_content_meta(
+    path: impl AsRef<[u8]>,
+    attributes: ContentAttributes,
+) -> Result<RemoteFileSystem<ServiceObject>> {
+    let path = EncodedPath::convert(until_zero(path.as_ref()))?;
+    let proxy_type = FileSystemProxyType::META;
+    let file_system = open_file_system_with_id(&path, attributes, ProgramId::INVALID.0, proxy_type);
+    Ok(check(file_system.and_then(object))?.into())
 }
 
 /// Mounts the metadata of a content. `path` is one that services understand.
