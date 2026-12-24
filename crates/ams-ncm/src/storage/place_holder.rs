@@ -58,9 +58,9 @@ impl Cache {
 }
 
 fn not_found(error: Error) -> Error {
-    match error {
+    match error.code() {
         fs::PATH_NOT_FOUND => ncm::PLACE_HOLDER_NOT_FOUND,
-        error => error,
+        _ => error,
     }
 }
 
@@ -117,9 +117,9 @@ impl PlaceHolderFiles {
         self.root
             .file_system()?
             .create_file(path.as_path(), size, CreateOption::BIG_FILE)
-            .map_err(|error| match error {
+            .map_err(|error| match error.code() {
                 fs::PATH_ALREADY_EXISTS => ncm::PLACE_HOLDER_ALREADY_EXISTS,
-                error => error,
+                _ => error,
             })
     }
 

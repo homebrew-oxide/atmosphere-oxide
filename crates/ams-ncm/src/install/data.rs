@@ -13,7 +13,6 @@ use ams_results::{Error, Result, ncm};
 use bytemuck::{Pod, Zeroable, bytes_of, bytes_of_mut};
 
 use super::{InstallProgress, InstallProgressState, SystemUpdateTaskApplyInfo};
-use crate::files;
 use crate::meta::InstallContentMetaReader;
 
 /// The content metas of an installation, and how far it is.
@@ -252,7 +251,7 @@ impl FileInstallTaskData {
         let file = self
             .file_system
             .open_file(self.path.as_path(), OpenMode::READ)?;
-        files::read_exact(&*file, offset, buffer)
+        file.read_exact(offset, buffer)
     }
 
     fn write(&self, offset: i64, data: &[u8]) -> Result {

@@ -73,15 +73,15 @@ impl ContentRoot {
     }
 
     pub(crate) fn has_file(&self, path: ams_fs::Path<'_>) -> Result<bool> {
-        files::has_file(&self.file_system()?, self.resolve(path)?.as_path())
+        ams_fs::has_file(&self.file_system()?, self.resolve(path)?.as_path())
     }
 
     pub(crate) fn has_directory(&self, path: ams_fs::Path<'_>) -> Result<bool> {
-        files::has_directory(&self.file_system()?, self.resolve(path)?.as_path())
+        ams_fs::has_directory(&self.file_system()?, self.resolve(path)?.as_path())
     }
 
     pub(crate) fn ensure_directory(&self, path: ams_fs::Path<'_>) -> Result {
-        files::ensure_directory(&self.file_system()?, self.resolve(path)?.as_path())
+        ams_fs::ensure_directory(&self.file_system()?, self.resolve(path)?.as_path())
     }
 
     pub(crate) fn ensure_parent_directory(&self, path: ams_fs::Path<'_>) -> Result {

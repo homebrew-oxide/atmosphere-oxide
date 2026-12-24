@@ -65,7 +65,8 @@ pub fn select_patch_storage(
         };
         match database.latest_content_meta_key(patch_id.0) {
             Ok(key) if key.version > latest.0 => latest = (key.version, candidate),
-            Ok(_) | Err(ncm::CONTENT_META_NOT_FOUND) => {}
+            Ok(_) => {}
+            Err(error) if error.code() == ncm::CONTENT_META_NOT_FOUND => {}
             Err(error) => return Err(error),
         }
     }

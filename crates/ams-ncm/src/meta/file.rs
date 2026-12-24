@@ -15,7 +15,7 @@ use super::{
     FirmwareVariationId, PackagedContentMetaHeader, PackagedContentMetaReader,
     SystemUpdateMetaExtendedDataReader,
 };
-use crate::{ContentMetaInfo, Path, Platform, files};
+use crate::{ContentMetaInfo, Path, Platform};
 
 /// How much of a content meta is needed.
 #[doc(alias = "ReadContentMetaPathFunction")]
@@ -63,7 +63,7 @@ pub fn read_content_meta(
             if file_size < buffer.len() {
                 return Err(ncm::INVALID_CONTENT_META_FILE_SIZE);
             }
-            files::read_exact(&*file, 0, buffer)?;
+            file.read_exact(0, buffer)?;
             header.extended_data_offset()
         }
     };
@@ -71,7 +71,7 @@ pub fn read_content_meta(
         return Err(fs::OUT_OF_RANGE);
     }
     let mut data = try_buffer(size, ncm::ALLOCATION_FAILED)?;
-    files::read_exact(&*file, 0, &mut data)?;
+    file.read_exact(0, &mut data)?;
     Ok(data)
 }
 

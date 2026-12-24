@@ -23,7 +23,7 @@ use crate::storage::{
 };
 use crate::{
     ContentManager, ContentMetaDatabase, ContentMetaDatabaseBuilder, ContentMetaHeap, ContentRoot,
-    ContentStorage, MemoryReport, MemoryResourceState, Platform, RightsIdCache, files,
+    ContentStorage, MemoryReport, MemoryResourceState, Platform, RightsIdCache,
 };
 
 /// Save data of the system with a database.
@@ -398,7 +398,7 @@ impl Context {
     fn ensure_save_data(&self, info: &SystemSaveDataInfo) -> Result<Arc<dyn FileSystem>> {
         self.platform.disable_auto_save_data_creation();
         match self.platform.open_save_data(info) {
-            Err(fs::TARGET_NOT_FOUND) => {
+            Err(error) if error.code() == fs::TARGET_NOT_FOUND => {
                 // 1.0.0 does not know the other flags.
                 let known = if target_firmware() >= TargetFirmware::V2_0_0 {
                     SaveDataFlags::all()
@@ -415,7 +415,7 @@ impl Context {
     fn create_database(&self, group: &Group) -> Result {
         for info in group.parts.iter().filter_map(|part| group.save_data(part)) {
             let save_data = self.ensure_save_data(info)?;
-            files::ensure_directory(&save_data, SAVE_DATA_DIRECTORY)?;
+            ams_fs::ensure_directory(&save_data, SAVE_DATA_DIRECTORY)?;
             save_data.commit()?;
         }
         Ok(())
@@ -431,7 +431,7 @@ impl Context {
                 Some(save_data) => save_data,
                 None => self.platform.open_save_data(info)?,
             };
-            if !files::has_directory(&save_data, SAVE_DATA_DIRECTORY)? {
+            if !ams_fs::has_directory(&save_data, SAVE_DATA_DIRECTORY)? {
                 return Err(ncm::INVALID_CONTENT_META_DATABASE);
             }
         }
@@ -551,7 +551,7 @@ impl Context {
             return Ok(());
         }
         let save_data = self.platform.open_save_data(info)?;
-        files::ensure_directory(&save_data, SAVE_DATA_DIRECTORY)?;
+        ams_fs::ensure_directory(&save_data, SAVE_DATA_DIRECTORY)?;
         copy_file(&partition, PARTITION_FILE, &save_data, SAVE_DATA_FILE)?;
         save_data.commit()
     }
@@ -679,7 +679,7 @@ fn copy_file(
     let mut offset = 0;
     while offset < size {
         let length = (size - offset).min(buffer.len() as i64) as usize;
-        files::read_exact(&*source, offset, &mut buffer[..length])?;
+        source.read_exact(offset, &mut buffer[..length])?;
         target.write(offset, &buffer[..length], WriteOption::empty())?;
         offset += length as i64;
     }

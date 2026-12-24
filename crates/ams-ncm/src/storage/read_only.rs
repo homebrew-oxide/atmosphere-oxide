@@ -12,7 +12,7 @@ use ams_results::{Result, fs, ncm};
 
 use super::refuse;
 use crate::storage::ContentLayout;
-use crate::{ContentRoot, ContentStorage, Path, Platform, RightsId, files};
+use crate::{ContentRoot, ContentStorage, Path, Platform, RightsId};
 
 /// Contents that never change, such as those of a game card. All files are in the root.
 #[doc(alias = "ReadOnlyContentStorageImpl")]
@@ -63,7 +63,7 @@ impl ReadOnlyContentStorage {
     fn open_file(&self, content_id: ContentId) -> Result<Box<dyn File>> {
         let path = self.file_path(content_id)?;
         match self.root.open_file(path.as_path(), OpenMode::READ) {
-            Err(fs::PATH_NOT_FOUND) => self
+            Err(error) if error.code() == fs::PATH_NOT_FOUND => self
                 .root
                 .open_file(self.meta_path(content_id)?.as_path(), OpenMode::READ),
             result => result,
@@ -132,7 +132,7 @@ impl ContentStorage for ReadOnlyContentStorage {
             return Err(ncm::INVALID_OFFSET);
         }
         self.check_enabled()?;
-        files::read_exact(&*self.open_file(content_id)?, offset, buffer)
+        self.open_file(content_id)?.read_exact(offset, buffer)
     }
 
     fn rights_id_from_content_id(

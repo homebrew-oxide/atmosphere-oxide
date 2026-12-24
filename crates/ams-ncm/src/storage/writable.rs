@@ -18,7 +18,7 @@ use super::directory::{FileIterator, Visit, traverse};
 use super::place_holder::{self, PlaceHolderFiles};
 use super::refuse;
 use crate::storage::{ContentLayout, PlaceHolderLayout};
-use crate::{ContentRoot, ContentStorage, Path, Platform, RightsId, RightsIdCache, files};
+use crate::{ContentRoot, ContentStorage, Path, Platform, RightsId, RightsIdCache};
 
 const DIRECTORY: ams_fs::Path<'static> = ams_fs::Path::from_static("/registered");
 
@@ -39,18 +39,18 @@ fn place_holder_id_of(entry: &DirectoryEntry) -> Result<PlaceHolderId> {
 }
 
 fn content_not_found(error: Error) -> Error {
-    match error {
+    match error.code() {
         fs::PATH_NOT_FOUND => ncm::CONTENT_NOT_FOUND,
-        error => error,
+        _ => error,
     }
 }
 
 /// The errors of a file that moves between contents and placeholders.
 fn rename_error(error: Error) -> Error {
-    match error {
+    match error.code() {
         fs::PATH_NOT_FOUND => ncm::PLACE_HOLDER_NOT_FOUND,
         fs::PATH_ALREADY_EXISTS => ncm::CONTENT_ALREADY_EXISTS,
-        error => error,
+        _ => error,
     }
 }
 
@@ -389,7 +389,7 @@ impl ContentStorage for WritableContentStorage {
             }
         };
         let (_, file) = open_files.content.insert((content_id, file));
-        files::read_exact(&**file, offset, buffer)
+        file.read_exact(offset, buffer)
     }
 
     fn rights_id_from_place_holder_id(

@@ -131,7 +131,7 @@ impl ContentStorage for HostContentStorage {
         let path = self.path(content_id)?;
         match self.platform.rights_id(&path, attributes) {
             // Contents on a computer can be directories, which need no ticket.
-            Err(fs::TARGET_NOT_FOUND) => Ok(RightsId::default()),
+            Err(error) if error.code() == fs::TARGET_NOT_FOUND => Ok(RightsId::default()),
             result => result,
         }
     }

@@ -32,7 +32,7 @@ use crate::meta::{
 };
 use crate::{
     ContentInfo, ContentManager, ContentMetaAttributes, ContentMetaInfo, ContentStorage,
-    MAX_CLUSTER_SIZE, Path, Platform, RightsId, calculate_required_size, files,
+    MAX_CLUSTER_SIZE, Path, Platform, RightsId, calculate_required_size,
     select_downloadable_storage, storage_list,
 };
 
@@ -737,7 +737,8 @@ impl<S: InstallSource> InstallTask<S> {
             };
             match database.latest_content_meta_key(key.id) {
                 Ok(latest) if latest.version >= key.version => return Ok(false),
-                Ok(_) | Err(ncm::CONTENT_META_NOT_FOUND) => {}
+                Ok(_) => {}
+                Err(error) if error.code() == ncm::CONTENT_META_NOT_FOUND => {}
                 Err(error) => return Err(error),
             }
         }
@@ -783,7 +784,7 @@ impl<S: InstallSource> InstallTask<S> {
             for info in self.system_update_content_metas(&data?)? {
                 let is_installed = match database.latest_content_meta_key(info.id) {
                     Ok(latest) => info.version <= latest.version,
-                    Err(ncm::CONTENT_META_NOT_FOUND) => false,
+                    Err(error) if error.code() == ncm::CONTENT_META_NOT_FOUND => false,
                     Err(error) => return Err(error),
                 };
                 if self.has_room_for(&info)
@@ -1119,7 +1120,7 @@ impl ExtendedDataSource for ExtendedDataFile {
             .and_then(|offset| i64::try_from(offset).ok())
             .ok_or(ncm::MAPPER_INVALID_ARGUMENT)?;
         if buffer.len() > Self::CACHE_SIZE {
-            return files::read_exact(&*self.file, offset, buffer);
+            return self.file.read_exact(offset, buffer);
         }
         if self.cached(offset as u64, buffer.len()).is_none() {
             let mut cache = ams_fs::try_buffer(Self::CACHE_SIZE, ncm::ALLOCATION_FAILED)?;
