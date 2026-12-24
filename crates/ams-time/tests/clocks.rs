@@ -52,6 +52,10 @@ impl IStaticService for Service {
         Ok(Object::from_static(&Steady))
     }
 
+    fn local_system_clock(&self) -> Result<Object<dyn ISystemClock>> {
+        Ok(Object::from_static(&Clock(3000)))
+    }
+
     fn shared_memory(&self) -> Result<OutCopyHandle> {
         let memory = self.0.expect("the version has shared memory");
         Ok(OutCopyHandle::Kept(memory))
@@ -60,7 +64,7 @@ impl IStaticService for Service {
 
 /// Runs `client` with the clocks of a service.
 fn with_clocks(memory: Option<Handle>, client: impl FnOnce(Clocks)) {
-    let server: &'static ServerManager<0, 4> = Box::leak(Box::new(ServerManager::new()));
+    let server: &'static ServerManager<0, 5> = Box::leak(Box::new(ServerManager::new()));
     let storage: &'static ThreadStorage<0x4000> = Box::leak(Box::new(ThreadStorage::new()));
     let service = Box::leak(Box::new(Service(memory)));
     let session = server
@@ -84,6 +88,7 @@ fn old_versions_ask_the_service() {
                 clocks.current_time(SystemClock::Network),
                 Ok(PosixTime(2000))
             );
+            assert_eq!(clocks.current_time(SystemClock::Local), Ok(PosixTime(3000)));
             assert_eq!(clocks.steady_time_point().map(|point| point.value), Ok(55));
             assert_eq!(
                 clocks.steady_clock_internal_offset(),

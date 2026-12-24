@@ -53,6 +53,10 @@ pub enum SystemClock {
     /// The time from the internet. It fails if the console never got one.
     #[doc(alias = "StandardNetworkSystemClock")]
     Network,
+    /// The time that the user set, without corrections from the internet. The same as
+    /// [`Self::User`] since 6.0.0.
+    #[doc(alias = "StandardLocalSystemClock")]
+    Local,
 }
 
 /// The clock did not get a time since the steady clock started.
@@ -81,6 +85,7 @@ enum Source {
     Sessions {
         user: SystemClockClient<Session>,
         network: SystemClockClient<Session>,
+        local: SystemClockClient<Session>,
     },
 }
 
@@ -108,6 +113,7 @@ impl Clocks {
             Source::Sessions {
                 user: service.user_system_clock()?.ok_or(svc::INVALID_HANDLE)?,
                 network: service.network_system_clock()?.ok_or(svc::INVALID_HANDLE)?,
+                local: service.local_system_clock()?.ok_or(svc::INVALID_HANDLE)?,
             }
         };
         Ok(Self {
@@ -121,9 +127,10 @@ impl Clocks {
         match (&self.source, clock) {
             (Source::Sessions { user, .. }, SystemClock::User) => user.current_time(),
             (Source::Sessions { network, .. }, SystemClock::Network) => network.current_time(),
+            (Source::Sessions { local, .. }, SystemClock::Local) => local.current_time(),
             (Source::Memory(memory), _) => {
                 let offset = match clock {
-                    SystemClock::User => USER_CLOCK,
+                    SystemClock::User | SystemClock::Local => USER_CLOCK,
                     SystemClock::Network => NETWORK_CLOCK,
                 };
                 let steady = steady_time_point(memory);

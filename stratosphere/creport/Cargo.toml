@@ -1,0 +1,20 @@
+[package]
+name = "creport"
+description = "Saves a report when a program crashes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-creport.workspace = true
+ams-fs-client.workspace = true
+ams-os.workspace = true
+ams-runtime.workspace = true
+ams-sm.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-mem.workspace = true
+
+[lints]
+workspace = true

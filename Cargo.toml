@@ -9,7 +9,6 @@ exclude = [
     "stratosphere/ams_mitm",
     "stratosphere/boot",
     "stratosphere/boot2",
-    "stratosphere/creport",
     "stratosphere/cs",
     "stratosphere/dmnt",
     "stratosphere/eclct.stub",
@@ -38,6 +37,7 @@ ams-cfg = { path = "crates/ams-cfg" }
 ams-cfg-console = { path = "crates/ams-cfg-console" }
 ams-common = { path = "crates/ams-common" }
 ams-compression = { path = "crates/ams-compression" }
+ams-creport = { path = "crates/ams-creport" }
 ams-crypto = { path = "crates/ams-crypto" }
 ams-crypto-arm64 = { path = "crates/ams-crypto-arm64" }
 ams-dd = { path = "crates/ams-dd" }

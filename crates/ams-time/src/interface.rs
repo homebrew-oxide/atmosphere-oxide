@@ -51,6 +51,7 @@ interface! {
         [0] fn user_system_clock(&self) -> Result<Object<dyn ISystemClock>>;
         [1] fn network_system_clock(&self) -> Result<Object<dyn ISystemClock>>;
         [2] fn steady_clock(&self) -> Result<Object<dyn ISteadyClock>>;
+        [4] fn local_system_clock(&self) -> Result<Object<dyn ISystemClock>>;
         [20, V6_0_0..] fn shared_memory(&self) -> Result<OutCopyHandle>;
     }
 }
