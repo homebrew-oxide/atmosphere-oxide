@@ -29,7 +29,8 @@ static HEAP: ams_mem::StaticHeap<0x4000> = ams_mem::StaticHeap::new();
 const SESSIONS: usize = 2;
 
 static SERVER: ServerManager<1, SESSIONS> = ServerManager::new();
-static SERVER_THREADS: [ThreadStorage<0x4000>; 4] = [const { ThreadStorage::new() }; 4];
+/// The stack of the main thread, which `dmnt.json` sets, is too small for the server.
+static SERVER_THREADS: [ThreadStorage<0x8000>; 5] = [const { ThreadStorage::new() }; 5];
 
 static CONTROLLERS: Controllers = Controllers::new();
 static CHEAT_MEMORY: CheatMemory = CheatMemory::new();
@@ -63,10 +64,12 @@ impl SystemModule for DebugMonitor {
         let port = services.register_service(SERVICE_NAME, SESSIONS as u32, false);
         let service = Object::<dyn ICheatInterface>::from_static(manager);
         SERVER.register_object(expect_success(port), service);
-        for storage in &SERVER_THREADS {
-            expect_success(storage.spawn(&DMNT_IPC.options(), || SERVER.run()));
+        let threads = SERVER_THREADS
+            .each_ref()
+            .map(|storage| expect_success(storage.spawn(&DMNT_IPC.options(), || SERVER.run())));
+        for thread in threads {
+            thread.join();
         }
-        SERVER.run();
     }
 }
 
