@@ -63,7 +63,7 @@ pub struct Session<S> {
     /// The input got data, became empty, or closed.
     changed: ConditionVariable,
     is_valid: AtomicBool,
-    receive_thread: ThreadStorage<0x3000>,
+    receive_thread: ThreadStorage<0x4000>,
 }
 
 impl<S> fmt::Debug for Session<S> {
