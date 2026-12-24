@@ -1572,6 +1572,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "dmnt"
+version = "0.1.0"
+dependencies = [
+ "ams-cheat",
+ "ams-dmnt",
+ "ams-fs-client",
+ "ams-hid",
+ "ams-ldr",
+ "ams-mem",
+ "ams-os",
+ "ams-pm",
+ "ams-runtime",
+ "ams-settings",
+ "ams-sf",
+ "ams-sm",
+]
+
+[[package]]
 name = "dmnt-gen2"
 version = "0.1.0"
 dependencies = [

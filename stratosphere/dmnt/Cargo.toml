@@ -1,0 +1,26 @@
+[package]
+name = "dmnt"
+description = "Runs cheats on applications"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-cheat.workspace = true
+ams-dmnt.workspace = true
+ams-fs-client.workspace = true
+ams-hid.workspace = true
+ams-ldr.workspace = true
+ams-os.workspace = true
+ams-pm.workspace = true
+ams-runtime.workspace = true
+ams-settings.workspace = true
+ams-sf.workspace = true
+ams-sm.workspace = true
+
+[target.'cfg(target_os = "horizon")'.dependencies]
+ams-mem.workspace = true
+
+[lints]
+workspace = true

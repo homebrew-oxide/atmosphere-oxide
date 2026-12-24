@@ -9,7 +9,6 @@ exclude = [
     "stratosphere/boot",
     "stratosphere/boot2",
     "stratosphere/cs",
-    "stratosphere/dmnt",
     "stratosphere/eclct.stub",
     "stratosphere/erpt",
     "stratosphere/fs",
