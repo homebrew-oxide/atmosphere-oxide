@@ -22,7 +22,7 @@ deko3d.workspace = true
 dk-framework.workspace = true
 nanovg.workspace = true
 nanovg-dk.workspace = true
-nx = { path = "../../../libnx-oxide/crates/nx" }
+nx = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
 nx-display.workspace = true
 
 [lints]

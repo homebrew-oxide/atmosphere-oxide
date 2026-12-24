@@ -10,12 +10,12 @@ publish.workspace = true
 bytemuck.workspace = true
 libm.workspace = true
 nanovg.workspace = true
-nx-services = { path = "../../../../libnx-oxide/crates/nx-services" }
-nx-sf = { path = "../../../../libnx-oxide/crates/nx-sf" }
+nx-services = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
+nx-sf = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
 
 [dev-dependencies]
 nanovg = { workspace = true, features = ["software"] }
-nx-mock = { path = "../../../../libnx-oxide/crates/nx-mock" }
+nx-mock = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
 stb-truetype = { workspace = true, features = ["test-font"] }
 
 [lints]

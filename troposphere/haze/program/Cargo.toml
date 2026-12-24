@@ -15,7 +15,7 @@ bench = false
 [target.'cfg(target_os = "horizon")'.dependencies]
 ams-haze = { path = "../core" }
 bytemuck.workspace = true
-nx = { path = "../../../../libnx-oxide/crates/nx" }
+nx = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
 
 [lints]
 workspace = true

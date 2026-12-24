@@ -133,17 +133,17 @@ ams-util = { path = "crates/ams-util" }
 ams-wec = { path = "crates/ams-wec" }
 bitflags = "2"
 bytemuck = { version = "1", default-features = false, features = ["derive", "min_const_generics"] }
-deko3d = { path = "../deko3d-oxide/crates/deko3d" }
-dk-framework = { path = "../nanovg-deko3d-oxide/crates/dk-framework" }
+deko3d = { git = "https://github.com/homebrew-oxide/deko3d-oxide" }
+dk-framework = { git = "https://github.com/homebrew-oxide/nanovg-deko3d-oxide" }
 libm = "0.2"
-nanovg = { path = "../nanovg-deko3d-oxide/crates/nanovg" }
-nanovg-dk = { path = "../nanovg-deko3d-oxide/crates/nanovg-dk" }
-nx-display = { path = "../libnx-oxide/crates/nx-display" }
-nx-mock = { path = "../libnx-oxide/crates/nx-mock" }
-nx-services = { path = "../libnx-oxide/crates/nx-services" }
-nx-sf = { path = "../libnx-oxide/crates/nx-sf" }
-nx-sys = { path = "../libnx-oxide/crates/nx-sys" }
-stb-truetype = { path = "../nanovg-deko3d-oxide/crates/stb-truetype" }
+nanovg = { git = "https://github.com/homebrew-oxide/nanovg-deko3d-oxide" }
+nanovg-dk = { git = "https://github.com/homebrew-oxide/nanovg-deko3d-oxide" }
+nx-display = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
+nx-mock = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
+nx-services = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
+nx-sf = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
+nx-sys = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
+stb-truetype = { git = "https://github.com/homebrew-oxide/nanovg-deko3d-oxide" }
 
 # The tests of archives encrypt a lot. The ciphers are generic, so they are compiled with their users.
 [profile.dev.package]

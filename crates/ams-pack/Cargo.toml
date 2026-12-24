@@ -20,7 +20,7 @@ ams-crypto.workspace = true
 ams-key-input.workspace = true
 miniz_oxide = "0.8"
 lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
-nx-format = { path = "../../../libnx-oxide/crates/nx-format" }
+nx-format = { git = "https://github.com/homebrew-oxide/libnx-oxide" }
 bytemuck.workspace = true
 serde_json = "1"
 
