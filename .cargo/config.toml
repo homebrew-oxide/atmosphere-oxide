@@ -64,6 +64,17 @@ build-exosphere-bpmp = [
     "-pexosphere-sdmmc-test",
     "-pexosphere-warmboot",
 ]
+# For the hypervisor stub, which runs at EL2 and EL1. Add the feature
+# `thermosphere/qemu-virt` to see what it prints in QEMU.
+build-thermosphere = [
+    "build",
+    "--target",
+    "aarch64-unknown-none-softfloat",
+    "-Zbuild-std=core",
+    "-Zbuild-std-features=compiler-builtins-mem",
+    "--features=thermosphere/program",
+    "-pthermosphere",
+]
 # For the boot loader, its programs for memory training, and the program that
 # uncompresses it. A panic is an undefined instruction, which the boot loader
 # shows.

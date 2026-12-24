@@ -1,0 +1,23 @@
+[package]
+name = "thermosphere"
+description = "A stub of a hypervisor that goes from EL2 to EL1"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The program itself, which is only for a processor without a system on it.
+program = []
+# The serial port of the "virt" board of QEMU. Without it nothing is printed.
+qemu-virt = []
+
+[[bin]]
+name = "thermosphere"
+path = "src/main.rs"
+required-features = ["program"]
+
+[dependencies]
+
+[lints]
+workspace = true
