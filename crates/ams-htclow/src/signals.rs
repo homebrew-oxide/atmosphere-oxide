@@ -12,6 +12,8 @@ pub(crate) struct Signals {
     pub control: Event,
     /// There may be a packet of a channel to send.
     pub data: Event,
+    /// A channel without flow control may have room for more, or has ended.
+    pub room: Event,
     /// A task has ended.
     pub tasks: [Event; MAX_TASKS],
     /// A channel has changed its state.
@@ -25,6 +27,7 @@ impl Signals {
         Self {
             control: Event::new(false, ClearMode::Manual),
             data: Event::new(false, ClearMode::Manual),
+            room: Event::new(false, ClearMode::Manual),
             tasks: [const { Event::new(false, ClearMode::Manual) }; MAX_TASKS],
             channels: [const { Event::new(false, ClearMode::Manual) }; MAX_CHANNELS],
             loans: [const { LoanSlot::new() }; MAX_CHANNELS],

@@ -4,7 +4,7 @@
 use core::fmt;
 use core::net::{Ipv4Addr, SocketAddrV4};
 
-use ams_os::thread::{JoinHandle, ThreadOptions, ThreadStorage};
+use ams_os::thread::{JoinHandle, ThreadStorage, system};
 use ams_os::{ClearMode, Event, MEMORY_PAGE_SIZE, Mutex, RwLock, expect_success};
 use ams_results::Result;
 use ams_results::htclow::{
@@ -228,7 +228,7 @@ impl Driver for SocketDriver {
     fn open(&'static self, device: &DeviceInfo) -> Result {
         self.reconnect.lock().device = *device;
         self.end_discovery.clear();
-        let options = ThreadOptions::new("HtclowDiscovery", 10);
+        let options = system::HTC_HTCLOW_DISCOVERY.options();
         let thread = self
             .discovery_storage
             .spawn(&options, || self.run_discovery());

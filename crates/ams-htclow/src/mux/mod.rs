@@ -101,13 +101,15 @@ impl Mux {
         f(channel, &mut cx)
     }
 
+    /// Handles a packet and returns how much of the body the channel had room for. The rest has to
+    /// come again later.
     #[doc(alias = "ProcessReceivePacket")]
     pub fn process_packet(
         &mut self,
         signals: &Signals,
         header: &PacketHeader,
         body: &[u8],
-    ) -> Result {
+    ) -> Result<usize> {
         let result = self.with_channel(signals, header.channel, |channel, cx| {
             channel.process_packet(cx, header, body)
         });

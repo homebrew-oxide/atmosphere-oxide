@@ -3,7 +3,7 @@
 
 //! The threads that wait for a computer and move the packets.
 
-use ams_os::thread::{JoinHandle, ThreadOptions};
+use ams_os::thread::{JoinHandle, system};
 use ams_os::{expect_success, wait_any};
 use ams_results::Result;
 use ams_results::htclow::{CANCELLED, PROTOCOL_ERROR};
@@ -14,13 +14,11 @@ use crate::driver::Driver;
 use crate::manager::{Manager, State};
 use crate::packet::{ControlHeader, HEADER_SIZE, PacketHeader};
 
-const PRIORITY: i32 = 10;
-
 impl Manager {
     #[doc(alias = "Listener")]
     pub(crate) fn start_listener(&'static self, driver: &'static dyn Driver) -> JoinHandle {
         self.cancel.clear();
-        let options = ThreadOptions::new("HtclowListen", PRIORITY);
+        let options = system::HTC_HTCLOW_LISTEN.options();
         let thread = self
             .memory
             .listen_thread
@@ -50,7 +48,7 @@ impl Manager {
     #[doc(alias = "Worker")]
     fn run_connection(&'static self, driver: &'static dyn Driver) {
         self.end.clear();
-        let options = ThreadOptions::new("HtclowSend", PRIORITY);
+        let options = system::HTC_HTCLOW_SEND.options();
         let sender = self.memory.send_thread.spawn(&options, move || {
             // It ends in any case.
             let _ = self.send_packets(driver);
@@ -85,14 +83,40 @@ impl Manager {
                 });
                 continue;
             }
-            let header: PacketHeader = pod_read_unaligned(&header);
+            let mut header: PacketHeader = pod_read_unaligned(&header);
             if header.signature != PacketHeader::SIGNATURE {
                 return Err(PROTOCOL_ERROR);
             }
             self.lock().mux.check_header(&header)?;
             let body = &mut buffer[..header.body_size as usize];
             receive_body(driver, body)?;
-            let _ = self.update(|state, signals| state.mux.process_packet(signals, &header, body));
+            let mut rest = &*body;
+            loop {
+                self.signals.room.clear();
+                let result =
+                    self.update(|state, signals| state.mux.process_packet(signals, &header, rest));
+                match result {
+                    Ok(taken) if taken < rest.len() => {
+                        header.offset = header.offset.wrapping_add(taken as u32);
+                        rest = &rest[taken..];
+                    }
+                    _ => break,
+                }
+                self.wait_for_room()?;
+            }
+        }
+    }
+
+    /// Waits until a channel without flow control has been read. The computer has to wait too.
+    fn wait_for_room(&self) -> Result {
+        let mut holders = [
+            (&self.signals.room).into(),
+            (&self.end).into(),
+            (&self.cancel).into(),
+        ];
+        match wait_any(&mut holders) {
+            0 => Ok(()),
+            _ => Err(CANCELLED),
         }
     }
 

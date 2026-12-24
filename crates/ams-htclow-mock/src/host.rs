@@ -3,8 +3,6 @@
 
 //! A driver in memory and the computer at its other end.
 
-#![allow(dead_code, unused_imports, unused_macros)]
-
 use std::collections::VecDeque;
 
 use ams_htclow::{ChannelKey, DeviceInfo, Driver, DriverType, Manager, ModuleId};
@@ -35,7 +33,7 @@ pub const HTCS: ChannelKey = ChannelKey::new(ModuleId::HTCS, 0);
 
 pub const READY_BODY: &str = r#"{"Chan": ["1:0:0", "3:0:1", "3:0:2", "4:0:0"], "Prot": 5}"#;
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Wire {
     is_plugged_in: bool,
     is_connected: bool,
@@ -48,6 +46,7 @@ struct Wire {
 }
 
 /// Both the driver and the computer.
+#[derive(Debug)]
 pub struct Host {
     wire: Mutex<Wire>,
     changed: ConditionVariable,
@@ -380,6 +379,7 @@ pub fn connect_services(manager: &'static Manager, keys: &[ChannelKey]) -> Vec<J
 }
 
 /// A manager of its own for every place in the code.
+#[macro_export]
 macro_rules! manager {
     () => {{
         static MEMORY: ams_htclow::ManagerMemory = ams_htclow::ManagerMemory::new();
@@ -387,4 +387,3 @@ macro_rules! manager {
         &MANAGER
     }};
 }
-pub(crate) use manager;

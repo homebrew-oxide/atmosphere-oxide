@@ -3,13 +3,12 @@
 
 //! The drivers with small services in place of the USB controller and the network.
 
-mod common;
-
 use std::collections::{HashMap, VecDeque};
 use std::net::{Ipv4Addr, SocketAddrV4};
 
 use ams_common::TargetFirmware;
 use ams_htclow::*;
+use ams_htclow_mock::{device, settle, shared, spawn};
 use ams_os::{ClearMode, ConditionVariable, Event, Mutex, set_target_firmware};
 use ams_results::htclow::*;
 use ams_sf::*;
@@ -25,7 +24,6 @@ use ams_usb::{
     ComplexId, DeviceDescriptor, DeviceSpeed, Report, State, TransferReport, TransferStatus,
 };
 use ams_util::TimeSpan;
-use common::{device, settle, shared, spawn};
 
 /// Commands that the drivers do not use.
 macro_rules! unused {

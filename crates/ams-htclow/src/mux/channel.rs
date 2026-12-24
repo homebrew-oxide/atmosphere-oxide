@@ -176,6 +176,7 @@ impl Channel {
             cx.signals.channels[self.slot].signal();
         }
         if next == ChannelState::Disconnected {
+            cx.signals.room.signal();
             cx.tasks.notify_disconnect(cx.signals, self.key);
         }
     }
@@ -219,18 +220,20 @@ impl Channel {
         }
     }
 
+    /// Handles a packet and returns how much of the body there was room for.
     #[doc(alias = "ProcessReceivePacket")]
     pub fn process_packet(
         &mut self,
         cx: &mut Context<'_>,
         header: &PacketHeader,
         body: &[u8],
-    ) -> Result {
+    ) -> Result<usize> {
         match header.packet_type {
             PacketType::DATA => self.process_data(cx, header, body),
             PacketType::MAX_DATA => {
                 self.check_packet(header)?;
-                self.update_share(cx, header.share)
+                self.update_share(cx, header.share)?;
+                Ok(0)
             }
             PacketType::ERROR => {
                 if matches!(
@@ -239,7 +242,7 @@ impl Channel {
                 ) {
                     self.abort(cx);
                 }
-                Ok(())
+                Ok(0)
             }
             _ => Err(PROTOCOL_ERROR),
         }
@@ -264,12 +267,23 @@ impl Channel {
         Ok(())
     }
 
-    fn process_data(&mut self, cx: &mut Context<'_>, header: &PacketHeader, body: &[u8]) -> Result {
+    fn process_data(
+        &mut self,
+        cx: &mut Context<'_>,
+        header: &PacketHeader,
+        body: &[u8],
+    ) -> Result<usize> {
         self.check_packet(header)?;
         if header.offset != self.offset as u32 {
             return Err(PROTOCOL_ERROR);
         }
         self.update_share(cx, header.share)?;
+        // Nobody makes room in a lent buffer.
+        let can_wait = !self.config.flow_control && matches!(self.receive_memory, Memory::Owned(_));
+        let body = match can_wait {
+            true => &body[..body.len().min(self.receive_buffer.free_size())],
+            false => body,
+        };
 
         let Self {
             receive_buffer,
@@ -289,7 +303,7 @@ impl Channel {
         let data_size = self.receive_buffer.data_size();
         cx.tasks
             .notify_receive_data(cx.signals, self.key, data_size);
-        Ok(())
+        Ok(body.len())
     }
 
     /// Returns the next packet and copies its data to the start of `body`. The packet stays in the
@@ -425,6 +439,8 @@ impl Channel {
             if known_room < (self.config.max_packet_size + HEADER_SIZE) as u64 {
                 self.announce_max_data(cx);
             }
+        } else {
+            cx.signals.room.signal();
         }
         Ok(size)
     }

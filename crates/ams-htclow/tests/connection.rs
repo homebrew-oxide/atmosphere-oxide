@@ -3,13 +3,11 @@
 
 //! The connection with a computer that a script plays.
 
-mod common;
-
 use ams_htclow::*;
+use ams_htclow_mock::*;
 use ams_os::{ClearMode, Event};
 use ams_results::htclow::*;
 use ams_svc_user::simulation::{run, run_shuffled};
-use common::*;
 
 const SERVICES: [ChannelKey; 4] = [HTCFS, HTCMISC_CLIENT, HTCMISC_SERVER, HTCS];
 
@@ -325,6 +323,63 @@ fn bulk_receive_goes_to_the_buffer_of_the_caller() {
             });
         assert_eq!(result, Err(CHANNEL_WAIT_CANCELLED));
         manager.close_driver();
+    });
+}
+
+#[test]
+fn bulk_data_waits_for_a_small_buffer() {
+    run(|| {
+        let manager = manager!();
+        let host = Host::new(DriverType::Usb);
+        manager.open_driver(host, &device()).unwrap();
+        connect_all(manager, host);
+        let key = ChannelKey::new(ModuleId::HTCS, 0x48);
+        let data: Vec<u8> = (0..1000u32).map(|index| (index * 7) as u8).collect();
+
+        for _ in 0..2 {
+            let channel = manager
+                .open(key, ChannelConfig::BULK, buffers(0x10, 0))
+                .unwrap();
+            channel.connect().unwrap();
+            host.data(key, 0, 0, &data[..600]);
+            host.data(key, 600, 0, &data[600..]);
+            let mut received = vec![0; data.len()];
+            for chunk in received.chunks_mut(7) {
+                channel.receive(chunk, ReceiveOption::All).unwrap();
+            }
+            assert_eq!(received, data);
+            channel.close().unwrap();
+        }
+
+        // The other channels go on when somebody gives up.
+        let end: [fn(Channel<'static>); 2] = [
+            |channel| channel.shut_down(),
+            |channel| assert!(channel.close().is_some()),
+        ];
+        for end in end {
+            let channel = manager
+                .open(key, ChannelConfig::BULK, buffers(0x10, 0))
+                .unwrap();
+            channel.connect().unwrap();
+            host.data(key, 0, 0, &data);
+            host.control(BEACON_QUERY, &[]);
+            assert_eq!(host.try_next(), None);
+            end(channel);
+            // The computer learns that a channel is closed, but not that it was shut down.
+            let kinds = [Some(host.next()), host.try_next()].map(|it| it.map(|it| it.kind));
+            assert!(kinds.contains(&Some(BEACON_QUERY + ANSWER)));
+            assert_eq!(kinds.contains(&Some(ERROR)), channel.close().is_none());
+        }
+
+        // So does the end of the connection.
+        let channel = manager
+            .open(key, ChannelConfig::BULK, buffers(0x10, 0))
+            .unwrap();
+        channel.connect().unwrap();
+        host.data(key, 0, 0, &data);
+        settle();
+        manager.close_driver();
+        assert_eq!(channel.state(), ChannelState::Disconnected);
     });
 }
 

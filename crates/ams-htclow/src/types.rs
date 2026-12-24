@@ -112,6 +112,9 @@ impl ChannelConfig {
     };
 
     /// For one block of a known size, for which the receiver has a buffer.
+    ///
+    /// If the buffer of [`Manager::open`](crate::Manager::open) is smaller than the block, no
+    /// channel gets anything while it is full. So the receiver must read all the time.
     #[doc(alias = "BulkReceiveConfig")]
     #[doc(alias = "BulkSendConfig")]
     pub const BULK: Self = Self {

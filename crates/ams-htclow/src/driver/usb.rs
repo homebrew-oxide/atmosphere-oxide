@@ -5,7 +5,7 @@ use core::fmt;
 use core::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
 use ams_mem::StaticMemory;
-use ams_os::thread::{JoinHandle, ThreadOptions, ThreadStorage};
+use ams_os::thread::{JoinHandle, ThreadStorage, system};
 use ams_os::{ClearMode, Event, Mutex, RwLock, expect_success, wait_any};
 use ams_results::htclow::{
     CANCELLED, INVALID_ARGUMENT, OUT_OF_MEMORY, USB_DRIVER_BUSY_ERROR, USB_DRIVER_RECEIVE_ERROR,
@@ -365,7 +365,7 @@ impl Driver for UsbDriver {
         let connection = Connection::open(&self.storage, &services, &device.serial_number)?;
         *self.connection.write() = Some(connection);
 
-        let options = ThreadOptions::new("HtclowUsbIndication", 10);
+        let options = system::HTC_HTCLOW_USB_INDICATION.options();
         let thread = self
             .indication_storage
             .spawn(&options, || self.watch_state());

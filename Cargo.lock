@@ -379,6 +379,7 @@ name = "ams-htclow"
 version = "0.1.0"
 dependencies = [
  "ams-common",
+ "ams-htclow-mock",
  "ams-mem",
  "ams-os",
  "ams-results",
@@ -389,6 +390,16 @@ dependencies = [
  "ams-usb",
  "ams-util",
  "bytemuck",
+]
+
+[[package]]
+name = "ams-htclow-mock"
+version = "0.1.0"
+dependencies = [
+ "ams-htclow",
+ "ams-os",
+ "ams-results",
+ "ams-util",
 ]
 
 [[package]]

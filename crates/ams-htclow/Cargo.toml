@@ -18,6 +18,7 @@ bytemuck.workspace = true
 
 [dev-dependencies]
 ams-common.workspace = true
+ams-htclow-mock.workspace = true
 ams-sf.workspace = true
 ams-svc-user.workspace = true
 
