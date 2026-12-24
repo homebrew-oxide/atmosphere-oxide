@@ -82,6 +82,8 @@ pub(super) fn open_objects(
 }
 
 /// Waits until one of the objects is signaled, and returns its index.
+// Neither is the copy of the keys when the thread receives a message afterwards.
+#[inline(never)]
 pub(super) fn wait_objects(
     objects: &[Option<Waitable>],
     timeout: Timeout,
