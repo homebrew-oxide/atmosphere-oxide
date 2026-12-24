@@ -28,6 +28,8 @@ mod sizes {
     pub const WITH_PROCESS_ID: u32 = 0x8000_000A;
     pub const WITH_NAME: u32 = 0xA;
     pub const REGISTER_SERVICE: u32 = 0xC;
+    /// Requests with a context can have anything in the other bits.
+    pub const KNOWN_BITS: u32 = 0x8000_3FFF;
 }
 
 /// The special header for a process ID and no handles.
@@ -61,8 +63,12 @@ pub fn answer(
         return Err(tipc::INVALID_METHOD);
     }
 
+    let mut sizes = message.get_u32(1);
+    if message.header().tag() == tag::REQUEST_WITH_CONTEXT {
+        sizes &= sizes::KNOWN_BITS;
+    }
     let name = || ServiceName(message.get_u64(8).to_le_bytes());
-    match message.get_u32(1) {
+    match sizes {
         sizes::WITH_PROCESS_ID if message.get_u32(2) == PROCESS_ID_ONLY => {
             let client = ClientProcessId(message.get_u64(3));
             match message.get_u32(10) {

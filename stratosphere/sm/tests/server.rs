@@ -115,7 +115,9 @@ fn old_protocol() {
     let waiting = spawn(|| {
         let session = connect_to_named_port(c"sm:").unwrap();
         assert_eq!(send(&session, &with_process_id(6, 0)).unwrap()[..8], REPLY);
-        assert!(received(send(&session, &with_name(6, 1, NAME)).unwrap()).is_ok());
+        let mut get_service = with_name(6, 1, NAME);
+        get_service[1] |= 1 << 14;
+        assert!(received(send(&session, &get_service).unwrap()).is_ok());
         // Otherwise the services of the process would go away with the session.
         assert_eq!(send(&session, &with_process_id(6, 4)).unwrap()[..8], REPLY);
     });
@@ -141,7 +143,10 @@ fn unknown_requests_close_the_session() {
     with_descriptor[0] |= 1 << 16;
     let mut with_handle = with_process_id(4, 0);
     with_handle[2] |= 1 << 1;
-    let requests: [&[u32]; 7] = [
+    let mut with_unknown_bits = with_name(4, 1, NAME);
+    with_unknown_bits[1] |= 1 << 14;
+    let requests: [&[u32]; 8] = [
+        &with_unknown_bits,
         &with_name(4, 2, NAME),
         &with_name(3, 1, NAME),
         &with_process_id(4, 1),
