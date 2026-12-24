@@ -1,0 +1,24 @@
+[package]
+name = "ams-gdb-server"
+description = "Lets GDB debug other programs over a network"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-ncm-types.workspace = true
+ams-os.workspace = true
+ams-osdbg.workspace = true
+ams-pm.workspace = true
+ams-results.workspace = true
+ams-sm.workspace = true
+ams-socket.workspace = true
+ams-svc-user.workspace = true
+ams-util.workspace = true
+
+[dev-dependencies]
+ams-sf.workspace = true
+
+[lints]
+workspace = true

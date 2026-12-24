@@ -159,26 +159,31 @@ impl ThreadInfo {
         self.fields.name
     }
 
-    /// Reads the name of the thread. A thread without a name gets one from the address of its
-    /// record.
+    /// Reads the name of the thread. A thread without a name gets [`Self::default_name`].
     #[doc(alias = "GetThreadName")]
     pub fn name(&self, target: &impl Target) -> Result<ThreadName> {
-        let mut name = [0; ThreadName::SIZE];
         if self.fields.name == 0 {
-            let prefix = match self.kind {
-                ThreadKind::Homebrew => "libnx ",
-                _ => "",
-            };
-            // The text always fits.
-            let _ = write!(
-                BufferWriter::new(&mut name),
-                "{prefix}Thread_{:#012x}",
-                self.record
-            );
-        } else {
-            target.read(self.fields.name, &mut name)?;
+            return Ok(self.default_name());
         }
+        let mut name = [0; ThreadName::SIZE];
+        target.read(self.fields.name, &mut name)?;
         Ok(ThreadName(name))
+    }
+
+    /// Returns a name that is made of the address of the record.
+    pub fn default_name(&self) -> ThreadName {
+        let mut name = [0; ThreadName::SIZE];
+        let prefix = match self.kind {
+            ThreadKind::Homebrew => "libnx ",
+            _ => "",
+        };
+        // The text always fits.
+        let _ = write!(
+            BufferWriter::new(&mut name),
+            "{prefix}Thread_{:#012x}",
+            self.record
+        );
+        ThreadName(name)
     }
 }
 

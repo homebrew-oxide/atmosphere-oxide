@@ -1,0 +1,21 @@
+[package]
+name = "dmnt-gen2"
+description = "Lets GDB debug programs on the console"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ams-gdb-server.workspace = true
+ams-mem.workspace = true
+ams-os.workspace = true
+ams-pm.workspace = true
+ams-runtime.workspace = true
+ams-settings.workspace = true
+ams-sm.workspace = true
+ams-socket.workspace = true
+ams-util.workspace = true
+
+[lints]
+workspace = true

@@ -12,7 +12,6 @@ exclude = [
     "stratosphere/creport",
     "stratosphere/cs",
     "stratosphere/dmnt",
-    "stratosphere/dmnt.gen2",
     "stratosphere/eclct.stub",
     "stratosphere/erpt",
     "stratosphere/fatal",
@@ -67,6 +66,7 @@ ams-fssystem = { path = "crates/ams-fssystem" }
 ams-fusee-core = { path = "fusee/core" }
 ams-fusee-mtc = { path = "fusee/mtc" }
 ams-fusee-sdram = { path = "fusee/sdram" }
+ams-gdb-server = { path = "crates/ams-gdb-server" }
 ams-gpio = { path = "crates/ams-gpio" }
 ams-htclow = { path = "crates/ams-htclow" }
 ams-htclow-mock = { path = "crates/ams-htclow-mock" }
