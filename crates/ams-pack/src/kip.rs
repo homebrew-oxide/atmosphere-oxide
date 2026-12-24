@@ -14,13 +14,24 @@ const CAPABILITY_COUNT: usize = 0x20;
 const PAGE: u32 = 0x1000;
 const COMPRESSED: u8 = 0x7;
 
+/// What is likely to end the program on the console, such as a system call that the description does
+/// not allow.
+pub fn warnings(elf: &[u8], descriptor: &Descriptor) -> Result<Vec<String>> {
+    let mut warnings = check::warnings(elf, descriptor)?;
+    // The kernel rounds the stacks of other programs up.
+    if !check::stack_size(descriptor)?.is_multiple_of(u64::from(PAGE)) {
+        warnings.push(
+            "the top of the stack is not in memory, `main_thread_stack_size` must be a multiple \
+             of 0x1000"
+                .to_owned(),
+        );
+    }
+    Ok(warnings)
+}
+
 /// Packs a program with compressed segments, like `elf2kip`.
-///
-/// Fails for mistakes in the description that would end the program on the console without a reason,
-/// such as a system call that is not allowed.
 pub fn from_elf(elf: &[u8], descriptor: &Descriptor) -> Result<Vec<u8>> {
     let program = Elf::parse(elf)?.program()?;
-    check::program(&program, descriptor)?;
     let json = &descriptor.0;
     let mut out = vec![0; HEADER];
     out[..4].copy_from_slice(b"KIP1");
@@ -38,7 +49,7 @@ pub fn from_elf(elf: &[u8], descriptor: &Descriptor) -> Result<Vec<u8>> {
     // Compressed segments, 64-bit instructions and a 64-bit address space.
     out[0x1F] = 0x1F | secure_memory << 5 | immortal << 6;
 
-    let stack_size = bounded(json, "main_thread_stack_size", u64::from(u32::MAX))? as u32;
+    let stack_size = check::stack_size(descriptor)? as u32;
     for (index, (address, data)) in program.segments.into_iter().enumerate() {
         let packed = blz::compress(data);
         let attribute = if index == 1 { stack_size } else { 0 };

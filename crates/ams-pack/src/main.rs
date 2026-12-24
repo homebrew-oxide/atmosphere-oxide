@@ -76,6 +76,12 @@ fn descriptor(path: &str) -> Result<Descriptor> {
     Descriptor::parse(&read(Path::new(path))?)
 }
 
+fn warn(warnings: &[String]) {
+    for warning in warnings {
+        eprintln!("warning: {warning}");
+    }
+}
+
 fn package3_from(folder: &Path, revision: u32) -> Result<Vec<u8>> {
     let part = |name: &str| read(&folder.join(name));
     let kips = [
@@ -215,13 +221,21 @@ fn run(mut arguments: Vec<String>) -> Result<()> {
     let save = |path: &str, data: &[u8]| write(Path::new(path), data);
     match (command.as_str(), arguments.as_slice()) {
         ("kip", [elf, json, out]) => {
-            let mut kip = kip::from_elf(&file(elf)?, &descriptor(json)?)?;
+            let (elf, descriptor) = (file(elf)?, descriptor(json)?);
+            let mut kip = kip::from_elf(&elf, &descriptor)?;
             if unpacked {
                 kip = kip::unpack(&kip)?;
             }
-            save(out, &kip)
+            save(out, &kip)?;
+            warn(&kip::warnings(&elf, &descriptor)?);
+            Ok(())
         }
-        ("nsp", [elf, json, out]) => save(out, &nsp::from_elf(&file(elf)?, &descriptor(json)?)?),
+        ("nsp", [elf, json, out]) => {
+            let (elf, descriptor) = (file(elf)?, descriptor(json)?);
+            save(out, &nsp::from_elf(&elf, &descriptor)?)?;
+            warn(&nsp::warnings(&elf, &descriptor)?);
+            Ok(())
+        }
         ("kip-flat", [kip, out, capabilities_out]) => {
             let (image, capabilities) = kip::flatten(&file(kip)?)?;
             save(out, &image)?;

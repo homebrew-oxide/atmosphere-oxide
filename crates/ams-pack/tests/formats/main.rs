@@ -586,15 +586,20 @@ fn dist_lays_out_the_release() {
     let error = dist::dist(&inputs, &out).unwrap_err().to_string();
     assert!(error.contains("already there"), "{error}");
 
+    // `svc #0x7B`, which `ro` may not make.
+    let programs = inputs
+        .target
+        .join("aarch64-nintendo-switch-freestanding/release");
+    let program = stand_in(&0xD400_0F61u32.to_le_bytes());
+    std::fs::write(programs.join("ro"), program).unwrap();
+    let error = dist::dist(&inputs, &root.join("partial"))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("\"0x7b\""), "{error}");
+
     // Without a program, only an incomplete release can be made.
     for name in ["loader", "ro"] {
-        std::fs::remove_file(
-            inputs
-                .target
-                .join("aarch64-nintendo-switch-freestanding/release")
-                .join(name),
-        )
-        .unwrap();
+        std::fs::remove_file(programs.join(name)).unwrap();
     }
     let error = dist::dist(&inputs, &root.join("partial"))
         .unwrap_err()
@@ -732,14 +737,17 @@ fn names_what_the_description_does_not_allow() {
     let one = permissions(r#""svcSendSyncRequest": "0x21""#, services);
     let missing =
         "\n    \"svcConnectToNamedPort\": \"0x1f\",\n    \"svcCallSecureMonitor\": \"0x7f\"";
-    for result in [nsp::from_elf(&program, &one), kip::from_elf(&program, &one)] {
-        let error = result.unwrap_err().to_string();
-        assert!(error.ends_with(missing), "{error}");
+    for warnings in [nsp::warnings(&program, &one), kip::warnings(&program, &one)] {
+        let warnings = warnings.unwrap();
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].ends_with(missing), "{warnings:?}");
     }
+    // The program may never make them.
+    assert!(nsp::from_elf(&program, &one).is_ok() && kip::from_elf(&program, &one).is_ok());
 
     let calls = r#""a": "0x1F", "b": "0x21", "c": 127"#;
     let descriptor = permissions(calls, services);
-    assert!(nsp::from_elf(&program, &descriptor).is_ok());
+    assert!(nsp::warnings(&program, &descriptor).unwrap().is_empty());
     // Only initial processes can do without services.
     let descriptor = permissions(calls, "");
     assert!(kip::from_elf(&program, &descriptor).is_ok());
@@ -748,15 +756,15 @@ fn names_what_the_description_does_not_allow() {
 }
 
 #[test]
-fn stacks_consist_of_pages() {
+fn names_a_stack_that_is_not_there() {
     let program = inputs::program();
-    let json = DESCRIPTION.replace(r#""0x4000""#, r#""0x4800""#);
-    let descriptor = Descriptor::parse(json.as_bytes()).unwrap();
-    for result in [
-        nsp::from_elf(&program, &descriptor),
-        kip::from_elf(&program, &descriptor),
-    ] {
-        let error = result.unwrap_err().to_string();
-        assert!(error.contains("main_thread_stack_size"), "{error}");
-    }
+    let warnings = |size: &str| {
+        let json = DESCRIPTION.replace(r#""0x4000""#, size);
+        let descriptor = Descriptor::parse(json.as_bytes()).unwrap();
+        let of_kip = kip::warnings(&program, &descriptor).unwrap().len();
+        (nsp::warnings(&program, &descriptor).unwrap().len(), of_kip)
+    };
+    assert_eq!(warnings(r#""0x4000""#), (0, 0));
+    assert_eq!(warnings(r#""0x4800""#), (0, 1));
+    assert_eq!(warnings("0"), (1, 1));
 }

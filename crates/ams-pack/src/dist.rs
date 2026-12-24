@@ -350,7 +350,10 @@ pub fn dist(inputs: &Inputs, out: &Path) -> Result<Release> {
             continue;
         }
         let descriptor = inputs.descriptor(name)?;
-        let nsp = inputs.convert(name, |elf| nsp::from_elf(elf, &descriptor))?;
+        let nsp = inputs.convert(name, |elf| {
+            refuse(&nsp::warnings(elf, &descriptor)?)?;
+            nsp::from_elf(elf, &descriptor)
+        })?;
         stratosphere.add_file(&format!("atmosphere/contents/{id:016x}/exefs.nsp"), nsp);
     }
 
@@ -438,13 +441,25 @@ fn debug_files(inputs: &Inputs) -> Result<Files> {
 
 type Sizes = Vec<(&'static str, usize, usize)>;
 
+/// A mistake in a description of the release is an error.
+fn refuse(warnings: &[String]) -> Result<()> {
+    if warnings.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::new(warnings.join("\n")))
+    }
+}
+
 fn build_package3(inputs: &Inputs, versions: &Versions) -> Result<(Vec<u8>, Sizes)> {
     let pack = |name| {
         if !inputs.is_built(name) {
             return Ok(Vec::new());
         }
         let descriptor = inputs.descriptor(name)?;
-        inputs.convert(name, |elf| kip::from_elf(elf, &descriptor))
+        inputs.convert(name, |elf| {
+            refuse(&kip::warnings(elf, &descriptor)?)?;
+            kip::from_elf(elf, &descriptor)
+        })
     };
     let binary = |name, zeroed| {
         if inputs.is_built(name) {

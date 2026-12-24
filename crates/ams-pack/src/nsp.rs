@@ -3,15 +3,18 @@
 
 //! NSP, a program with its permissions as the loader takes it from the SD card.
 
-use crate::elf::Elf;
 use crate::{Descriptor, Result, check, npdm, nso, pfs0};
+
+/// What is likely to end the program on the console, such as a system call that the description does
+/// not allow.
+pub fn warnings(elf: &[u8], descriptor: &Descriptor) -> Result<Vec<String>> {
+    check::warnings(elf, descriptor)
+}
 
 /// Packs a program for `atmosphere/contents/<program ID>/exefs.nsp`.
 ///
-/// Fails for mistakes in the description that would end the program on the console without a reason,
-/// such as a system call that is not allowed.
+/// Fails if the description has no services, because the console does not start such a program.
 pub fn from_elf(elf: &[u8], descriptor: &Descriptor) -> Result<Vec<u8>> {
-    check::program(&Elf::parse(elf)?.program()?, descriptor)?;
     check::services(descriptor)?;
     let main = nso::from_elf(elf, None)?;
     let meta = npdm::from_descriptor(descriptor)?;

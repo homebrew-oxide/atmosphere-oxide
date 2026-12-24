@@ -6,7 +6,7 @@
 use serde_json::{Map, Value};
 
 use crate::descriptor::{array, boolean, bounded, field, flag, number, object, text};
-use crate::{Descriptor, Error, Result, caps, put_u32, put_u64, u32_of};
+use crate::{Descriptor, Error, Result, caps, check, put_u32, put_u64, u32_of};
 
 const META: usize = 0x80;
 const ACID_HEADER: usize = 0x240;
@@ -81,7 +81,7 @@ pub fn from_descriptor(descriptor: &Descriptor) -> Result<Vec<u8>> {
     out[0x0E] = bounded(json, "main_thread_priority", 0x3F)? as u8;
     out[0x0F] = bounded(json, "default_cpu_id", 0xFF)? as u8;
     put_u32(&mut out, 0x14, optional(json, "system_resource_size")?);
-    let stack_size = bounded(json, "main_thread_stack_size", u64::from(u32::MAX))?;
+    let stack_size = check::stack_size(descriptor)?;
     put_u32(&mut out, 0x1C, stack_size as u32);
     let name = text(json, "name")?.as_bytes();
     let name_size = name.len().min(15);
